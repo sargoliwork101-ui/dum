@@ -122,7 +122,7 @@
             یافتهٔ فعلی: هیچ‌یک از گزینه‌های کاتالوگی بررسی‌شده، انطباق کامل و تضمین‌شده در هر شش نقطه را نشان نمی‌دهد
           </h2>
           <p class="text-slate-300 leading-relaxed text-sm sm:text-base">
-            منحنی هدف شما در حدود <span class="ltr-num text-cyan-300 font-bold">R25 ≈ 2.0645 kΩ</span> و <span class="ltr-num text-cyan-300 font-bold">B25/85 ≈ 3265 K</span> است؛ اما تنها تطبیق R25 یا یک مقدار B برای نتیجه‌گیری کافی نیست؛ باید منحنی کامل مقاومت-دما و حدود تلورانس هر کد دقیق بررسی شود. در ادامه دو کد TDK برای مقایسهٔ مستقیم و بررسی منحنی آمده‌اند.
+            منحنی هدف شما در حدود <span class="ltr-num text-cyan-300 font-bold">R25 ≈ 2.0645 kΩ</span> و <span class="ltr-num text-cyan-300 font-bold">B25/85 ≈ 3265 K</span> است؛ اما تنها تطبیق R25 یا یک مقدار B برای نتیجه‌گیری کافی نیست؛ باید منحنی کامل مقاومت-دما و حدود تلورانس هر کد دقیق بررسی شود. در ادامه دو کد TDK برای مقایسهٔ مستقیم و مدل Vishay با تقریب تک-B برای مشاهدهٔ منحنی آمده‌اند.
           </p>
         </div>
       </div>
@@ -139,7 +139,7 @@
           هدف: R25 ≈ 2.0645 kΩ | B25/85 ≈ 3265 K | -40 ~ +130°C
         </span>
       </div>
-      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">بازهٔ پذیرش بر اساس جدول هدف شماست. جدول ممیزی شامل TDK B57861S0202F040 (R/T No.1008؛ حدود مستقیم دیتاشیت)، TDK B57861S0202+041 (R/T No.1038؛ برآورد گوشه‌ای تلورانس) و Vishay NTCLE203E3202FB0A است. F040 و +041 دو کد قطعه و شمارهٔ R/T جدا هستند. حدود برآوردی F041 و Vishay min/max تضمینی سازنده نیستند؛ منحنی تعاملی همچنان فقط دو مدل TDK را نشان می‌دهد. سبز یعنی کل بازهٔ درج‌شده داخل باند، زرد یعنی هم‌پوشانی ناقص و قرمز یعنی بیرون از باند/دمای نامجاز.</p>
+      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">بازهٔ پذیرش بر اساس جدول هدف شماست. جدول ممیزی شامل TDK B57861S0202F040 (R/T No.1008؛ حدود مستقیم دیتاشیت)، TDK B57861S0202+041 (R/T No.1038؛ برآورد گوشه‌ای تلورانس) و Vishay NTCLE203E3202FB0A است. F040 و +041 دو کد قطعه و شمارهٔ R/T جدا هستند. حدود برآوردی F041 و Vishay min/max تضمینی سازنده نیستند؛ منحنی‌های تعاملی شامل دو TDK و تقریب تک-B مدل Vishay است. سبز یعنی کل بازهٔ درج‌شده داخل باند، زرد یعنی هم‌پوشانی ناقص و قرمز یعنی بیرون از باند/دمای نامجاز.</p>
       <!-- دو گروه فیزیکی؛ چیدمان نمودارها در هر دو تب یکسان است -->
       <div class="flex flex-wrap gap-2 px-6 pb-4" role="tablist" aria-label="گروه‌بندی ساخت ترمیستور">
         <button id="tabCoated" role="tab" aria-selected="true" onclick="setSampleTab('coated')" class="px-4 py-2 rounded-lg bg-cyan-600 text-white text-sm font-bold">پوشش بدنه / یا لید عایق</button>
@@ -274,7 +274,7 @@
         </div>
       </div>
       <p class="rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">
-        فقط دو مدل TDK برای دیدن منحنی‌ها نگه داشته شده‌اند: B57861S0202F040 با R/T No.1008 و B57861S0202F041 با R/T No.1038. مرزهای F040 از حدود مستقیم دیتاشیت‌اند؛ مرزهای F041 گوشه‌های β مؤثر محلی و تخمینی‌اند، نه حدود تضمینی. مدل‌های دیگر از این فهرست حذف شده‌اند. فیلتر «فقط قطعات کاتالوگی» فعلاً غیرفعال است، چون هر دو مدل باقی‌مانده با منبع سازنده مستند شده‌اند؛ اگر مدلی غیرکاتالوگی اضافه شود، فیلتر دوباره فعال می‌شود. تب بدون غلاف برای حفظ ساختار باقی است اما پس از پالایش نمونه‌ای ندارد.
+        سه مدل برای نمودارها در دسترس‌اند: TDK B57861S0202F040 با R/T No.1008، TDK B57861S0202+041 با R/T No.1038، و Vishay NTCLE203E3202FB0A. منحنی‌های دو TDK از جدول R/T سازنده‌اند؛ منحنی Vishay از B25/85=3528 K با مدل تک-B تقریب زده شده است. باند F040 مستقیم از دیتاشیت است؛ حدود F041 و Vishay برآورد تلورانسی‌اند، نه min/max تضمینی. مشخصات Vishay برای 130°C فقط کوتاه‌مدت معتبر است (حد پیوسته +125°C). فیلتر «فقط قطعات کاتالوگی» فعلاً غیرفعال است، چون هر سه مدل به منبع سازنده مستندند. تب بدون غلاف حفظ شده اما نمونه‌ای ندارد.
       </p>
 
       <!-- دو نمودار: منحنی R-T با باند مجاز، و انحراف مقاومت ΔR نمونه‌ها -->
@@ -444,7 +444,7 @@ function calcModelResistance(tempC, model) {
       return calcResistance(tempC, model.r25, model.beta);
     }
 
-    // دو مدل TDK باقی‌مانده برای روشن/خاموش کردن روی نمودارها
+    // مدل‌های کاتالوگیِ منتخب برای روشن/خاموش کردن روی نمودارها
     const sampleModels = [
       {
         id: 'tdk_b57861s0202f040', catalogVerified: true, name: 'TDK B57861S0202F040',
@@ -461,6 +461,14 @@ function calcModelResistance(tempC, model) {
         color: '#fb923c', dash: [10, 3], selected: true, isCompliant: false,
         construction: 'بدنه اپوکسی؛ لید PTFE عایق', tempRating: '−55…+155°C',
         source: 'https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf'
+      },
+      {
+        id: 'vishay_ntcle203e3202fb0a', catalogVerified: true, name: 'Vishay NTCLE203E3202FB0A',
+        tag: '2.00kΩ ±1% | B25/85=3528K ±0.5% | تقریب تک-B', category: 'coated',
+        r25: 2.000, r25TolPct: 1, betaTolPct: 0.5, beta: 3528,
+        color: '#a78bfa', dash: [2, 4], selected: true, isCompliant: false,
+        construction: 'بدنه اپوکسی‌پوشش؛ لید نیکل قلع‌اندود بدون عایق', tempRating: '−40…+125°C پیوسته؛ ≤150°C کوتاه‌مدت',
+        source: 'https://www.vishay.com/docs/29048/ntcle203.pdf'
       }
     ];
 
@@ -608,7 +616,7 @@ function calcModelResistance(tempC, model) {
       document.getElementById('tabBare').setAttribute('aria-selected', String(!coated));
       document.getElementById('sampleTabDescription').textContent = coated
         ? 'این گروه اجزای پوشش‌دار بدنه یا لید عایق را کنار هم می‌آورد؛ نوع دقیق هر مدل در جدول سازه درج شده و پوشش، به‌تنهایی تضمین انطباق منحنی نیست.'
-        : 'در فهرست محدودشده فقط دو مدل TDK با بدنه/لید عایق باقی مانده‌اند؛ این تب و نمودارها برای حفظ ساختار فعال‌اند اما نمونه‌ای در گروه بدون غلاف نیست.';
+        : 'سه مدل منتخب همگی در گروه پوشش بدنه یا عایق لید هستند؛ تب بدون غلاف برای حفظ ساختار فعال است اما پس از پالایش نمونه‌ای ندارد.';
       document.querySelectorAll('[data-audit-category]').forEach(row => {
         const belongsToTab = row.dataset.auditCategory === 'reference' || row.dataset.auditCategory === tab;
         // Apply both HTML hidden and inline display, so table rows are removed from layout
@@ -759,6 +767,7 @@ function calcModelResistance(tempC, model) {
     function boundsLabel(model) {
       if (model.id === 'tdk_b57861s0202f040') return ' (حدود مستقیم دیتاشیت TDK)';
       if (model.id === 'tdk_b57861s0202f041') return ' (گوشه‌های β مؤثر محلی؛ تخمینی)';
+      if (model.id === 'vishay_ntcle203e3202fb0a') return ' (گوشه‌های R25/B با مدل تک-B؛ تخمینی)';
       if (Number.isFinite(model.betaTolPct)) return ' (برآورد؛ نه حد تضمینی)';
       return ' (اسمی؛ حدود کامل منتشرنشده)';
     }
