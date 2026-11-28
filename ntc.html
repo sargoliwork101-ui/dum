@@ -122,7 +122,7 @@
             یافتهٔ فعلی: هیچ‌یک از گزینه‌های کاتالوگی بررسی‌شده، انطباق کامل و تضمین‌شده در هر شش نقطه را نشان نمی‌دهد
           </h2>
           <p class="text-slate-300 leading-relaxed text-sm sm:text-base">
-            منحنی هدف شما در حدود <span class="ltr-num text-cyan-300 font-bold">R25 ≈ 2.0645 kΩ</span> و <span class="ltr-num text-cyan-300 font-bold">B25/85 ≈ 3265 K</span> است؛ اما تنها تطبیق R25 یا یک مقدار B برای نتیجه‌گیری کافی نیست؛ باید منحنی کامل مقاومت-دما و حدود تلورانس هر کد دقیق بررسی شود. گزینه‌های اروپاییِ قابل‌بررسی در ادامه آمده‌اند.
+            منحنی هدف شما در حدود <span class="ltr-num text-cyan-300 font-bold">R25 ≈ 2.0645 kΩ</span> و <span class="ltr-num text-cyan-300 font-bold">B25/85 ≈ 3265 K</span> است؛ اما تنها تطبیق R25 یا یک مقدار B برای نتیجه‌گیری کافی نیست؛ باید منحنی کامل مقاومت-دما و حدود تلورانس هر کد دقیق بررسی شود. در ادامه دو کد TDK برای مقایسهٔ مستقیم و بررسی منحنی آمده‌اند.
           </p>
         </div>
       </div>
@@ -139,9 +139,7 @@
           هدف: R25 ≈ 2.0645 kΩ | B25/85 ≈ 3265 K | -40 ~ +130°C
         </span>
       </div>
-      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">
-        باند هدف سبز بر اساس اعداد ارسالی شماست. ردیف ممیزی اصلی TDK B57861S0202F040 مشخصاً R25=2.00 kΩ ±1% و B25/100=3560 K ±1% را از جدول R/T No.1008 نشان می‌دهد؛ کد جداگانهٔ B57861S0202+041 / F041 در انتخاب‌گر نمودارها با R/T No.1038 آمده و نباید با F040/F045 یکی گرفته شود. گزینهٔ بدون غلاف TDK B57560G1212F000: منحنی اسمی مستقیم از جدول R/T No.7007 دیتاشیت رسمی گرفته شده؛ حدود min/max آن، برآورد گوشه‌ای R25±1% و B25/100±1% روی β مؤثر محلیِ مشتق از R/T است تا با منحنی نامی هم‌مرکز بماند؛ حد تضمین‌شدهٔ سازنده در تمام دماها نیست. برای کد 000 لید Dumet بدون غلاف است؛ R/T دیتاشیت برای لید کوتاه 5mm تعریف شده و مقاومت لید واقعی بالای 100°C باید با طول سیم لحاظ شود. قرمز یعنی حد کامل بیرون/دما نامجاز، زرد یعنی هم‌پوشانی ناقص، سبز یعنی کل بازهٔ درج‌شده داخل باند (برای اعداد تخمینی فقط به‌صورت محاسباتی). <a class="underline" href="https://product.tdk.com/system/files/dam/doc/product/sensor/ntc/ntc_element/data_sheet/50/db/ntc/ntc_glass_enc_sensors_g1560.pdf" target="_blank" rel="noopener">دیتاشیت رسمی TDK B57560G1 (ژوئن ۲۰۲۶)</a> · <a class="underline" href="https://product.tdk.com/en/search/sensor/ntc/ntc_element/info?part_no=B57560G1212F000" target="_blank" rel="noopener">صفحهٔ کد سازنده</a>.
-      </p>
+      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">بازهٔ پذیرش بر اساس جدول هدف شماست. در ممیزی و نمودار فقط دو مدل TDK باقی مانده‌اند: B57861S0202F040 با R/T No.1008 و حدود min/max مستقیم دیتاشیت، و کد مقایسه‌ای B57861S0202+041 / F041 با R/T No.1038. این دو شمارهٔ R/T و ordering code جدا هستند. حدود F041 تخمینی گوشه‌ای‌اند و با حدود رسمی F040 اشتباه نشوند. رنگ سبز یعنی کل بازهٔ درج‌شده داخل باند، زرد یعنی هم‌پوشانی ناقص و قرمز یعنی بیرون از باند/دمای نامجاز.</p>
       <!-- دو گروه فیزیکی؛ چیدمان نمودارها در هر دو تب یکسان است -->
       <div class="flex flex-wrap gap-2 px-6 pb-4" role="tablist" aria-label="گروه‌بندی ساخت ترمیستور">
         <button id="tabCoated" role="tab" aria-selected="true" onclick="setSampleTab('coated')" class="px-4 py-2 rounded-lg bg-cyan-600 text-white text-sm font-bold">پوشش بدنه / یا لید عایق</button>
@@ -193,26 +191,9 @@
               <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.3045–0.3227<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.0104 kΩ، −3.219٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
               <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.08322–0.09044<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00358 kΩ، −4.013٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
               <td class="py-3 px-3 text-rose-300">حد کامل فقط 2/6 داخل؛ برآورد تلورانس قبلی اصلاح شد</td>
-            </tr>
-            <tr class="hover:bg-slate-800/40" data-audit-category="bare">
-              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-cyan-200">ترمیستور شیشه‌ای محوری بدون غلاف B57560G1 شرکت TDK/EPCOS</td>
-              <td class="py-3 px-3 ltr-num">B57560G1212F000</td>
-              <td class="py-3 px-3 ltr-num">R25=2.056 kΩ ±1%<br>B25/85=3545 K؛ B25/100=3560 K ±1%<br><span class="text-cyan-300">R/T No.7007 اسمی مستقیم؛ حدود تلورانس تخمینی</span></td>
-              <td class="py-3 px-3 ltr-num">−55…+300°C<br>AEC‑Q200</td>
-              <td class="py-3 px-3">شیشه‌پوش؛ لید Dumet بدون غلاف عایق (کد 000)</td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-200 bg-emerald-950/25">43.987–47.750<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 45.832 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-200 bg-emerald-950/25">14.923–15.849<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 15.380 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-200 bg-emerald-950/25">5.756–5.997<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 5.875 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-200 bg-emerald-950/25">2.035–2.077<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 2.056 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.3144–0.3329<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 0.32355 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00045 kΩ، −0.140٪ | سقف: Δ +0.00149 kΩ، +0.460٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.08614–0.09356<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 0.08978 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00066 kΩ، −0.736٪ | سقف: Δ +0.00186 kΩ، +2.089٪)</span></td>
-              <td class="py-3 px-3 text-amber-200">R/T اسمی در هر ۶ نقطه داخل باند؛ گوشه‌های تلورانس فقط ۴/۶ کاملاً داخل (تخمینی)</td>
             </tr>          </tbody>
         </table>
       </div>
-      <p class="mx-6 mb-6 rounded-lg border border-cyan-700/40 bg-cyan-950/20 p-3 text-[11px] text-cyan-100 leading-relaxed">
-        مسیر سفارشی دوم برای لید بدون غلاف: خانوادهٔ Amphenol NG دارای لید مس‌پوشِ Dumet بدون غلاف و بدنهٔ شیشه‌ای است؛ اما بازهٔ استاندارد دیتاشیت از 5 kΩ شروع می‌شود و کد آمادهٔ 2.056 kΩ در آن دیده نمی‌شود. سازنده امکان درخواست مقادیر دیگر و B غیر‌استاندارد را ذکر می‌کند؛ بنابراین فقط به‌عنوان استعلام ساخت سفارشی (R25≈2.056 kΩ، B و منحنی R/T شش‌نقطه‌ای هدف) مطرح است، نه قطعهٔ کاتالوگی تأییدشده یا منحنی رسم‌شده. <a class="underline" href="https://amphenol-sensors.com/hubfs/AS-920-795C-Thermometrics-NTC-Type-NG-112524-web%20(1).pdf" target="_blank" rel="noopener">دیتاشیت Amphenol NG</a>
-      </p>
     </section>
 
 
@@ -252,7 +233,7 @@
       </div>
 
       <div class="rounded-xl border border-slate-800 overflow-hidden">
-        <div id="candidateAuditTitle" class="px-4 py-3 bg-slate-950 border-b border-slate-800 text-sm font-bold text-white">ارزیابی کاندیداهای پوشش‌دار در شش نقطه هدف</div>
+        <div id="candidateAuditTitle" class="px-4 py-3 bg-slate-950 border-b border-slate-800 text-sm font-bold text-white">ارزیابی دو مدل TDK در شش نقطه هدف</div>
         <div class="overflow-x-auto"><table class="w-full min-w-[1100px] text-xs text-right">
           <thead class="bg-slate-950 text-slate-300"><tr><th class="p-2">مدل / مشخصات</th><th class="p-2">دمای نامی</th><th class="p-2">نوع پوشش / لید</th><th class="p-2">نقاط اسمی داخل باند</th><th class="p-2">توضیح انطباق</th></tr></thead>
           <tbody id="coatedCandidateRows" class="divide-y divide-slate-800"></tbody>
@@ -266,7 +247,7 @@
           <div class="flex flex-wrap gap-2 text-xs">
             <button onclick="selectSampleGroup('all')" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 transition">نمایش همه</button>
             <button onclick="selectSampleGroup('tdk_compare')" class="px-2.5 py-1 rounded-md bg-rose-500/15 border border-rose-500/30 hover:bg-rose-500/25 text-rose-300 transition">مقایسه کد مستند B57861S0202F041 با هدف</button>
-            <button onclick="selectSampleGroup('catalog_only')" class="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/30 hover:bg-amber-500/25 text-amber-300 transition">فقط قطعات کاتالوگی</button>
+            <button id="catalogOnlyButton" onclick="selectSampleGroup('catalog_only')" class="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/30 hover:bg-amber-500/25 text-amber-300 transition">فقط قطعات کاتالوگی</button>
             <button onclick="selectSampleGroup('none')" class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-400 transition">خاموش کردن همه</button>
           </div>
         </div>
@@ -275,7 +256,7 @@
         </div>
       </div>
       <p class="rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">
-        منحنی‌های فعال پیش‌فرض برای بررسی کدهای درخواستی‌اند: TDK F041، Semitec 202AT‑2 و 202AP‑2، Vishay NTCLE203E3202FB0A و Murata NXFT15XM202GA2B110؛ کد F045 خودش دادهٔ تأییدشده ندارد و روی نمودار نیست. خطوط اسمی Semitec AP/AT از جدول رسمی R/T و درون‌یابی PCHIP روی ln(R) در برابر 1/T ساخته شده‌اند؛ AT فقط تا +90°C جدول/رتبه دارد و بیرون آن خطِ نقطه‌چین β صرفاً برون‌یابی ریاضی است. TDK نیز از جدول R/T سازنده است. خطوط Rmin/Rmax برای بیشتر مدل‌ها برآورد گوشه‌ای تلورانس‌اند: روی منحنی جدولی از β مؤثر محلی استفاده می‌شود تا مرزها دور از منحنی نامی جابه‌جا نشوند؛ همچنان حد تضمین‌شدهٔ سازنده نیستند. برای Vishay و Murata، چون جدول R/T همان کد دقیق در دسترس نبود، منحنی β با برچسب تقریبی نمایش داده می‌شود. دکمهٔ «فقط قطعات کاتالوگی» از پرچم مستقل تأیید کد در منبع سازنده استفاده می‌کند (نه isCompliant)؛ به‌همین دلیل Murata که فعلاً فقط در فهرست توزیع‌کننده دیده شده، با این فیلتر انتخاب نمی‌شود. برای نمایش بقیه قطعات از انتخاب‌گر یا «نمایش همه» استفاده کنید.
+        فقط دو مدل TDK برای دیدن منحنی‌ها نگه داشته شده‌اند: B57861S0202F040 با R/T No.1008 و B57861S0202F041 با R/T No.1038. مرزهای F040 از حدود مستقیم دیتاشیت‌اند؛ مرزهای F041 گوشه‌های β مؤثر محلی و تخمینی‌اند، نه حدود تضمینی. مدل‌های دیگر از این فهرست حذف شده‌اند. فیلتر «فقط قطعات کاتالوگی» فعلاً غیرفعال است، چون هر دو مدل باقی‌مانده با منبع سازنده مستند شده‌اند؛ اگر مدلی غیرکاتالوگی اضافه شود، فیلتر دوباره فعال می‌شود. تب بدون غلاف برای حفظ ساختار باقی است اما پس از پالایش نمونه‌ای ندارد.
       </p>
 
       <!-- دو نمودار: منحنی R-T با باند مجاز، و انحراف مقاومت ΔR نمونه‌ها -->
@@ -433,85 +414,7 @@
       const f = (1 / (tempC + 273.15) - 1 / (a.t + 273.15)) / (1 / (b.t + 273.15) - 1 / (a.t + 273.15));
       return Math.exp(Math.log(a.ratio) + f * (Math.log(b.ratio) - Math.log(a.ratio)));
     }
-
-    // Semitec 202AP-2: مقاومت‌های اسمی kΩ از جدول رسمی R/T سازنده.
-    const semitecAPHistory = [
-      { t: -60, r: 207.1 }, { t: -50, r: 102.6 }, { t: -40, r: 53.94 },
-      { t: -30, r: 29.69 }, { t: -20, r: 17.07 }, { t: -10, r: 10.16 },
-      { t: 0, r: 6.261 }, { t: 10, r: 3.922 }, { t: 20, r: 2.491 },
-      { t: 25, r: 2.000 }, { t: 30, r: 1.615 }, { t: 40, r: 1.070 },
-      { t: 50, r: 0.7237 }, { t: 60, r: 0.4994 }, { t: 70, r: 0.3513 },
-      { t: 80, r: 0.2515 }, { t: 85, r: 0.2142 }, { t: 90, r: 0.1831 },
-      { t: 100, r: 0.1354 }, { t: 110, r: 0.1017 }, { t: 120, r: 0.07730 },
-      { t: 130, r: 0.05960 }, { t: 140, r: 0.04650 }, { t: 150, r: 0.03660 }
-    ];
-    // Interpolate manufacturer R/T knots in ln(R) versus reciprocal Kelvin using
-    // shape-preserving PCHIP. This passes through every tabulated value without
-    // imposing one constant beta over the full temperature span.
-    function interpolateRTTablePchip(points, tempC) {
-      if (tempC < points[0].t || tempC > points[points.length - 1].t) return null;
-      const exact = points.find(p => p.t === tempC);
-      if (exact) return exact.r;
-      const xs = points.map(p => -1 / (p.t + 273.15));
-      const ys = points.map(p => Math.log(p.r));
-      const h = xs.slice(1).map((x, i) => x - xs[i]);
-      const d = ys.slice(1).map((y, i) => (y - ys[i]) / h[i]);
-      const slopes = new Array(points.length);
-      const endpoint = (h0, h1, d0, d1) => {
-        let m = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
-        if (Math.sign(m) !== Math.sign(d0)) m = 0;
-        else if (Math.sign(d0) !== Math.sign(d1) && Math.abs(m) > Math.abs(3 * d0)) m = 3 * d0;
-        return m;
-      };
-      slopes[0] = endpoint(h[0], h[1], d[0], d[1]);
-      for (let i = 1; i < points.length - 1; i++) {
-        if (d[i - 1] === 0 || d[i] === 0 || Math.sign(d[i - 1]) !== Math.sign(d[i])) slopes[i] = 0;
-        else {
-          const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1];
-          slopes[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
-        }
-      }
-      const last = points.length - 1;
-      slopes[last] = endpoint(h[last - 1], h[last - 2], d[last - 1], d[last - 2]);
-      const x = -1 / (tempC + 273.15);
-      const i = xs.findIndex((v, n) => n < xs.length - 1 && x > v && x < xs[n + 1]);
-      if (i < 0) return null;
-      const u = (x - xs[i]) / h[i], u2 = u * u, u3 = u2 * u;
-      const y = (2 * u3 - 3 * u2 + 1) * ys[i] + (u3 - 2 * u2 + u) * h[i] * slopes[i]
-        + (-2 * u3 + 3 * u2) * ys[i + 1] + (u3 - u2) * h[i] * slopes[i + 1];
-      return Math.exp(y);
-    }
-    function interpolateSemitecAPRT(tempC) { return interpolateRTTablePchip(semitecAPHistory, tempC); }
-
-    // Semitec 202AT-2: official R/T table, kΩ. Datasheet table ends at its +90°C rating.
-    const semitecATHistory = [
-      { t: -50, r: 55.66 }, { t: -40, r: 32.34 }, { t: -30, r: 19.48 },
-      { t: -20, r: 12.11 }, { t: -10, r: 7.763 }, { t: 0, r: 5.114 },
-      { t: 10, r: 3.454 }, { t: 20, r: 2.387 }, { t: 25, r: 2.000 },
-      { t: 30, r: 1.684 }, { t: 40, r: 1.211 }, { t: 50, r: 0.8854 },
-      { t: 60, r: 0.6587 }, { t: 70, r: 0.4975 }, { t: 80, r: 0.3807 },
-      { t: 85, r: 0.3346 }, { t: 90, r: 0.2949 }
-    ];
-    function interpolateSemitecATRT(tempC) { return interpolateRTTablePchip(semitecATHistory, tempC); }
-
-    // TDK B57560G1212F000: نسبت‌های اسمی R_T/R_25 از جدول مستقیم R/T No.7007 دیتاشیت G1560.
-    // منحنی نمودار در بازهٔ -40 تا +130°C روی نقاط ۵ درجه‌ای جدول رسمی ترسیم می‌شود.
-    const tdkB57560RTHistory = [
-      { t: -40, ratio: 22.292 }, { t: -35, ratio: 16.742 }, { t: -30, ratio: 12.689 },
-      { t: -25, ratio: 9.7016 }, { t: -20, ratio: 7.4804 }, { t: -15, ratio: 5.8147 },
-      { t: -10, ratio: 4.5551 }, { t: -5, ratio: 3.5950 }, { t: 0, ratio: 2.8577 },
-      { t: 5, ratio: 2.2872 }, { t: 10, ratio: 1.8427 }, { t: 15, ratio: 1.4941 },
-      { t: 20, ratio: 1.2188 }, { t: 25, ratio: 1.0000 }, { t: 30, ratio: 0.82513 },
-      { t: 35, ratio: 0.68452 }, { t: 40, ratio: 0.57082 }, { t: 45, ratio: 0.47839 },
-      { t: 50, ratio: 0.40285 }, { t: 55, ratio: 0.34081 }, { t: 60, ratio: 0.28961 },
-      { t: 65, ratio: 0.24716 }, { t: 70, ratio: 0.21180 }, { t: 75, ratio: 0.18222 },
-      { t: 80, ratio: 0.15737 }, { t: 85, ratio: 0.13642 }, { t: 90, ratio: 0.11867 },
-      { t: 95, ratio: 0.10359 }, { t: 100, ratio: 0.090762 }, { t: 105, ratio: 0.079765 },
-      { t: 110, ratio: 0.070311 }, { t: 115, ratio: 0.062158 }, { t: 120, ratio: 0.055106 },
-      { t: 125, ratio: 0.048989 }, { t: 130, ratio: 0.043668 }
-    ];
-
-    function calcModelResistance(tempC, model) {
+function calcModelResistance(tempC, model) {
       if (model.id === 'tdk_b57861s0202f040') {
         const tabulated = interpolateTdkRT(tempC, 'nom');
         if (tabulated !== null) return tabulated;
@@ -520,28 +423,18 @@
         const ratio = interpolateTdkRT1038(tempC);
         if (ratio !== null) return model.r25 * ratio;
       }
-      if (model.id === 'tdk_b57560g1212f000') {
-        const point = tdkB57560RTHistory.find(p => p.t === tempC);
-        if (point) return model.r25 * point.ratio;
-      }
-      if (model.id === 'semitec_202ap2') {
-        const tabulated = interpolateSemitecAPRT(tempC);
-        if (tabulated !== null) return tabulated;
-      }
-      if (model.id === 'semitec_202at2') {
-        const tabulated = interpolateSemitecATRT(tempC);
-        if (tabulated !== null) return tabulated;
-      }
       return calcResistance(tempC, model.r25, model.beta);
     }
 
-    // فهرست کامل نمونه‌های واقعی کاتالوگی و کاندیدای OEM برای روشن/خاموش کردن روی نمودار
+    // دو مدل TDK باقی‌مانده برای روشن/خاموش کردن روی نمودارها
     const sampleModels = [
       {
         id: 'tdk_b57861s0202f040', catalogVerified: true, name: 'TDK B57861S0202F040',
         tag: '2.00kΩ ±1% | حدود R/T مستقیم دیتاشیت', category: 'coated',
         r25: 2.000, r25TolPct: 1, betaTolPct: 1, beta: 3560,
-        color: '#f43f5e', dash: [], selected: false, isCompliant: false
+        color: '#f43f5e', dash: [], selected: true, isCompliant: false,
+        construction: 'بدنه اپوکسی؛ لید PTFE عایق', tempRating: '−55…+155°C',
+        source: 'https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf'
       },
       {
         id: 'tdk_b57861s0202f041', catalogVerified: true, name: 'TDK B57861S0202F041 (کد مستند برای مقایسه)',
@@ -550,70 +443,6 @@
         color: '#fb923c', dash: [10, 3], selected: true, isCompliant: false,
         construction: 'بدنه اپوکسی؛ لید PTFE عایق', tempRating: '−55…+155°C',
         source: 'https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf'
-      },
-      {
-        id: 'vishay_ntcle350e4212fmb0', catalogVerified: true, name: 'Vishay NTCLE350E4212FMB0',
-        tag: '2.1kΩ ±1% | B=3511K ±1%', category: 'coated',
-        r25: 2.1, r25TolPct: 1, betaTolPct: 1, beta: 3511,
-        color: '#a78bfa', dash: [7, 2], selected: false, isCompliant: false,
-        construction: 'بدنه اپوکسی + لید NiFe با عایق PEEK', tempRating: '−55…+185°C',
-        source: 'https://www.vishay.com/docs/29218/ntcle350e4.pdf'
-      },
-      {
-        id: 'vishay_ntcle350e4212hmb0', catalogVerified: true, name: 'Vishay NTCLE350E4212HMB0',
-        tag: '2.1kΩ ±3% | B=3511K ±1%', category: 'coated',
-        r25: 2.1, r25TolPct: 3, betaTolPct: 1, beta: 3511,
-        color: '#fb7185', dash: [2, 3], selected: false, isCompliant: false,
-        construction: 'بدنه اپوکسی + لید NiFe با عایق PEEK', tempRating: '−55…+185°C',
-        source: 'https://www.vishay.com/docs/29218/ntcle350e4.pdf'
-      },
-      {
-        id: 'semitec_202at2', catalogVerified: true, name: 'Semitec 202AT-2',
-        tag: '2.0kΩ ±1% | B=3182K ±1%', category: 'coated',
-        r25: 2.0, r25TolPct: 1, betaTolPct: 1, beta: 3182,
-        color: '#fbbf24', dash: [8, 3], selected: true, isCompliant: false,
-        construction: 'پوشش اپوکسی، لیدهای عایق‌شده (طبق مشخصات سازنده)', tempRating: '−50…+90°C',
-        source: 'https://www.semitec-global.com/uploads/2022/01/P12-13-AT-Thermistor.pdf'
-      },
-      {
-        id: 'semitec_202ap2', catalogVerified: true, name: 'Semitec 202AP-2',
-        tag: '2.00kΩ ±0.5% | B=3976K ±0.5%', category: 'coated',
-        r25: 2.0, r25TolPct: 0.5, betaTolPct: 0.5, beta: 3976,
-        color: '#f472b6', dash: [3, 5], selected: true, isCompliant: false,
-        construction: 'بدنهٔ رزین؛ لید شعاعی', tempRating: '−60…+150°C',
-        source: 'https://www.semitec-global.com/uploads/2022/01/P10-11-AP-Thermistor.pdf'
-      },
-      {
-        id: 'vishay_ntcle203e3202fb0a', catalogVerified: true, name: 'Vishay NTCLE203E3202FB0A',
-        tag: '2.00kΩ ±1% | B25/85=3528K ±0.5%', category: 'coated',
-        r25: 2.0, r25TolPct: 1, betaTolPct: 0.5, beta: 3528,
-        color: '#c084fc', dash: [5, 2], selected: true, isCompliant: false,
-        construction: 'بدنه با پوشش اپوکسی خاکستری؛ لید نیکل قلع‌اندود', tempRating: '−40…+125°C پیوسته؛ ≤+150°C کوتاه‌مدت',
-        source: 'https://www.vishay.com/docs/29048/ntcle203.pdf'
-      },
-      {
-        id: 'murata_nxft15xm202ga2b110', catalogVerified: false, name: 'Murata NXFT15XM202GA2B110',
-        tag: '2.00kΩ ±2%* | B25/50≈3500K؛ تلورانس B این کد نیازمند تأیید', category: 'coated',
-        r25: 2.0, r25TolPct: 2, betaTolPct: null, beta: 3500,
-        color: '#60a5fa', dash: [7, 4], selected: true, isCompliant: false,
-        construction: 'سر NTC رزینی؛ سیم مسی با روکش پلی‌یورتان؛ طول 110mm', tempRating: '−40…+125°C',
-        source: 'https://www.tti.com/content/ttiinc/en/apps/part-search.html?series=NXFT'
-      },
-      {
-        id: 'amphenol_dc95f202vn', catalogVerified: true, name: 'Amphenol DC95F202VN',
-        tag: '2.0kΩ | B≈3969K؛ ±0.1°C فقط 0…70°C', category: 'coated',
-        r25: 2.0, r25TolPct: null, betaTolPct: null, beta: 3969,
-        color: '#34d399', dash: [5, 4], selected: false, isCompliant: false,
-        construction: 'عنصر اپوکسی‌پوشش؛ سیم‌های مسی بیرون‌زده و بدون عایق', tempRating: 'رتبه تا +150°C؛ دقت تضمینی فقط 0…70°C',
-        source: 'https://www.mouser.com/datasheet/2/18/1/AAS_920_273G_Thermometrics_NTC_Type_95_110117_web_-1315869.pdf'
-      },
-      {
-        id: 'tdk_b57560g1212f000', catalogVerified: true, name: 'TDK B57560G1212F000 (لید بدون غلاف)',
-        tag: 'R/T No.7007 اسمی مستقیم | حدود تلورانس تخمینی', category: 'bare',
-        r25: 2.056, r25TolPct: 1, betaTolPct: 1, beta: 3560,
-        color: '#22d3ee', dash: [6, 2], selected: true, isCompliant: false,
-        construction: 'بدنهٔ شیشه‌ای؛ لید Dumet بدون غلاف عایق', tempRating: '−55…+300°C',
-        source: 'https://product.tdk.com/system/files/dam/doc/product/sensor/ntc/ntc_element/data_sheet/50/db/ntc/ntc_glass_enc_sensors_g1560.pdf'
       }
     ];
 
@@ -639,18 +468,14 @@
       const corners = rFactors.flatMap(rFactor => bFactors.map(bFactor =>
         calcResistance(tempC, model.r25 * rFactor, betaBase * bFactor)
       ));
-      let source = 'effective-beta R25/B tolerance-corner estimate';
-      if (model.id === 'tdk_b57560g1212f000') source = 'TDK R/T No.7007 curve; local-beta R25±1%/B25/100±1% corner estimate';
-      else if (model.id === 'tdk_b57861s0202f041') source = 'TDK R/T No.1038 curve; local-beta R25/B corner estimate';
-      else if (model.id === 'semitec_202ap2') source = 'SEMITEC AP R/T curve; local-beta R25/B corner estimate';
-      else if (model.id === 'semitec_202at2') source = tempC > 90
-        ? 'SEMITEC AT R/T to 90°C; local-beta corner extrapolation beyond table/rating'
-        : 'SEMITEC AT R/T curve; local-beta R25/B corner estimate';
+      const source = model.id === 'tdk_b57861s0202f041'
+        ? 'TDK R/T No.1038 curve; local-beta R25/B corner estimate'
+        : 'effective-beta R25/B tolerance-corner estimate';
       return { rMin: Math.min(...corners), rMax: Math.max(...corners), estimated: true, source };
     }
 
-    // برای TDK B57560، Semitec AP/AT و TDK F041، حدود R25/B روی چهار گوشهٔ مدل‌های β
-    // با β مؤثر محلی محاسبه می‌شوند تا با منحنی مستقیم R/T هم‌مرکز بمانند.
+    // برای کد مقایسه‌ای TDK F041، حدود R25/B روی چهار گوشهٔ β مؤثر محلی محاسبه می‌شوند
+    // تا مرزهای تخمینی با منحنی مستقیم R/T No.1038 هم‌مرکز بمانند.
     function calcResistanceBounds(tempC, model) {
       if (model.usesTargetBounds) {
         const target = getInterpolatedToleranceBand(tempC);
@@ -721,7 +546,19 @@
       const container = document.getElementById('sampleSelectorContainer');
       container.innerHTML = '';
 
-      sampleModels.filter(model => model.category === currentSampleTab).forEach(model => {
+      const visibleModels = sampleModels.filter(model => model.category === currentSampleTab);
+      const catalogButton = document.getElementById('catalogOnlyButton');
+      const catalogCount = visibleModels.filter(model => model.catalogVerified === true).length;
+      catalogButton.disabled = visibleModels.length === 0 || catalogCount === visibleModels.length;
+      catalogButton.title = catalogButton.disabled && visibleModels.length ? 'همهٔ مدل‌های باقی‌ماندهٔ این تب کاتالوگی‌اند.' : '';
+      catalogButton.classList.toggle('opacity-50', catalogButton.disabled);
+      catalogButton.classList.toggle('cursor-not-allowed', catalogButton.disabled);
+      catalogButton.textContent = catalogButton.disabled && visibleModels.length ? 'همهٔ موارد این تب کاتالوگی‌اند' : 'فقط قطعات کاتالوگی';
+      if (!visibleModels.length) {
+        container.innerHTML = '<p class="text-xs text-slate-500 col-span-full">در این گروه پس از پالایش، نمونه‌ای باقی نمانده است.</p>';
+        return;
+      }
+      visibleModels.forEach(model => {
         const label = document.createElement('label');
         label.className = `flex items-center justify-between gap-2 p-2.5 rounded-lg border cursor-pointer transition select-none ${
           model.selected
@@ -753,7 +590,7 @@
       document.getElementById('tabBare').setAttribute('aria-selected', String(!coated));
       document.getElementById('sampleTabDescription').textContent = coated
         ? 'این گروه اجزای پوشش‌دار بدنه یا لید عایق را کنار هم می‌آورد؛ نوع دقیق هر مدل در جدول سازه درج شده و پوشش، به‌تنهایی تضمین انطباق منحنی نیست.'
-        : 'بدون غلاف عایق لید: TDK B57560G1212F000 یک ترمیستور شیشه‌پوش با لید Dumet بدون عایق است؛ عنصر NTC کاملاً برهنه نیست.';
+        : 'در فهرست محدودشده فقط دو مدل TDK با بدنه/لید عایق باقی مانده‌اند؛ این تب و نمودارها برای حفظ ساختار فعال‌اند اما نمونه‌ای در گروه بدون غلاف نیست.';
       document.querySelectorAll('[data-audit-category]').forEach(row => {
         const belongsToTab = row.dataset.auditCategory === 'reference' || row.dataset.auditCategory === tab;
         // Apply both HTML hidden and inline display, so table rows are removed from layout
@@ -770,25 +607,23 @@
       const tbody = document.getElementById('coatedCandidateRows');
       const isCoated = currentSampleTab === 'coated';
       document.getElementById('candidateAuditTitle').textContent = isCoated
-        ? 'ارزیابی کاندیداهای پوشش‌دار در شش نقطه هدف'
-        : 'ارزیابی قطعهٔ شیشه‌ای با لید بدون غلاف عایق در شش نقطه هدف';
+        ? 'ارزیابی دو مدل TDK در شش نقطه هدف'
+        : 'گروه بدون غلاف عایق لید';
       const candidates = sampleModels.filter(m => m.category === currentSampleTab && m.construction);
+      if (!candidates.length) {
+        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-500">در این تب پس از محدود کردن فهرست، مدلی باقی نمانده است.</td></tr>';
+        return;
+      }
       tbody.innerHTML = candidates.map(m => {
         const inside = userSpecPoints.filter(p => {
           const r = calcModelResistance(p.tempC, m);
           return r >= p.rMin && r <= p.rMax;
         }).length;
-        let disposition;
-        if (m.id === 'tdk_b57861s0202f041') disposition = `در جدول رسمی 2k کد B57861S0202+041 (در فهرست محصول به‌شکل F041) آمده؛ F045 برای این R25 پیدا نشد. منحنی رسمی R/T No.1038 در ${inside}/6 نقاط داخل باند (80°C اندکی پایین‌تر از کف). AEC-Q200 برای کد F041 دقیق از سند بازشده تأیید نشد؛ وضعیت YES برای مدل‌های نزدیک سری را نمی‌توان به آن تعمیم داد. جایگزین احتمالی، نه تأیید نهایی.`;
-        else if (m.id === 'vishay_ntcle203e3202fb0a') disposition = `تلورانس‌های فهرست‌شده برای 2k: R25±1% و B25/85±0.5%؛ حدود پیوسته تا +125°C، بنابراین +130°C خارج از رتبهٔ پیوسته است. مدل بتا برای مقایسه تقریبی ${inside}/6 اسمی را داخل نشان می‌دهد؛ منحنی دقیق R/T کد باید مبنا باشد. این کد FB0A را با گونهٔ automotive SB0 اشتباه نگیرید؛ AEC-Q200 برای FB0A تأیید نشده.`;
-        else if (m.id === 'murata_nxft15xm202ga2b110') disposition = `برای کد دقیق، TTI مقدار R25±2% و B نامی 3500K نشان می‌دهد؛ در کاتالوگ عمومی Murata نسخهٔ 2k با کد EA و ±3% دیده می‌شود، پس approval sheet کد GA لازم است. سقف +125°C؛ مدل بتای تقریبی ${inside}/6 اسمی داخل. AEC-Q200 برای این کد تأیید نشده.`;
-        else if (m.id === 'tdk_b57560g1212f000') disposition = `منحنی اسمی دیتاشیت در ${inside}/6 نقاط داخل باند؛ برآورد گوشه‌ای تلورانس R/B فقط 4/6 را کامل می‌پوشاند و تضمین سازنده نیست.`;
-        else if (m.id === 'semitec_202ap2') disposition = `تلورانس ±0.5% برای R25 و B؛ منحنی اسمی از جدول رسمی R/T سازنده با درون‌یابی shape-preserving است. تعداد نقاط داخل باند: ${inside}/6؛ بنابراین تطبیق کامل نیست. رتبهٔ کاری تا +150°C؛ AEC-Q200 در منبع بررسی‌شده تأیید نشده.`;
-        else if (m.id === 'semitec_202at2') disposition = `منحنی تا +90°C از جدول رسمی R/T سازنده است؛ بیرون از جدول/رتبهٔ کاری، از β فقط برای نمایش extrapolate می‌شود و اعتبار عملکرد ندارد. تنها ${inside}/6 نقاط اسمی داخل باند؛ R25 و B هر دو ±1%. AEC-Q200 در منبع بررسی‌شده تأیید نشده.`;
-        else if (m.id === 'amphenol_dc95f202vn') disposition = 'نامؤید در بازه کامل: interchangeability ±0.1°C فقط 0…70°C؛ ±150°C rating دماست، نه تضمین منحنی شش‌نقطه‌ای.';
-        else disposition = `نامنطبق به‌عنوان جایگزین مستقیم: فقط ${inside}/6 نقاط نامی داخل باند هدف؛ گوشه‌های R/B برآورد هستند، نه حدود تضمینی R/T.`;
+        const disposition = m.id === 'tdk_b57861s0202f040'
+          ? `منحنی و حدود مقاومت از R/T No.1008 دیتاشیت همین کد است؛ ${inside}/6 نقطهٔ اسمی داخل باند.`
+          : `منحنی نامی از R/T No.1038 دیتاشیت؛ ${inside}/6 نقطهٔ اسمی داخل باند. این ordering code مستقل از F040 است و حدود تلورانس آن برآورد گوشه‌ای‌اند، نه min/max تضمینی.`;
         return `<tr class="hover:bg-slate-800/40"><td class="p-2 ltr-num font-bold text-white"><a class="underline text-cyan-300" href="${m.source}" target="_blank" rel="noopener">${m.name}</a><div class="text-slate-400 font-normal">${m.tag}</div></td><td class="p-2 ltr-num">${m.tempRating}</td><td class="p-2">${m.construction}</td><td class="p-2 ltr-num">${inside}/6</td><td class="p-2 text-amber-200">${disposition}</td></tr>`;
-      }).join('') + (isCoated ? `<tr class="hover:bg-slate-800/40 bg-rose-950/20"><td class="p-2 ltr-num font-bold text-white">TDK B57861S0202F045<div class="text-slate-400 font-normal">کد دقیق پیدا/تأیید نشد؛ برای نمودار یا امتیازدهی استفاده نشده</div></td><td class="p-2 ltr-num">نامشخص</td><td class="p-2">شمارهٔ F045 در جدول رسمی ordering برای 2kΩ دیده نشد. کد نزدیکِ مستندشده B57861S0202+041 / F041 است و فقط به‌عنوان گزینهٔ جداگانه نمایش داده شده.</td><td class="p-2 ltr-num">—</td><td class="p-2 text-amber-200">R25، B، منحنی، دمای کاری و AEC-Q200 را نمی‌توان به کد F045 نسبت داد. وضعیت: نامشخص؛ F041 را جایگزین قطعی تلقی نکنید.</td></tr>` : '');
+      }).join('');
     }
 
     function toggleSample(id) {
@@ -928,16 +763,12 @@
 
     function boundsLabel(model) {
       if (model.id === 'tdk_b57861s0202f040') return ' (حدود مستقیم دیتاشیت TDK)';
-      if (['tdk_b57560g1212f000', 'tdk_b57861s0202f041', 'semitec_202ap2', 'semitec_202at2'].includes(model.id)) return ' (گوشه‌های β مؤثر محلی؛ تخمینی)';
+      if (model.id === 'tdk_b57861s0202f041') return ' (گوشه‌های β مؤثر محلی؛ تخمینی)';
       if (Number.isFinite(model.betaTolPct)) return ' (برآورد؛ نه حد تضمینی)';
       return ' (اسمی؛ حدود کامل منتشرنشده)';
     }
     function curveMethodLabel(model) {
-      if (model.id === 'tdk_b57861s0202f040' || model.id === 'tdk_b57861s0202f041' || model.id === 'tdk_b57560g1212f000') return 'R/T جدول سازنده';
-      if (model.id === 'semitec_202ap2') return 'R/T سازنده · PCHIP';
-      if (model.id === 'semitec_202at2') return 'R/T سازنده تا 90°C؛ β extrapolation بیرون جدول';
-      if (model.id === 'vishay_ntcle203e3202fb0a') return 'β25/85 · تقریب';
-      if (model.id === 'murata_nxft15xm202ga2b110') return 'β اسمی · تقریبی، تلورانس نامعلوم';
+      if (model.id === 'tdk_b57861s0202f040' || model.id === 'tdk_b57861s0202f041') return 'R/T جدول سازنده';
       return 'β ثابت · تقریب';
     }
     function addNominalCurveSegments(datasets, model, yAtTemp, order) {
@@ -953,32 +784,8 @@
         tension: 0.25,
         order
       });
-      if (model.id === 'semitec_202at2') {
-        pushSegment(denseTemps.filter(t => t <= 90), `${model.name} — جدول رسمی R/T (≤90°C)`, model.dash, true);
-        pushSegment(denseTemps.filter(t => t >= 90), `${model.name} — برون‌یابی β (>90°C؛ خارج از جدول/رتبه)`, [2, 6], false);
-      } else {
-        pushSegment(denseTemps, `${model.name} — ${curveMethodLabel(model)}`, model.dash, true);
-      }
+      pushSegment(denseTemps, `${model.name} — ${curveMethodLabel(model)}`, model.dash, true);
     }
-    const semitecATLimitPlugin = {
-      id: 'semitecATLimit90C',
-      afterDraw(chart) {
-        if (currentSampleTab !== 'coated' || !sampleModels.some(m => m.id === 'semitec_202at2' && m.selected)) return;
-        const x = chart.scales.x.getPixelForValue(90), area = chart.chartArea, ctx = chart.ctx;
-        if (x < area.left || x > area.right) return;
-        ctx.save();
-        ctx.strokeStyle = 'rgba(251,191,36,0.85)';
-        ctx.fillStyle = 'rgba(251,191,36,0.95)';
-        ctx.setLineDash([5, 4]);
-        ctx.lineWidth = 1;
-        ctx.beginPath(); ctx.moveTo(x, area.top); ctx.lineTo(x, area.bottom); ctx.stroke();
-        ctx.setLineDash([]);
-        ctx.font = '10px Vazirmatn, sans-serif';
-        ctx.textAlign = x > area.right - 100 ? 'right' : 'left';
-        ctx.fillText('202AT: پایان جدول/رتبه +90°C', x + (x > area.right - 100 ? -4 : 4), area.top + 13);
-        ctx.restore();
-      }
-    };
 
     function renderBothCharts() {
       const ctxRes = document.getElementById('resistanceBandChart').getContext('2d');
@@ -1049,7 +856,6 @@
 
       resBandChart = new Chart(ctxRes, {
         type: 'line',
-        plugins: [semitecATLimitPlugin],
         data: { datasets: resDatasets },
         options: {
           responsive: true,
@@ -1152,7 +958,6 @@
 
       tempDevChart = new Chart(ctxDev, {
         type: 'line',
-        plugins: [semitecATLimitPlugin],
         data: { datasets: devDatasets },
         options: {
           responsive: true,
