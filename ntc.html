@@ -1,0 +1,1184 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>تحلیل مهندسی سنسور NTC منیفولد هوای ورودی خودرو (IAT)</title>
+
+  <!-- فونت فارسی وزیرمتن -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Vazirmatn', 'sans-serif'],
+            mono: ['ui-monospace', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace']
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- KaTeX برای رندر دقیق و مهندسی فرمول‌های ریاضی -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js"
+    onload="renderMathInElement(document.body, {
+      delimiters: [
+        {left: '$$', right: '$$', display: true},
+        {left: '$', right: '$', display: false}
+      ]
+    });"></script>
+
+  <!-- Chart.js برای نمودار تعاملی منحنی R-T و خطا -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <!-- Hammer.js و پلاگین Zoom برای قابلیت زوم و جابجایی حرفه‌ای روی نمودارها -->
+  <script src="https://cdn.jsdelivr.net/npm/hammerjs@2.0.8/hammer.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-zoom@2.0.1/dist/chartjs-plugin-zoom.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Vazirmatn', sans-serif;
+      background-color: #0b1120;
+      color: #e2e8f0;
+    }
+    .katex-display {
+      direction: ltr;
+      overflow-x: auto;
+      overflow-y: hidden;
+      padding: 0.5rem 0;
+    }
+    .katex {
+      direction: ltr;
+      font-size: 1.05em;
+    }
+    .ltr-num {
+      direction: ltr;
+      unicode-bidi: isolate;
+      font-variant-numeric: tabular-nums;
+    }
+    /* اسکرول‌بار سفارشی */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- هدر مهندسی -->
+  <header class="border-b border-slate-800 bg-slate-900/90 backdrop-blur sticky top-0 z-30">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-cyan-500/15 border border-cyan-500/40 text-cyan-400 font-bold text-lg">Ω</span>
+          <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">
+            گزارش تحلیل مهندسی ترمیستور NTC منیفولد هوای ورودی (IAT)
+          </h1>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-400 mt-1">
+          ارزیابی پوشش دمایی (<span class="ltr-num">-40°C ~ +130°C</span>)، انطباق منحنی مقاومت (<span class="ltr-num">R25 ≈ 2.06 kΩ, B ≈ 3265 K</span>)، عایق‌کاری پایه‌ها و روابط ترمودینامیکی
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2 text-xs">
+        <span class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">
+          AEC-Q200: <strong class="text-cyan-400">بررسی بر اساس کد دقیق قطعه</strong>
+        </span>
+        <span class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-300">
+          محیط کاری: <strong class="text-amber-400">بخار روغن + هوای داغ منیفولد</strong>
+        </span>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
+
+    <!-- بخش ۱: خلاصه وضعیت کاندیداهای بررسی‌شده برای بازه -40 تا +130 درجه -->
+    <section class="bg-gradient-to-br from-slate-900 via-slate-900 to-slate-800/80 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl">
+      <div class="flex items-start gap-4">
+        <div class="p-3 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400 shrink-0 mt-1">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+          </svg>
+        </div>
+        <div class="space-y-3 w-full">
+          <h2 class="text-xl font-bold text-white">
+            یافتهٔ فعلی: هیچ‌یک از گزینه‌های کاتالوگی بررسی‌شده، انطباق کامل و تضمین‌شده در هر شش نقطه را نشان نمی‌دهد
+          </h2>
+          <p class="text-slate-300 leading-relaxed text-sm sm:text-base">
+            منحنی هدف شما در حدود <span class="ltr-num text-cyan-300 font-bold">R25 ≈ 2.06 kΩ</span> و <span class="ltr-num text-cyan-300 font-bold">B25/85 ≈ 3265 K</span> است؛ اما تنها تطبیق R25 یا یک مقدار B برای نتیجه‌گیری کافی نیست؛ باید منحنی کامل مقاومت-دما و حدود تلورانس هر کد دقیق بررسی شود. گزینه‌های اروپاییِ قابل‌بررسی در ادامه آمده‌اند.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- بخش ۲: جدول ممیزی مشخصات مدل‌های بررسی‌شده -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+      <div class="p-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-white">جدول ممیزی مهندسی قطعات واقعی کاتالوگی در برابر مشخصات هدف منیفولد (IAT)</h2>
+          <p class="text-xs text-slate-400 mt-1">درصد را نسبت به کل مقاومت مرجع همان دما حساب می‌کنیم، نه نسبت به پهنای تلورانس یا مرز باند: Rمرجع = √(Rکمینه هدف × Rبیشینه هدف)، درصد = Δ خارج از باند ÷ Rمرجع × ۱۰۰. Δ فقط فاصلهٔ بیرون‌زدگی از نزدیک‌ترین مرز است؛ اگر کران داخل باند باشد Δ و درصد هر دو صفرند. نمونه: در −40°C برای TDK، Δ کف = −1.329 kΩ و Rمرجع≈46.87 kΩ، پس درصد≈−2.84٪.</p>
+        </div>
+        <span class="text-xs px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 self-start">
+          هدف: R25 ≈ 2.06 kΩ | B25/85 ≈ 3265 K | -40 ~ +130°C
+        </span>
+      </div>
+      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">
+        باند هدف سبز بر اساس اعداد ارسالی شماست. TDK B57861 از جدول R/T No.1008 دیتاشیت همان کد، با حدود مستقیم نقل شده است. گزینهٔ بدون غلاف TDK B57560G1212F000: منحنی اسمی مستقیم از جدول R/T No.7007 دیتاشیت رسمی گرفته شده؛ حدود min/max جدول برآورد گوشه‌ای از تلورانس R25±1% و B25/100±1% است، نه حد تضمین‌شده در هر دما. برای کد 000 لید Dumet بدون غلاف است؛ R/T دیتاشیت برای لید کوتاه 5mm تعریف شده و مقاومت لید واقعی بالای 100°C باید با طول سیم لحاظ شود. قرمز یعنی حد کامل بیرون/دما نامجاز، زرد یعنی هم‌پوشانی ناقص، سبز یعنی کل بازهٔ درج‌شده داخل باند (برای اعداد تخمینی فقط به‌صورت محاسباتی). <a class="underline" href="https://product.tdk.com/system/files/dam/doc/product/sensor/ntc/ntc_element/data_sheet/50/db/ntc/ntc_glass_enc_sensors_g1560.pdf" target="_blank" rel="noopener">دیتاشیت رسمی TDK B57560G1 (ژوئن ۲۰۲۶)</a> · <a class="underline" href="https://product.tdk.com/en/search/sensor/ntc/ntc_element/info?part_no=B57560G1212F000" target="_blank" rel="noopener">صفحهٔ کد سازنده</a>.
+      </p>
+      <!-- دو گروه فیزیکی؛ چیدمان نمودارها در هر دو تب یکسان است -->
+      <div class="flex flex-wrap gap-2 px-6 pb-4" role="tablist" aria-label="گروه‌بندی ساخت ترمیستور">
+        <button id="tabCoated" role="tab" aria-selected="true" onclick="setSampleTab('coated')" class="px-4 py-2 rounded-lg bg-cyan-600 text-white text-sm font-bold">پوشش بدنه / یا لید عایق</button>
+        <button id="tabBare" role="tab" aria-selected="false" onclick="setSampleTab('bare')" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 text-sm font-bold">بدون غلاف عایق لید</button>
+      </div>
+      <p id="sampleTabDescription" class="px-6 pb-3 text-xs text-slate-400">این گروه اجزای پوشش‌دار بدنه یا لید عایق را کنار هم می‌آورد؛ نوع دقیق هر مدل در جدول سازه درج شده و پوشش، به‌تنهایی تضمین انطباق منحنی نیست.</p>
+      <div class="overflow-x-auto">
+        <table class="w-full min-w-[1800px] text-right border-collapse text-[11px] sm:text-xs">
+          <thead>
+            <tr class="bg-slate-950/70 text-slate-300 border-b border-slate-800">
+              <th class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-semibold">نام قطعه</th>
+              <th class="py-3 px-3 font-semibold">کد قطعه</th>
+              <th class="py-3 px-3 font-semibold">R25 / B و تلورانس</th>
+              <th class="py-3 px-3 font-semibold">دمای کاری / خودرویی</th>
+              <th class="py-3 px-3 font-semibold">عایق / لید</th>
+              <th class="py-3 px-2 font-semibold ltr-num">−40°C<br><span class="text-slate-500">هدف 43.46–50.52</span></th>
+              <th class="py-3 px-2 font-semibold ltr-num">−20°C<br><span class="text-slate-500">هدف 14.61–16.62</span></th>
+              <th class="py-3 px-2 font-semibold ltr-num">0°C<br><span class="text-slate-500">هدف 5.606–6.253</span></th>
+              <th class="py-3 px-2 font-semibold ltr-num">25°C<br><span class="text-slate-500">هدف 1.976–2.157</span></th>
+              <th class="py-3 px-2 font-semibold ltr-num">80°C<br><span class="text-slate-500">هدف 0.3149–0.3314</span></th>
+              <th class="py-3 px-2 font-semibold ltr-num">130°C<br><span class="text-slate-500">هدف 0.0868–0.0917</span></th>
+              <th class="py-3 px-3 font-semibold">جمع‌بندی</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/80">
+<tr class="bg-emerald-950/20" data-audit-category="reference">
+              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-emerald-300">منحنی پذیرش هدف کاربر (مرجع؛ قطعه نیست)</td>
+              <td class="py-3 px-3 text-slate-400">—</td>
+              <td class="py-3 px-3 ltr-num text-emerald-200">R25≈2.066 kΩ<br>B مؤثر≈3265 K</td>
+              <td class="py-3 px-3 ltr-num text-slate-300">−40…+130°C</td>
+              <td class="py-3 px-3 text-slate-300">نیاز پروژه؛ قطعه نیست</td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">43.46–50.52<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">14.61–16.62<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">5.606–6.253<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">1.976–2.157<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">0.3149–0.3314<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">0.0868–0.0917<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-3 px-3 text-emerald-300 font-bold">مرجع پذیرش</td>
+            </tr><tr class="hover:bg-slate-800/40" data-audit-category="coated">
+              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-rose-300">ترمیستور محوری B57861S S861 شرکت TDK/EPCOS</td>
+              <td class="py-3 px-3 ltr-num">B57861S0202F040</td>
+              <td class="py-3 px-3 ltr-num">2.00 kΩ ±1%<br>B25/100=3560 K<br><span class="text-emerald-300">R/T No. 1008، حدود مستقیم دیتاشیت</span></td>
+              <td class="py-3 px-3 ltr-num">−55…+155°C<br>AEC‑Q200</td>
+              <td class="py-3 px-3">PTFE عایق</td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">42.131–45.989<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −1.329 kΩ، −2.836٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">14.557–15.511<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.0530 kΩ، −0.340٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">5.610–5.856<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">1.980–2.020<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.3045–0.3227<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.0104 kΩ، −3.219٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.08322–0.09044<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00358 kΩ، −4.013٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-3 px-3 text-rose-300">حد کامل فقط 2/6 داخل؛ برآورد تلورانس قبلی اصلاح شد</td>
+            </tr>
+            <tr class="hover:bg-slate-800/40" data-audit-category="bare">
+              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-cyan-200">ترمیستور شیشه‌ای محوری بدون غلاف B57560G1 شرکت TDK/EPCOS</td>
+              <td class="py-3 px-3 ltr-num">B57560G1212F000</td>
+              <td class="py-3 px-3 ltr-num">R25=2.056 kΩ ±1%<br>B25/85=3545 K؛ B25/100=3560 K ±1%<br><span class="text-cyan-300">R/T No.7007 اسمی مستقیم؛ حدود تلورانس تخمینی</span></td>
+              <td class="py-3 px-3 ltr-num">−55…+300°C<br>AEC‑Q200</td>
+              <td class="py-3 px-3">شیشه‌پوش؛ لید Dumet بدون غلاف عایق (کد 000)</td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-200 bg-emerald-950/25">43.888–47.858<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 45.832 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-200 bg-emerald-950/25">14.906–15.867<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 15.380 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-200 bg-emerald-950/25">5.753–5.999<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 5.875 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-200 bg-emerald-950/25">2.035–2.077<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 2.056 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.3144–0.3329<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 0.32355 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00048 kΩ، −0.149٪ | سقف: Δ +0.00152 kΩ، +0.471٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.0862–0.0935<br><span class="block text-[9px] font-normal text-cyan-300">R/T اسمی مستقیم: 0.08978 kΩ</span><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00064 kΩ، −0.717٪ | سقف: Δ +0.00184 kΩ، +2.062٪)</span></td>
+              <td class="py-3 px-3 text-amber-200">R/T اسمی در هر ۶ نقطه داخل باند؛ گوشه‌های تلورانس فقط ۴/۶ کاملاً داخل (تخمینی)</td>
+            </tr>          </tbody>
+        </table>
+      </div>
+      <p class="mx-6 mb-6 rounded-lg border border-cyan-700/40 bg-cyan-950/20 p-3 text-[11px] text-cyan-100 leading-relaxed">
+        مسیر سفارشی دوم برای لید بدون غلاف: خانوادهٔ Amphenol NG دارای لید مس‌پوشِ Dumet بدون غلاف و بدنهٔ شیشه‌ای است؛ اما بازهٔ استاندارد دیتاشیت از 5 kΩ شروع می‌شود و کد آمادهٔ 2.056 kΩ در آن دیده نمی‌شود. سازنده امکان درخواست مقادیر دیگر و B غیر‌استاندارد را ذکر می‌کند؛ بنابراین فقط به‌عنوان استعلام ساخت سفارشی (R25≈2.056 kΩ، B و منحنی R/T شش‌نقطه‌ای هدف) مطرح است، نه قطعهٔ کاتالوگی تأییدشده یا منحنی رسم‌شده. <a class="underline" href="https://amphenol-sensors.com/hubfs/AS-920-795C-Thermometrics-NTC-Type-NG-112524-web%20(1).pdf" target="_blank" rel="noopener">دیتاشیت Amphenol NG</a>
+      </p>
+    </section>
+
+
+
+    <!-- بخش ۳: تحلیل تعاملی منحنی مقاومت R-T، باند تایید، انحراف دما و ابزار زوم -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-6 sm:p-8 shadow-xl space-y-6">
+      <!-- هدر و کنترل‌های زوم -->
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg sm:text-xl font-bold text-white">
+            تحلیل گرافیکی باند مجاز مقاومت و انحراف مقاومت نمونه‌ها از مقدار مرجع
+          </h2>
+          <p class="text-xs text-slate-400 mt-1">
+            Shift+اسکرول یا پینچ: زوم؛ کشیدن نمودار: جابجایی؛ Ctrl+کشیدن: زوم ناحیه‌ای. زوم و جابجایی دو نمودار باهم همگام‌اند.
+          </p>
+        </div>
+
+        <!-- نوار ابزار زوم -->
+        <div class="flex flex-wrap items-center gap-2 bg-slate-950 p-2 rounded-xl border border-slate-800">
+          <span class="text-[11px] text-slate-400 px-1.5">بزرگ‌نمایی سریع:</span>
+          <button onclick="zoomPreset(-40, 130)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-slate-200 transition">
+            نمای کل (<span class="ltr-num">-40~130°C</span>)
+          </button>
+          <button onclick="zoomPreset(-40, 5)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-cyan-300 transition">
+            دمای پایین (<span class="ltr-num">-40~0°C</span>)
+          </button>
+          <button onclick="zoomPreset(75, 130)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs text-amber-300 transition">
+            دمای بالا (<span class="ltr-num">80~130°C</span>)
+          </button>
+          <div class="h-4 w-px bg-slate-800 mx-1"></div>
+          <button onclick="zoomStep(1.25)" title="بزرگ‌نمایی (+)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-cyan-600 text-white font-bold flex items-center justify-center transition">+</button>
+          <button onclick="zoomStep(0.8)" title="کوچک‌نمایی (-)" class="w-7 h-7 rounded-lg bg-slate-800 hover:bg-cyan-600 text-white font-bold flex items-center justify-center transition">−</button>
+          <button onclick="resetAllZoom()" class="px-2.5 py-1 rounded-lg bg-cyan-600/20 border border-cyan-500/40 hover:bg-cyan-600 text-cyan-300 hover:text-white text-xs font-semibold transition">
+            بازنشانی زوم
+          </button>
+        </div>
+      </div>
+
+      <div class="rounded-xl border border-slate-800 overflow-hidden">
+        <div id="candidateAuditTitle" class="px-4 py-3 bg-slate-950 border-b border-slate-800 text-sm font-bold text-white">ارزیابی کاندیداهای پوشش‌دار در شش نقطه هدف</div>
+        <div class="overflow-x-auto"><table class="w-full min-w-[1100px] text-xs text-right">
+          <thead class="bg-slate-950 text-slate-300"><tr><th class="p-2">مدل / مشخصات</th><th class="p-2">دمای نامی</th><th class="p-2">نوع پوشش / لید</th><th class="p-2">نقاط اسمی داخل باند</th><th class="p-2">توضیح انطباق</th></tr></thead>
+          <tbody id="coatedCandidateRows" class="divide-y divide-slate-800"></tbody>
+        </table></div>
+      </div>
+
+      <!-- پنل انتخاب تعاملی نمونه‌ها -->
+      <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="text-xs font-bold text-slate-300">فعال / غیرفعال کردن نمایش هر پیشنهاد روی نمودارها و جدول انحراف:</span>
+          <div class="flex flex-wrap gap-2 text-xs">
+            <button onclick="selectSampleGroup('all')" class="px-2.5 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 transition">نمایش همه</button>
+            <button onclick="selectSampleGroup('tdk_compare')" class="px-2.5 py-1 rounded-md bg-rose-500/15 border border-rose-500/30 hover:bg-rose-500/25 text-rose-300 transition">مقایسه کد مستند B57861S0202F041 با هدف</button>
+            <button onclick="selectSampleGroup('catalog_only')" class="px-2.5 py-1 rounded-md bg-amber-500/15 border border-amber-500/30 hover:bg-amber-500/25 text-amber-300 transition">فقط قطعات کاتالوگی</button>
+            <button onclick="selectSampleGroup('none')" class="px-2.5 py-1 rounded-md bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-400 transition">خاموش کردن همه</button>
+          </div>
+        </div>
+        <div id="sampleSelectorContainer" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+          <!-- چک‌باکس‌های انتخاب نمونه توسط جاوااسکریپت ساخته می‌شوند -->
+        </div>
+      </div>
+      <p class="rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">
+        منحنی‌های فعال پیش‌فرض برای بررسی کدهای درخواستی‌اند: TDK F041، Semitec 202AT‑2 و 202AP‑2، Vishay NTCLE203E3202FB0A و Murata NXFT15XM202GA2B110؛ کد F045 خودش دادهٔ تأییدشده ندارد و روی نمودار نیست. خطوط اسمی Semitec AP/AT از جدول رسمی R/T و درون‌یابی PCHIP روی ln(R) در برابر 1/T ساخته شده‌اند؛ AT فقط تا +90°C جدول/رتبه دارد و بیرون آن خطِ نقطه‌چین β صرفاً برون‌یابی ریاضی است. TDK نیز از جدول R/T سازنده است. خطوط Rmin/Rmax برای بیشتر مدل‌ها برآورد گوشه‌های تلورانس‌اند، نه تضمین منتشرشده. برای Vishay و Murata، چون جدول R/T همان کد دقیق در دسترس نبود، منحنی β با برچسب تقریبی نمایش داده می‌شود. برای نمایش بقیه قطعات از انتخاب‌گر یا «نمایش همه» استفاده کنید.
+      </p>
+
+      <!-- دو نمودار: منحنی R-T با باند مجاز، و انحراف مقاومت ΔR نمونه‌ها -->
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- نمودار ۱: مقاومت بر حسب دما همراه با محدوده مورد تایید -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 flex flex-col">
+          <div class="flex items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 class="text-sm sm:text-base font-bold text-white">۱. منحنی مقاومت-دما ($R-T$) و محدوده مورد تایید</h3>
+              <p class="text-[11px] text-slate-400">باند سبز: حدود هدف؛ برای هر نمونه نیز خط اسمی و دو مرز Rmin/Rmax هم‌رنگ (خط‌چین و سایه‌دار) رسم شده‌اند.</p>
+            </div>
+            <div class="flex bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px]">
+              <button id="btnScaleLog" onclick="setResScale('logarithmic')" class="px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition">لگاریتمی</button>
+              <button id="btnScaleLinear" onclick="setResScale('linear')" class="px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition">خطی</button>
+            </div>
+          </div>
+          <div class="relative h-80 w-full">
+            <canvas id="resistanceBandChart"></canvas>
+          </div>
+        </div>
+
+        <!-- نمودار ۲: انحراف مقاومت ΔR نمونه‌ها؛ خط مرکز هدف رسم نمی‌شود -->
+        <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 flex flex-col">
+          <div class="mb-3">
+            <h3 class="text-sm sm:text-base font-bold text-white">۲. انحراف مقاومت ($\Delta R$) نمونه‌ها نسبت به هدف</h3>
+            <p class="text-[11px] text-slate-400">خط مرکز باند هدف رسم نشده است؛ ناحیهٔ سبز حدود مجاز ΔR و خطوط رنگی انحراف نمونه‌ها (kΩ) را نشان می‌دهند.</p>
+          </div>
+          <div class="relative h-80 w-full">
+            <canvas id="tempDeviationChart"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <!-- جدول پویا: انحراف مقاومت هر نمونه از مرجع هدف در ۶ نقطه کالیبراسیون -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-xl overflow-hidden">
+        <div class="p-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm sm:text-base font-bold text-white">جدول عددی انحراف مقاومت (ΔR) نمونه‌های انتخاب‌شده در نقاط کالیبراسیون</h3>
+            <p class="text-xs text-slate-400">ΔR = مقاومت نمونه − میانگین هندسی باند هدف همان دما؛ درصد انحراف نسبت به همین مرجع است. مقاومت نمونه نیز زیر آن آمده است.</p>
+          </div>
+          <span class="text-[11px] text-emerald-400">سبز = داخل باند هدف | قرمز = خارج از باند هدف</span>
+        </div>
+        <div class="overflow-x-auto">
+          <table class="w-full text-right text-xs border-collapse">
+            <thead id="dynamicDeviationHead" class="bg-slate-900 text-slate-300 border-b border-slate-800">
+              <!-- سرستون پویا بر اساس نمونه‌های انتخاب‌شده -->
+            </thead>
+            <tbody id="dynamicDeviationBody" class="divide-y divide-slate-800/80 ltr-num">
+              <!-- ردیف‌های پویا -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="border-t border-slate-800 py-6 text-center text-xs text-slate-500">
+    بررسی بر پایهٔ مستندات سازندگان؛ انطباق AEC-Q200 فقط در صورت تصریح برای همان کد قطعه معتبر است.
+  </footer>
+
+  <!-- اسکریپت محاسبات مهندسی، جدول و نمودارها -->
+  <script>
+    // داده‌های دقیق جدول ارسالی کاربر (نقاط مرجع محدوده مورد تایید)
+    const userSpecPoints = [
+      { tempC: -40, rMin: 43.46,  rMax: 50.52 },
+      { tempC: -20, rMin: 14.61,  rMax: 16.62 },
+      { tempC:   0, rMin: 5.606,  rMax: 6.253 },
+      { tempC:  25, rMin: 1.976,  rMax: 2.157 },
+      { tempC:  80, rMin: 0.3149, rMax: 0.3314 },
+      { tempC: 130, rMin: 0.0868, rMax: 0.0917 }
+    ];
+
+    // شبکه دمایی پیوسته با گام ۵ درجه برای رسم دقیق منحنی‌ها و زوم روان
+    const denseTemps = [];
+    for (let t = -40; t <= 130; t += 5) {
+      denseTemps.push(t);
+    }
+
+    // پارامترهای استخراج‌شده از جدول کاربر
+    const TARGET_R25 = 2.065; // مرکز بازه 1.976 تا 2.157 kΩ
+    const TARGET_BETA = 3265; // ضریب بتای مؤثر Bosch/Continental IAT
+
+    // داده‌های مستقیم دیتاشیت TDK/EPCOS B57861S0202F040، R/T No.1008، ±1%; Ω به kΩ تبدیل شده.
+    // منبع: نسخه مارس 2006؛ بازه نمودار با درون‌یابی لگاریتمی بین نقاط جدول است.
+    const tdkRTHistory = [
+      { t: -40, nom: 44.06, min: 42.131, max: 45.989 },
+      { t: -35, nom: 33.333, min: 31.98, max: 34.686 },
+      { t: -30, nom: 25.392, min: 24.439, max: 26.344 },
+      { t: -25, nom: 19.45, min: 18.778, max: 20.122 },
+      { t: -20, nom: 15.034, min: 14.557, max: 15.511 },
+      { t: -15, nom: 11.671, min: 11.332, max: 12.009 },
+      { t: -10, nom: 9.137, min: 8.896, max: 9.378 },
+      { t: -5, nom: 7.21, min: 7.038, max: 7.382 },
+      { t: 0, nom: 5.733, min: 5.61, max: 5.856 },
+      { t: 5, nom: 4.581, min: 4.494, max: 4.669 },
+      { t: 10, nom: 3.688, min: 3.625, max: 3.75 },
+      { t: 15, nom: 2.984, min: 2.94, max: 3.028 },
+      { t: 20, nom: 2.431, min: 2.4, max: 2.461 },
+      { t: 25, nom: 2.0, min: 1.98, max: 2.02 },
+      { t: 30, nom: 1.66, min: 1.639, max: 1.68 },
+      { t: 35, nom: 1.373, min: 1.353, max: 1.392 },
+      { t: 40, nom: 1.142, min: 1.124, max: 1.161 },
+      { t: 45, nom: 0.9602999999999999, min: 0.943, max: 0.9776 },
+      { t: 50, nom: 0.8109, min: 0.7948999999999999, max: 0.8269 },
+      { t: 55, nom: 0.6834, min: 0.6688, max: 0.698 },
+      { t: 60, nom: 0.579, min: 0.5657000000000001, max: 0.5923999999999999 },
+      { t: 65, nom: 0.4943, min: 0.48210000000000003, max: 0.5065 },
+      { t: 70, nom: 0.42369999999999997, min: 0.4126, max: 0.4347 },
+      { t: 75, nom: 0.3639, min: 0.3538, max: 0.37389999999999995 },
+      { t: 80, nom: 0.31360000000000005, min: 0.3045, max: 0.3227 },
+      { t: 85, nom: 0.2718, min: 0.2635, max: 0.2801 },
+      { t: 90, nom: 0.2364, min: 0.2289, max: 0.244 },
+      { t: 95, nom: 0.2068, min: 0.1999, max: 0.2137 },
+      { t: 100, nom: 0.1815, min: 0.1752, max: 0.18769999999999998 },
+      { t: 105, nom: 0.15930000000000002, min: 0.1536, max: 0.165 },
+      { t: 110, nom: 0.1402, min: 0.135, max: 0.1454 },
+      { t: 115, nom: 0.1238, min: 0.1191, max: 0.1285 },
+      { t: 120, nom: 0.10959999999999999, min: 0.10529999999999999, max: 0.1139 },
+      { t: 125, nom: 0.09741, min: 0.09347, max: 0.1014 },
+      { t: 130, nom: 0.08683, min: 0.08322, max: 0.09043999999999999 }
+    ];
+    function interpolateTdkRT(tempC, key) {
+      const first = tdkRTHistory[0], last = tdkRTHistory[tdkRTHistory.length - 1];
+      if (tempC < first.t || tempC > last.t) return null;
+      const exact = tdkRTHistory.find(p => p.t === tempC);
+      if (exact) return exact[key];
+      const i = tdkRTHistory.findIndex((p, n) => n < tdkRTHistory.length - 1 && tempC > p.t && tempC < tdkRTHistory[n + 1].t);
+      if (i < 0) return null;
+      const a = tdkRTHistory[i], b = tdkRTHistory[i + 1];
+      const f = (1 / (tempC + 273.15) - 1 / (a.t + 273.15)) / (1 / (b.t + 273.15) - 1 / (a.t + 273.15));
+      return Math.exp(Math.log(a[key]) + f * (Math.log(b[key]) - Math.log(a[key])));
+    }
+    // TDK B57861S0202F041 (ordering-table 2k code): R/T No.1038, ratios R_T/R25.
+    const tdkRTHistory1038 = [
+      { t: -40, ratio: 22.992 }, { t: -35, ratio: 17.177 }, { t: -30, ratio: 12.960 },
+      { t: -25, ratio: 9.8708 }, { t: -20, ratio: 7.5858 }, { t: -15, ratio: 5.8799 },
+      { t: -10, ratio: 4.5951 }, { t: -5, ratio: 3.6193 }, { t: 0, ratio: 2.8720 },
+      { t: 5, ratio: 2.2954 }, { t: 10, ratio: 1.8472 }, { t: 15, ratio: 1.4962 },
+      { t: 20, ratio: 1.2195 }, { t: 25, ratio: 1.0000 }, { t: 30, ratio: 0.82472 },
+      { t: 35, ratio: 0.68393 }, { t: 40, ratio: 0.57018 }, { t: 45, ratio: 0.47777 },
+      { t: 50, ratio: 0.40229 }, { t: 55, ratio: 0.34033 }, { t: 60, ratio: 0.28920 },
+      { t: 65, ratio: 0.24683 }, { t: 70, ratio: 0.21154 }, { t: 75, ratio: 0.18203 },
+      { t: 80, ratio: 0.15722 }, { t: 85, ratio: 0.13631 }, { t: 90, ratio: 0.11861 },
+      { t: 95, ratio: 0.10358 }, { t: 100, ratio: 0.090775 }, { t: 105, ratio: 0.079839 },
+      { t: 110, ratio: 0.070433 }, { t: 115, ratio: 0.062311 }, { t: 120, ratio: 0.055278 },
+      { t: 125, ratio: 0.049170 }, { t: 130, ratio: 0.043851 }
+    ];
+    function interpolateTdkRT1038(tempC) {
+      const exact = tdkRTHistory1038.find(p => p.t === tempC);
+      if (exact) return exact.ratio;
+      const i = tdkRTHistory1038.findIndex((p, n) => n < tdkRTHistory1038.length - 1 && tempC > p.t && tempC < tdkRTHistory1038[n + 1].t);
+      if (i < 0) return null;
+      const a = tdkRTHistory1038[i], b = tdkRTHistory1038[i + 1];
+      const f = (1 / (tempC + 273.15) - 1 / (a.t + 273.15)) / (1 / (b.t + 273.15) - 1 / (a.t + 273.15));
+      return Math.exp(Math.log(a.ratio) + f * (Math.log(b.ratio) - Math.log(a.ratio)));
+    }
+
+    // Semitec 202AP-2: مقاومت‌های اسمی kΩ از جدول رسمی R/T سازنده.
+    const semitecAPHistory = [
+      { t: -60, r: 207.1 }, { t: -50, r: 102.6 }, { t: -40, r: 53.94 },
+      { t: -30, r: 29.69 }, { t: -20, r: 17.07 }, { t: -10, r: 10.16 },
+      { t: 0, r: 6.261 }, { t: 10, r: 3.922 }, { t: 20, r: 2.491 },
+      { t: 25, r: 2.000 }, { t: 30, r: 1.615 }, { t: 40, r: 1.070 },
+      { t: 50, r: 0.7237 }, { t: 60, r: 0.4994 }, { t: 70, r: 0.3513 },
+      { t: 80, r: 0.2515 }, { t: 85, r: 0.2142 }, { t: 90, r: 0.1831 },
+      { t: 100, r: 0.1354 }, { t: 110, r: 0.1017 }, { t: 120, r: 0.07730 },
+      { t: 130, r: 0.05960 }, { t: 140, r: 0.04650 }, { t: 150, r: 0.03660 }
+    ];
+    // Interpolate manufacturer R/T knots in ln(R) versus reciprocal Kelvin using
+    // shape-preserving PCHIP. This passes through every tabulated value without
+    // imposing one constant beta over the full temperature span.
+    function interpolateRTTablePchip(points, tempC) {
+      if (tempC < points[0].t || tempC > points[points.length - 1].t) return null;
+      const exact = points.find(p => p.t === tempC);
+      if (exact) return exact.r;
+      const xs = points.map(p => -1 / (p.t + 273.15));
+      const ys = points.map(p => Math.log(p.r));
+      const h = xs.slice(1).map((x, i) => x - xs[i]);
+      const d = ys.slice(1).map((y, i) => (y - ys[i]) / h[i]);
+      const slopes = new Array(points.length);
+      const endpoint = (h0, h1, d0, d1) => {
+        let m = ((2 * h0 + h1) * d0 - h0 * d1) / (h0 + h1);
+        if (Math.sign(m) !== Math.sign(d0)) m = 0;
+        else if (Math.sign(d0) !== Math.sign(d1) && Math.abs(m) > Math.abs(3 * d0)) m = 3 * d0;
+        return m;
+      };
+      slopes[0] = endpoint(h[0], h[1], d[0], d[1]);
+      for (let i = 1; i < points.length - 1; i++) {
+        if (d[i - 1] === 0 || d[i] === 0 || Math.sign(d[i - 1]) !== Math.sign(d[i])) slopes[i] = 0;
+        else {
+          const w1 = 2 * h[i] + h[i - 1], w2 = h[i] + 2 * h[i - 1];
+          slopes[i] = (w1 + w2) / (w1 / d[i - 1] + w2 / d[i]);
+        }
+      }
+      const last = points.length - 1;
+      slopes[last] = endpoint(h[last - 1], h[last - 2], d[last - 1], d[last - 2]);
+      const x = -1 / (tempC + 273.15);
+      const i = xs.findIndex((v, n) => n < xs.length - 1 && x > v && x < xs[n + 1]);
+      if (i < 0) return null;
+      const u = (x - xs[i]) / h[i], u2 = u * u, u3 = u2 * u;
+      const y = (2 * u3 - 3 * u2 + 1) * ys[i] + (u3 - 2 * u2 + u) * h[i] * slopes[i]
+        + (-2 * u3 + 3 * u2) * ys[i + 1] + (u3 - u2) * h[i] * slopes[i + 1];
+      return Math.exp(y);
+    }
+    function interpolateSemitecAPRT(tempC) { return interpolateRTTablePchip(semitecAPHistory, tempC); }
+
+    // Semitec 202AT-2: official R/T table, kΩ. Datasheet table ends at its +90°C rating.
+    const semitecATHistory = [
+      { t: -50, r: 55.66 }, { t: -40, r: 32.34 }, { t: -30, r: 19.48 },
+      { t: -20, r: 12.11 }, { t: -10, r: 7.763 }, { t: 0, r: 5.114 },
+      { t: 10, r: 3.454 }, { t: 20, r: 2.387 }, { t: 25, r: 2.000 },
+      { t: 30, r: 1.684 }, { t: 40, r: 1.211 }, { t: 50, r: 0.8854 },
+      { t: 60, r: 0.6587 }, { t: 70, r: 0.4975 }, { t: 80, r: 0.3807 },
+      { t: 85, r: 0.3346 }, { t: 90, r: 0.2949 }
+    ];
+    function interpolateSemitecATRT(tempC) { return interpolateRTTablePchip(semitecATHistory, tempC); }
+
+    // TDK B57560G1212F000: نسبت‌های اسمی R_T/R_25 از جدول مستقیم R/T No.7007 دیتاشیت G1560.
+    // منحنی نمودار در بازهٔ -40 تا +130°C روی نقاط ۵ درجه‌ای جدول رسمی ترسیم می‌شود.
+    const tdkB57560RTHistory = [
+      { t: -40, ratio: 22.292 }, { t: -35, ratio: 16.742 }, { t: -30, ratio: 12.689 },
+      { t: -25, ratio: 9.7016 }, { t: -20, ratio: 7.4804 }, { t: -15, ratio: 5.8147 },
+      { t: -10, ratio: 4.5551 }, { t: -5, ratio: 3.5950 }, { t: 0, ratio: 2.8577 },
+      { t: 5, ratio: 2.2872 }, { t: 10, ratio: 1.8427 }, { t: 15, ratio: 1.4941 },
+      { t: 20, ratio: 1.2188 }, { t: 25, ratio: 1.0000 }, { t: 30, ratio: 0.82513 },
+      { t: 35, ratio: 0.68452 }, { t: 40, ratio: 0.57082 }, { t: 45, ratio: 0.47839 },
+      { t: 50, ratio: 0.40285 }, { t: 55, ratio: 0.34081 }, { t: 60, ratio: 0.28961 },
+      { t: 65, ratio: 0.24716 }, { t: 70, ratio: 0.21180 }, { t: 75, ratio: 0.18222 },
+      { t: 80, ratio: 0.15737 }, { t: 85, ratio: 0.13642 }, { t: 90, ratio: 0.11867 },
+      { t: 95, ratio: 0.10359 }, { t: 100, ratio: 0.090762 }, { t: 105, ratio: 0.079765 },
+      { t: 110, ratio: 0.070311 }, { t: 115, ratio: 0.062158 }, { t: 120, ratio: 0.055106 },
+      { t: 125, ratio: 0.048989 }, { t: 130, ratio: 0.043668 }
+    ];
+
+    function calcModelResistance(tempC, model) {
+      if (model.id === 'tdk_b57861s0202f040') {
+        const tabulated = interpolateTdkRT(tempC, 'nom');
+        if (tabulated !== null) return tabulated;
+      }
+      if (model.id === 'tdk_b57861s0202f041') {
+        const ratio = interpolateTdkRT1038(tempC);
+        if (ratio !== null) return model.r25 * ratio;
+      }
+      if (model.id === 'tdk_b57560g1212f000') {
+        const point = tdkB57560RTHistory.find(p => p.t === tempC);
+        if (point) return model.r25 * point.ratio;
+      }
+      if (model.id === 'semitec_202ap2') {
+        const tabulated = interpolateSemitecAPRT(tempC);
+        if (tabulated !== null) return tabulated;
+      }
+      if (model.id === 'semitec_202at2') {
+        const tabulated = interpolateSemitecATRT(tempC);
+        if (tabulated !== null) return tabulated;
+      }
+      return calcResistance(tempC, model.r25, model.beta);
+    }
+
+    // فهرست کامل نمونه‌های واقعی کاتالوگی و کاندیدای OEM برای روشن/خاموش کردن روی نمودار
+    const sampleModels = [
+      {
+        id: 'tdk_b57861s0202f040', name: 'TDK B57861S0202F040',
+        tag: '2.00kΩ ±1% | حدود R/T مستقیم دیتاشیت', category: 'coated',
+        r25: 2.000, r25TolPct: 1, betaTolPct: 1, beta: 3560,
+        color: '#f43f5e', dash: [], selected: false, isCompliant: false
+      },
+      {
+        id: 'tdk_b57861s0202f041', name: 'TDK B57861S0202F041 (کد مستند برای مقایسه)',
+        tag: '2.00kΩ ±1% | B25/100=3560K ±1% | R/T No.1038 مستقیم', category: 'coated',
+        r25: 2.000, r25TolPct: 1, betaTolPct: 1, beta: 3560,
+        color: '#fb923c', dash: [10, 3], selected: true, isCompliant: false,
+        construction: 'بدنه اپوکسی؛ لید PTFE عایق', tempRating: '−55…+155°C',
+        source: 'https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf'
+      },
+      {
+        id: 'vishay_ntcle350e4212fmb0', name: 'Vishay NTCLE350E4212FMB0',
+        tag: '2.1kΩ ±1% | B=3511K ±1%', category: 'coated',
+        r25: 2.1, r25TolPct: 1, betaTolPct: 1, beta: 3511,
+        color: '#a78bfa', dash: [7, 2], selected: false, isCompliant: false,
+        construction: 'بدنه اپوکسی + لید NiFe با عایق PEEK', tempRating: '−55…+185°C',
+        source: 'https://www.vishay.com/docs/29218/ntcle350e4.pdf'
+      },
+      {
+        id: 'vishay_ntcle350e4212hmb0', name: 'Vishay NTCLE350E4212HMB0',
+        tag: '2.1kΩ ±3% | B=3511K ±1%', category: 'coated',
+        r25: 2.1, r25TolPct: 3, betaTolPct: 1, beta: 3511,
+        color: '#fb7185', dash: [2, 3], selected: false, isCompliant: false,
+        construction: 'بدنه اپوکسی + لید NiFe با عایق PEEK', tempRating: '−55…+185°C',
+        source: 'https://www.vishay.com/docs/29218/ntcle350e4.pdf'
+      },
+      {
+        id: 'semitec_202at2', name: 'Semitec 202AT-2',
+        tag: '2.0kΩ ±1% | B=3182K ±1%', category: 'coated',
+        r25: 2.0, r25TolPct: 1, betaTolPct: 1, beta: 3182,
+        color: '#fbbf24', dash: [8, 3], selected: true, isCompliant: false,
+        construction: 'پوشش اپوکسی، لیدهای عایق‌شده (طبق مشخصات سازنده)', tempRating: '−50…+90°C',
+        source: 'https://www.semitec-global.com/uploads/2022/01/P12-13-AT-Thermistor.pdf'
+      },
+      {
+        id: 'semitec_202ap2', name: 'Semitec 202AP-2',
+        tag: '2.00kΩ ±0.5% | B=3976K ±0.5%', category: 'coated',
+        r25: 2.0, r25TolPct: 0.5, betaTolPct: 0.5, beta: 3976,
+        color: '#f472b6', dash: [3, 5], selected: true, isCompliant: false,
+        construction: 'بدنهٔ رزین؛ لید شعاعی', tempRating: '−60…+150°C',
+        source: 'https://www.semitec-global.com/uploads/2022/01/P10-11-AP-Thermistor.pdf'
+      },
+      {
+        id: 'vishay_ntcle203e3202fb0a', name: 'Vishay NTCLE203E3202FB0A',
+        tag: '2.00kΩ ±1% | B25/85=3528K ±0.5%', category: 'coated',
+        r25: 2.0, r25TolPct: 1, betaTolPct: 0.5, beta: 3528,
+        color: '#c084fc', dash: [5, 2], selected: true, isCompliant: false,
+        construction: 'بدنه با پوشش اپوکسی خاکستری؛ لید نیکل قلع‌اندود', tempRating: '−40…+125°C پیوسته؛ ≤+150°C کوتاه‌مدت',
+        source: 'https://www.vishay.com/docs/29048/ntcle203.pdf'
+      },
+      {
+        id: 'murata_nxft15xm202ga2b110', name: 'Murata NXFT15XM202GA2B110',
+        tag: '2.00kΩ ±2%* | B25/50≈3500K؛ تلورانس B این کد نیازمند تأیید', category: 'coated',
+        r25: 2.0, r25TolPct: 2, betaTolPct: null, beta: 3500,
+        color: '#60a5fa', dash: [7, 4], selected: true, isCompliant: false,
+        construction: 'سر NTC رزینی؛ سیم مسی با روکش پلی‌یورتان؛ طول 110mm', tempRating: '−40…+125°C',
+        source: 'https://www.tti.com/content/ttiinc/en/apps/part-search.html?series=NXFT'
+      },
+      {
+        id: 'amphenol_dc95f202vn', name: 'Amphenol DC95F202VN',
+        tag: '2.0kΩ | B≈3969K؛ ±0.1°C فقط 0…70°C', category: 'coated',
+        r25: 2.0, r25TolPct: null, betaTolPct: null, beta: 3969,
+        color: '#34d399', dash: [5, 4], selected: false, isCompliant: false,
+        construction: 'عنصر اپوکسی‌پوشش؛ سیم‌های مسی بیرون‌زده و بدون عایق', tempRating: 'رتبه تا +150°C؛ دقت تضمینی فقط 0…70°C',
+        source: 'https://www.mouser.com/datasheet/2/18/1/AAS_920_273G_Thermometrics_NTC_Type_95_110117_web_-1315869.pdf'
+      },
+      {
+        id: 'tdk_b57560g1212f000', name: 'TDK B57560G1212F000 (لید بدون غلاف)',
+        tag: 'R/T No.7007 اسمی مستقیم | حدود تلورانس تخمینی', category: 'bare',
+        r25: 2.056, r25TolPct: 1, betaTolPct: 1, beta: 3560,
+        color: '#22d3ee', dash: [6, 2], selected: true, isCompliant: false,
+        construction: 'بدنهٔ شیشه‌ای؛ لید Dumet بدون غلاف عایق', tempRating: '−55…+300°C',
+        source: 'https://product.tdk.com/system/files/dam/doc/product/sensor/ntc/ntc_element/data_sheet/50/db/ntc/ntc_glass_enc_sensors_g1560.pdf'
+      }
+    ];
+
+    // تابع محاسبه مقاومت NTC بر حسب دما (سانتی‌گراد)
+    function calcResistance(tempC, r25, beta) {
+      const T = tempC + 273.15;
+      const T25 = 25 + 273.15;
+      return r25 * Math.exp(beta * ((1 / T) - (1 / T25)));
+    }
+
+    // بازهٔ min/max هر نمونه: برای هدف از حدود ورودی، برای قطعات دیگر از گوشه‌های تلرانس R25 و B.
+    // برآوردهای کاتالوگی تخمینی‌اند و تا تطبیق با دیتاشیتِ کد دقیق تضمین سازنده نیستند.
+    function calcResistanceBounds(tempC, model) {
+      if (model.usesTargetBounds) {
+        const target = getInterpolatedToleranceBand(tempC);
+        return { rMin: target.rMin, rMax: target.rMax, estimated: false };
+      }
+      if (model.id === 'tdk_b57861s0202f040') {
+        const rMin = interpolateTdkRT(tempC, 'min');
+        const rMax = interpolateTdkRT(tempC, 'max');
+        if (rMin !== null && rMax !== null) return { rMin, rMax, estimated: false, source: 'TDK R/T No.1008' };
+      }
+      if (model.id === 'tdk_b57560g1212f000' || model.id === 'semitec_202ap2' || model.id === 'semitec_202at2' || model.id === 'tdk_b57861s0202f041') {
+        const nominal = calcModelResistance(tempC, model);
+        const invDelta = 1 / (tempC + 273.15) - 1 / 298.15;
+        const rTol = model.r25TolPct / 100;
+        const bTol = model.betaTolPct / 100;
+        const limits = [1 - rTol, 1 + rTol].flatMap(rFactor => [1 - bTol, 1 + bTol].map(bFactor =>
+          nominal * rFactor * Math.exp(model.beta * (bFactor - 1) * invDelta)
+        ));
+        return { rMin: Math.min(...limits), rMax: Math.max(...limits), estimated: true, source: model.id === 'semitec_202ap2' ? 'SEMITEC AP R/T table + tolerance-corner estimate' : model.id === 'semitec_202at2' ? 'SEMITEC AT R/T table + beta extrapolation/tolerance-corner estimate outside tabulated range' : model.id === 'tdk_b57861s0202f041' ? 'TDK R/T No.1038 nominal + tolerance-corner estimate' : 'TDK R/T No.7007 nominal + tolerance-corner estimate' };
+      }
+      if (!Number.isFinite(model.r25TolPct) || !Number.isFinite(model.betaTolPct)) {
+        const nominal = calcModelResistance(tempC, model);
+        return { rMin: nominal, rMax: nominal, estimated: true, source: 'nominal only; no published full-range limits' };
+      }
+      const rFactors = [1 - model.r25TolPct / 100, 1 + model.r25TolPct / 100];
+      const bFactors = [1 - model.betaTolPct / 100, 1 + model.betaTolPct / 100];
+      const limits = [];
+      rFactors.forEach(rFactor => bFactors.forEach(bFactor => {
+        limits.push(calcResistance(tempC, model.r25 * rFactor, model.beta * bFactor));
+      }));
+      return { rMin: Math.min(...limits), rMax: Math.max(...limits), estimated: true };
+    }
+
+    // درون‌یابی لگاریتمی حدود حداقل و حداکثر جدول مرجع در هر دمای دلخواه (برای رسم باند پیوسته تایید)
+    function getInterpolatedToleranceBand(tempC) {
+      for (let i = 0; i < userSpecPoints.length - 1; i++) {
+        const p1 = userSpecPoints[i];
+        const p2 = userSpecPoints[i + 1];
+        if (tempC >= p1.tempC && tempC <= p2.tempC) {
+          const invT1 = 1 / (p1.tempC + 273.15);
+          const invT2 = 1 / (p2.tempC + 273.15);
+          const invT = 1 / (tempC + 273.15);
+          const ratio = (invT - invT1) / (invT2 - invT1);
+
+          const lnMin = Math.log(p1.rMin) + ratio * (Math.log(p2.rMin) - Math.log(p1.rMin));
+          const lnMax = Math.log(p1.rMax) + ratio * (Math.log(p2.rMax) - Math.log(p1.rMax));
+          const rMin = Math.exp(lnMin);
+          const rMax = Math.exp(lnMax);
+          const rNom = Math.sqrt(rMin * rMax); // میانگین هندسی به عنوان مرکز منحنی مرجع
+          return { rMin, rMax, rNom };
+        }
+      }
+      return { rMin: TARGET_R25, rMax: TARGET_R25, rNom: TARGET_R25 };
+    }
+
+    // محاسبه دمای خوانده‌شده توسط ECU بر اساس منحنی مرجع جدول شما
+    function calcApparentTempC(rMeasured) {
+      const T25 = 25 + 273.15;
+      const invT = (1 / T25) + (1 / TARGET_BETA) * Math.log(rMeasured / TARGET_R25);
+      return (1 / invT) - 273.15;
+    }
+
+    let currentSampleTab = 'coated';
+
+    // ساخت چک‌باکس‌های انتخاب نمونه‌های تب فعال
+    function renderSampleCheckboxes() {
+      const container = document.getElementById('sampleSelectorContainer');
+      container.innerHTML = '';
+
+      sampleModels.filter(model => model.category === currentSampleTab).forEach(model => {
+        const label = document.createElement('label');
+        label.className = `flex items-center justify-between gap-2 p-2.5 rounded-lg border cursor-pointer transition select-none ${
+          model.selected
+            ? 'bg-slate-900 border-slate-600 shadow-sm'
+            : 'bg-slate-950/50 border-slate-800/80 opacity-60 hover:opacity-90'
+        }`;
+
+        label.innerHTML = `
+          <div class="flex items-center gap-2 min-w-0">
+            <input type="checkbox" ${model.selected ? 'checked' : ''} onchange="toggleSample('${model.id}')"
+              class="w-4 h-4 rounded accent-cyan-500 cursor-pointer shrink-0">
+            <span class="w-3 h-3 rounded-full shrink-0" style="background-color: ${model.color}"></span>
+            <span class="text-xs font-semibold text-slate-200 truncate ltr-num" title="${model.name}">${model.name}</span>
+          </div>
+          <span class="text-[10px] px-1.5 py-0.5 rounded shrink-0 ${
+            model.isCompliant ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
+          }">${model.tag}</span>
+        `;
+        container.appendChild(label);
+      });
+    }
+
+    function setSampleTab(tab) {
+      currentSampleTab = tab;
+      const coated = tab === 'coated';
+      document.getElementById('tabCoated').className = `px-4 py-2 rounded-lg ${coated ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-300'} text-sm font-bold`;
+      document.getElementById('tabBare').className = `px-4 py-2 rounded-lg ${!coated ? 'bg-cyan-600 text-white' : 'bg-slate-800 text-slate-300'} text-sm font-bold`;
+      document.getElementById('tabCoated').setAttribute('aria-selected', String(coated));
+      document.getElementById('tabBare').setAttribute('aria-selected', String(!coated));
+      document.getElementById('sampleTabDescription').textContent = coated
+        ? 'این گروه اجزای پوشش‌دار بدنه یا لید عایق را کنار هم می‌آورد؛ نوع دقیق هر مدل در جدول سازه درج شده و پوشش، به‌تنهایی تضمین انطباق منحنی نیست.'
+        : 'بدون غلاف عایق لید: TDK B57560G1212F000 یک ترمیستور شیشه‌پوش با لید Dumet بدون عایق است؛ عنصر NTC کاملاً برهنه نیست.';
+      document.querySelectorAll('[data-audit-category]').forEach(row => {
+        const belongsToTab = row.dataset.auditCategory === 'reference' || row.dataset.auditCategory === tab;
+        // Apply both HTML hidden and inline display, so table rows are removed from layout
+        // even if another stylesheet overrides the browser's default [hidden] behavior.
+        row.hidden = !belongsToTab;
+        row.style.display = belongsToTab ? '' : 'none';
+      });
+      renderSampleCheckboxes();
+      renderCoatedCandidateAudit();
+      updateAllChartsAndTables();
+    }
+
+    function renderCoatedCandidateAudit() {
+      const tbody = document.getElementById('coatedCandidateRows');
+      const isCoated = currentSampleTab === 'coated';
+      document.getElementById('candidateAuditTitle').textContent = isCoated
+        ? 'ارزیابی کاندیداهای پوشش‌دار در شش نقطه هدف'
+        : 'ارزیابی قطعهٔ شیشه‌ای با لید بدون غلاف عایق در شش نقطه هدف';
+      const candidates = sampleModels.filter(m => m.category === currentSampleTab && m.construction);
+      tbody.innerHTML = candidates.map(m => {
+        const inside = userSpecPoints.filter(p => {
+          const r = calcModelResistance(p.tempC, m);
+          return r >= p.rMin && r <= p.rMax;
+        }).length;
+        let disposition;
+        if (m.id === 'tdk_b57861s0202f041') disposition = `در جدول رسمی 2k کد B57861S0202+041 (در فهرست محصول به‌شکل F041) آمده؛ F045 برای این R25 پیدا نشد. منحنی رسمی R/T No.1038 در ${inside}/6 نقاط داخل باند (80°C اندکی پایین‌تر از کف). AEC-Q200 برای کد F041 دقیق از سند بازشده تأیید نشد؛ وضعیت YES برای مدل‌های نزدیک سری را نمی‌توان به آن تعمیم داد. جایگزین احتمالی، نه تأیید نهایی.`;
+        else if (m.id === 'vishay_ntcle203e3202fb0a') disposition = `تلورانس‌های فهرست‌شده برای 2k: R25±1% و B25/85±0.5%؛ حدود پیوسته تا +125°C، بنابراین +130°C خارج از رتبهٔ پیوسته است. مدل بتا برای مقایسه تقریبی ${inside}/6 اسمی را داخل نشان می‌دهد؛ منحنی دقیق R/T کد باید مبنا باشد. این کد FB0A را با گونهٔ automotive SB0 اشتباه نگیرید؛ AEC-Q200 برای FB0A تأیید نشده.`;
+        else if (m.id === 'murata_nxft15xm202ga2b110') disposition = `برای کد دقیق، TTI مقدار R25±2% و B نامی 3500K نشان می‌دهد؛ در کاتالوگ عمومی Murata نسخهٔ 2k با کد EA و ±3% دیده می‌شود، پس approval sheet کد GA لازم است. سقف +125°C؛ مدل بتای تقریبی ${inside}/6 اسمی داخل. AEC-Q200 برای این کد تأیید نشده.`;
+        else if (m.id === 'tdk_b57560g1212f000') disposition = `منحنی اسمی دیتاشیت در ${inside}/6 نقاط داخل باند؛ برآورد گوشه‌ای تلورانس R/B فقط 4/6 را کامل می‌پوشاند و تضمین سازنده نیست.`;
+        else if (m.id === 'semitec_202ap2') disposition = `تلورانس ±0.5% برای R25 و B؛ منحنی اسمی از جدول رسمی R/T سازنده با درون‌یابی shape-preserving است. تعداد نقاط داخل باند: ${inside}/6؛ بنابراین تطبیق کامل نیست. رتبهٔ کاری تا +150°C؛ AEC-Q200 در منبع بررسی‌شده تأیید نشده.`;
+        else if (m.id === 'semitec_202at2') disposition = `منحنی تا +90°C از جدول رسمی R/T سازنده است؛ بیرون از جدول/رتبهٔ کاری، از β فقط برای نمایش extrapolate می‌شود و اعتبار عملکرد ندارد. تنها ${inside}/6 نقاط اسمی داخل باند؛ R25 و B هر دو ±1%. AEC-Q200 در منبع بررسی‌شده تأیید نشده.`;
+        else if (m.id === 'amphenol_dc95f202vn') disposition = 'نامؤید در بازه کامل: interchangeability ±0.1°C فقط 0…70°C؛ ±150°C rating دماست، نه تضمین منحنی شش‌نقطه‌ای.';
+        else disposition = `نامنطبق به‌عنوان جایگزین مستقیم: فقط ${inside}/6 نقاط نامی داخل باند هدف؛ گوشه‌های R/B برآورد هستند، نه حدود تضمینی R/T.`;
+        return `<tr class="hover:bg-slate-800/40"><td class="p-2 ltr-num font-bold text-white"><a class="underline text-cyan-300" href="${m.source}" target="_blank" rel="noopener">${m.name}</a><div class="text-slate-400 font-normal">${m.tag}</div></td><td class="p-2 ltr-num">${m.tempRating}</td><td class="p-2">${m.construction}</td><td class="p-2 ltr-num">${inside}/6</td><td class="p-2 text-amber-200">${disposition}</td></tr>`;
+      }).join('') + (isCoated ? `<tr class="hover:bg-slate-800/40 bg-rose-950/20"><td class="p-2 ltr-num font-bold text-white">TDK B57861S0202F045<div class="text-slate-400 font-normal">کد دقیق پیدا/تأیید نشد؛ برای نمودار یا امتیازدهی استفاده نشده</div></td><td class="p-2 ltr-num">نامشخص</td><td class="p-2">شمارهٔ F045 در جدول رسمی ordering برای 2kΩ دیده نشد. کد نزدیکِ مستندشده B57861S0202+041 / F041 است و فقط به‌عنوان گزینهٔ جداگانه نمایش داده شده.</td><td class="p-2 ltr-num">—</td><td class="p-2 text-amber-200">R25، B، منحنی، دمای کاری و AEC-Q200 را نمی‌توان به کد F045 نسبت داد. وضعیت: نامشخص؛ F041 را جایگزین قطعی تلقی نکنید.</td></tr>` : '');
+    }
+
+    function toggleSample(id) {
+      const target = sampleModels.find(m => m.id === id);
+      if (target) {
+        target.selected = !target.selected;
+        renderSampleCheckboxes();
+        updateAllChartsAndTables();
+      }
+    }
+
+    function selectSampleGroup(group) {
+      sampleModels.filter(m => m.category === currentSampleTab).forEach(m => {
+        if (group === 'all') m.selected = true;
+        else if (group === 'none') m.selected = false;
+        else if (group === 'catalog_only') m.selected = !m.isCompliant;
+        else if (group === 'tdk_compare') m.selected = (m.id === 'tdk_b57861s0202f041');
+      });
+      renderSampleCheckboxes();
+      updateAllChartsAndTables();
+    }
+
+    // پر کردن جدول پویای انحراف مقاومت ΔR نمونه‌های انتخاب‌شده در ۶ نقطه جدول هدف
+    function updateDynamicDeviationTable() {
+      const thead = document.getElementById('dynamicDeviationHead');
+      const tbody = document.getElementById('dynamicDeviationBody');
+      const activeModels = sampleModels.filter(m => m.selected && (!m.category || m.category === currentSampleTab));
+
+      let headHtml = `
+        <tr>
+          <th class="py-3 px-3 font-semibold">دمای واقعی</th>
+          <th class="py-3 px-3 font-semibold">باند مجاز مقاومت (kΩ)</th>
+          <th class="py-3 px-3 font-semibold text-cyan-300">مرجع هدف هندسی (kΩ)</th>
+      `;
+      activeModels.forEach(m => {
+        headHtml += `
+          <th class="py-3 px-3 font-semibold">
+            <div class="flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${m.color}"></span>
+              <span class="ltr-num">${m.name}</span>
+            </div>
+          </th>
+        `;
+      });
+      headHtml += `</tr>`;
+      thead.innerHTML = headHtml;
+
+      tbody.innerHTML = '';
+      userSpecPoints.forEach(pt => {
+        const band = getInterpolatedToleranceBand(pt.tempC);
+        let rowHtml = `
+          <tr class="hover:bg-slate-800/40">
+            <td class="py-2.5 px-3 font-bold text-white">${pt.tempC}°C</td>
+            <td class="py-2.5 px-3 text-slate-300">${pt.rMin} ~ ${pt.rMax}</td>
+            <td class="py-2.5 px-3 text-cyan-300 font-semibold">${band.rNom.toFixed(band.rNom < 1 ? 4 : 3)}</td>
+        `;
+
+        activeModels.forEach(m => {
+          const rVal = calcModelResistance(pt.tempC, m);
+          const deltaR = rVal - band.rNom;
+          const deltaPct = (deltaR / band.rNom) * 100;
+          const isInsideSpec = rVal >= pt.rMin && rVal <= pt.rMax;
+          const deltaPrecision = Math.abs(deltaR) >= 1 ? 3 : Math.abs(deltaR) >= 0.1 ? 4 : 5;
+          const deltaSign = deltaR >= 0 ? '+' : '';
+          const pctSign = deltaPct >= 0 ? '+' : '';
+          const resistanceText = rVal < 1 ? rVal.toFixed(4) : rVal.toFixed(3);
+
+          rowHtml += `
+            <td class="py-2.5 px-3 font-bold ${isInsideSpec ? 'text-emerald-400' : 'text-rose-400'}">
+              ΔR ${deltaSign}${deltaR.toFixed(deltaPrecision)} kΩ
+              <span class="text-[10px] font-normal text-slate-400 block">${pctSign}${deltaPct.toFixed(2)}٪ | R نمونه: ${resistanceText} kΩ</span>
+            </td>
+          `;
+        });
+
+        rowHtml += `</tr>`;
+        tbody.innerHTML += rowHtml;
+      });
+    }
+
+    // ثبت صریح افزونه؛ بدون آن تنظیمات zoom نادیده گرفته می‌شوند.
+    const zoomPlugin = window.ChartZoom || window.chartjsPluginZoom || window['chartjs-plugin-zoom'];
+    if (window.Chart && zoomPlugin) Chart.register(zoomPlugin);
+
+    // نمونه‌های نمودار Chart.js
+    let resBandChart = null;
+    let tempDevChart = null;
+    let currentResScale = 'logarithmic';
+
+    // تنظیمات مشترک پلاگین Zoom برای هر دو نمودار
+    function getZoomPluginOptions(syncCallback) {
+      return {
+          pan: {
+            enabled: true,
+            mode: 'x',
+            onPanComplete: syncCallback
+          },
+          zoom: {
+            wheel: {
+              enabled: true,
+              modifierKey: 'shift',
+              speed: 0.1
+            },
+            pinch: {
+              enabled: true
+            },
+            drag: {
+              enabled: true,
+              modifierKey: 'ctrl',
+              backgroundColor: 'rgba(6, 182, 212, 0.18)',
+              borderColor: 'rgba(6, 182, 212, 0.7)',
+              borderWidth: 1
+            },
+            mode: 'x',
+            onZoomComplete: syncCallback
+          },
+          limits: {
+            x: { min: -40, max: 130, minRange: 10 }
+          }
+      };
+    }
+
+    // همگام‌سازی محور X بین نمودار مقاومت و نمودار انحراف مقاومت هنگام زوم
+    let syncingChartRanges = false;
+    function syncChartsX(sourceChart, targetChart) {
+      if (!sourceChart || !targetChart || syncingChartRanges) return;
+      syncingChartRanges = true;
+      const { min, max } = sourceChart.scales.x;
+      targetChart.zoomScale('x', { min, max }, 'none');
+      syncingChartRanges = false;
+    }
+
+    function boundsLabel(model) {
+      if (model.id === 'tdk_b57861s0202f040') return ' (دیتاشیت TDK)';
+      if (model.id === 'tdk_b57560g1212f000' || Number.isFinite(model.betaTolPct)) return ' (برآورد؛ نه حد تضمینی)';
+      return ' (اسمی؛ حدود کامل منتشرنشده)';
+    }
+    function curveMethodLabel(model) {
+      if (model.id === 'tdk_b57861s0202f040' || model.id === 'tdk_b57861s0202f041' || model.id === 'tdk_b57560g1212f000') return 'R/T جدول سازنده';
+      if (model.id === 'semitec_202ap2') return 'R/T سازنده · PCHIP';
+      if (model.id === 'semitec_202at2') return 'R/T سازنده تا 90°C؛ β extrapolation بیرون جدول';
+      if (model.id === 'vishay_ntcle203e3202fb0a') return 'β25/85 · تقریب';
+      if (model.id === 'murata_nxft15xm202ga2b110') return 'β اسمی · تقریبی، تلورانس نامعلوم';
+      return 'β ثابت · تقریب';
+    }
+
+    function renderBothCharts() {
+      const ctxRes = document.getElementById('resistanceBandChart').getContext('2d');
+      const ctxDev = document.getElementById('tempDeviationChart').getContext('2d');
+
+      if (resBandChart) resBandChart.destroy();
+      if (tempDevChart) tempDevChart.destroy();
+
+      const activeModels = sampleModels.filter(m => m.selected && (!m.category || m.category === currentSampleTab));
+
+      // داده‌های باند محدوده مورد تایید برای نمودار مقاومت
+      const bandMaxPoints = denseTemps.map(t => ({ x: t, y: +getInterpolatedToleranceBand(t).rMax.toFixed(4) }));
+      const bandMinPoints = denseTemps.map(t => ({ x: t, y: +getInterpolatedToleranceBand(t).rMin.toFixed(4) }));
+
+      const resDatasets = [
+        {
+          label: 'حد بالای مجاز (Max Spec)',
+          data: bandMaxPoints,
+          borderColor: 'rgba(16, 185, 129, 0.65)',
+          backgroundColor: 'rgba(16, 185, 129, 0.16)',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          fill: '+1', // پر کردن فضای بین حد بالا و حد پایین به عنوان محدوده مورد تایید
+          order: 10
+        },
+        {
+          label: 'حد پایین مجاز (Min Spec)',
+          data: bandMinPoints,
+          borderColor: 'rgba(16, 185, 129, 0.65)',
+          backgroundColor: 'rgba(16, 185, 129, 0.16)',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          fill: false,
+          order: 11
+        }
+      ];
+
+      // برای هر نمونه: منحنی اسمی و دو مرز Rmin/Rmax؛ باندهای غیرهدف تخمینی‌اند.
+      activeModels.forEach((m, idx) => {
+        const bounds = denseTemps.map(t => calcResistanceBounds(t, m));
+        const estimateTag = m.usesTargetBounds ? ' (باند هدف)' : boundsLabel(m);
+        resDatasets.push({
+          label: `${m.name} — Rmax${estimateTag}`,
+          data: denseTemps.map((t, i) => ({ x: t, y: +bounds[i].rMax.toFixed(5) })),
+          borderColor: m.color,
+          backgroundColor: `${m.color}18`,
+          borderWidth: 1.25,
+          borderDash: [4, 3],
+          pointRadius: 0,
+          fill: '+1',
+          order: idx + 5
+        });
+        resDatasets.push({
+          label: `${m.name} — Rmin${estimateTag}`,
+          data: denseTemps.map((t, i) => ({ x: t, y: +bounds[i].rMin.toFixed(5) })),
+          borderColor: m.color,
+          backgroundColor: `${m.color}18`,
+          borderWidth: 1.25,
+          borderDash: [4, 3],
+          pointRadius: 0,
+          fill: false,
+          order: idx + 6
+        });
+        resDatasets.push({
+          label: `${m.name} — ${curveMethodLabel(m)}`,
+          data: denseTemps.map(t => ({ x: t, y: +calcModelResistance(t, m).toFixed(5) })),
+          borderColor: m.color,
+          backgroundColor: m.color,
+          borderWidth: 2.4,
+          borderDash: m.dash,
+          pointRadius: denseTemps.map(t => userSpecPoints.some(p => p.tempC === t) ? 3.5 : 0),
+          pointHoverRadius: 0,
+          tension: 0.25,
+          order: idx + 1
+        });
+      });
+
+      resBandChart = new Chart(ctxRes, {
+        type: 'line',
+        data: { datasets: resDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'nearest', axis: 'x', intersect: false },
+          plugins: {
+            legend: {
+              labels: {
+                color: '#cbd5e1',
+                font: { family: 'Vazirmatn', size: 10 },
+                filter: item => item.text !== 'حد پایین مجاز (Min Spec)'
+              }
+            },
+            tooltip: { enabled: false },
+            zoom: getZoomPluginOptions(({ chart }) => syncChartsX(chart, tempDevChart))
+          },
+          scales: {
+            x: {
+              type: 'linear',
+              min: -40,
+              max: 130,
+              title: { display: true, text: 'دمای هوای منیفولد (°C)', color: '#94a3b8', font: { family: 'Vazirmatn', size: 11 } },
+              ticks: { color: '#94a3b8', stepSize: 20 },
+              grid: { color: 'rgba(51, 65, 85, 0.35)' }
+            },
+            y: {
+              type: currentResScale,
+              title: { display: true, text: 'مقاومت (kΩ)', color: '#94a3b8', font: { family: 'Vazirmatn', size: 11 } },
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(51, 65, 85, 0.35)' }
+            }
+          }
+        }
+      });
+
+      // باند مجاز نمودار دوم نسبت به midpoint هندسی محاسبه می‌شود، اما خط مرکز هدف رسم نمی‌شود.
+      const devUpperBand = denseTemps.map(t => {
+        const band = getInterpolatedToleranceBand(t);
+        return { x: t, y: +(band.rMax - band.rNom).toFixed(5) };
+      });
+      const devLowerBand = denseTemps.map(t => {
+        const band = getInterpolatedToleranceBand(t);
+        return { x: t, y: +(band.rMin - band.rNom).toFixed(5) };
+      });
+      const devDatasets = [
+        {
+          label: 'حد بالای مجاز ΔR',
+          data: devUpperBand,
+          borderColor: 'rgba(16, 185, 129, 0.7)',
+          backgroundColor: 'rgba(16, 185, 129, 0.16)',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          fill: '+1',
+          order: 10
+        },
+        {
+          label: 'حد پایین مجاز ΔR',
+          data: devLowerBand,
+          borderColor: 'rgba(16, 185, 129, 0.7)',
+          backgroundColor: 'rgba(16, 185, 129, 0.16)',
+          borderWidth: 1.5,
+          borderDash: [4, 4],
+          pointRadius: 0,
+          fill: false,
+          order: 11
+        }
+      ];
+
+      // رسم حدود مجاز ΔR و منحنی‌های نمونه‌ها؛ خط مرجع صفر/مرکز هدف عمداً رسم نمی‌شود.
+      activeModels.forEach((m, idx) => {
+        const bounds = denseTemps.map(t => calcResistanceBounds(t, m));
+        const estimateTag = boundsLabel(m);
+        devDatasets.push({
+          label: `${m.name} — ΔR max${estimateTag}`,
+          data: denseTemps.map((t, i) => ({ x: t, y: +(bounds[i].rMax - getInterpolatedToleranceBand(t).rNom).toFixed(5) })),
+          borderColor: m.color,
+          backgroundColor: `${m.color}18`,
+          borderWidth: 1.25,
+          borderDash: [4, 3],
+          pointRadius: 0,
+          pointHoverRadius: 0,
+          fill: '+1',
+          order: idx + 5
+        });
+        devDatasets.push({
+          label: `${m.name} — ΔR min${estimateTag}`,
+          data: denseTemps.map((t, i) => ({ x: t, y: +(bounds[i].rMin - getInterpolatedToleranceBand(t).rNom).toFixed(5) })),
+          borderColor: m.color,
+          backgroundColor: `${m.color}18`,
+          borderWidth: 1.25,
+          borderDash: [4, 3],
+          pointRadius: 0,
+          pointHoverRadius: 0,
+          fill: false,
+          order: idx + 6
+        });
+        devDatasets.push({
+          label: `${m.name} — ΔR (${curveMethodLabel(m)})`,
+          data: denseTemps.map(t => {
+            const sampleR = calcModelResistance(t, m);
+            const targetCenterR = getInterpolatedToleranceBand(t).rNom;
+            return { x: t, y: +(sampleR - targetCenterR).toFixed(5) };
+          }),
+          borderColor: m.color,
+          backgroundColor: m.color,
+          borderWidth: 2.4,
+          borderDash: m.dash,
+          pointRadius: denseTemps.map(t => userSpecPoints.some(p => p.tempC === t) ? 3.5 : 0),
+          pointHoverRadius: 0,
+          tension: 0.25,
+          order: idx + 1
+        });
+      });
+
+      tempDevChart = new Chart(ctxDev, {
+        type: 'line',
+        data: { datasets: devDatasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: 'nearest', axis: 'x', intersect: false },
+          plugins: {
+            legend: {
+              labels: {
+                color: '#cbd5e1',
+                font: { family: 'Vazirmatn', size: 10 },
+                filter: item => item.text !== 'حد پایین مجاز ΔR'
+              }
+            },
+            tooltip: { enabled: false },
+            zoom: getZoomPluginOptions(({ chart }) => syncChartsX(chart, resBandChart))
+          },
+          scales: {
+            x: {
+              type: 'linear',
+              min: -40,
+              max: 130,
+              title: { display: true, text: 'دمای واقعی هوای منیفولد (°C)', color: '#94a3b8', font: { family: 'Vazirmatn', size: 11 } },
+              ticks: { color: '#94a3b8', stepSize: 20 },
+              grid: { color: 'rgba(51, 65, 85, 0.35)' }
+            },
+            y: {
+              title: { display: true, text: 'انحراف مقاومت ΔR نسبت به هدف (kΩ)', color: '#94a3b8', font: { family: 'Vazirmatn', size: 11 } },
+              ticks: { color: '#94a3b8' },
+              grid: { color: 'rgba(51, 65, 85, 0.35)' }
+            }
+          }
+        }
+      });
+    }
+
+    function setResScale(scaleType) {
+      currentResScale = scaleType;
+      const btnLog = document.getElementById('btnScaleLog');
+      const btnLin = document.getElementById('btnScaleLinear');
+      if (scaleType === 'logarithmic') {
+        btnLog.className = 'px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition';
+        btnLin.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+      } else {
+        btnLin.className = 'px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition';
+        btnLog.className = 'px-2.5 py-1 rounded-md text-slate-400 hover:text-white transition';
+      }
+      renderBothCharts();
+    }
+
+    function zoomPreset(minTemp, maxTemp) {
+      if (resBandChart) resBandChart.zoomScale('x', { min: minTemp, max: maxTemp }, 'default');
+      if (tempDevChart) tempDevChart.zoomScale('x', { min: minTemp, max: maxTemp }, 'default');
+    }
+
+    function zoomStep(factor) {
+      if (resBandChart) resBandChart.zoom(factor);
+      if (tempDevChart) tempDevChart.zoom(factor);
+    }
+
+    function resetAllZoom() {
+      if (resBandChart) resBandChart.resetZoom();
+      if (tempDevChart) tempDevChart.resetZoom();
+    }
+
+    function updateAllChartsAndTables() {
+      renderBothCharts();
+      updateDynamicDeviationTable();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      renderCoatedCandidateAudit();
+      setSampleTab('coated');
+    });
+  </script>
+</body>
+</html>
