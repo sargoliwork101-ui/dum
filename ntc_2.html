@@ -93,7 +93,7 @@
           </h1>
         </div>
         <p class="text-xs sm:text-sm text-slate-400 mt-1">
-          ارزیابی پوشش دمایی (<span class="ltr-num">-40°C ~ +130°C</span>)، انطباق منحنی مقاومت (<span class="ltr-num">R25 ≈ 2.0645 kΩ, B ≈ 3265 K</span>)، عایق‌کاری پایه‌ها و روابط ترمودینامیکی
+          ارزیابی پوشش دمایی (<span class="ltr-num">-40°C ~ +130°C</span>)، انطباق منحنی مقاومت (<span class="ltr-num">R25 ≈ 2.0645 kΩ؛ B مؤثر تابع بازه</span>)، عایق‌کاری پایه‌ها و روابط ترمودینامیکی
         </p>
       </div>
       <div class="flex flex-wrap gap-2 text-xs">
@@ -122,8 +122,18 @@
             یافتهٔ فعلی: هیچ‌یک از گزینه‌های کاتالوگی بررسی‌شده، انطباق کامل و تضمین‌شده در هر شش نقطه را نشان نمی‌دهد
           </h2>
           <p class="text-slate-300 leading-relaxed text-sm sm:text-base">
-            منحنی هدف شما در حدود <span class="ltr-num text-cyan-300 font-bold">R25 ≈ 2.0645 kΩ</span> و <span class="ltr-num text-cyan-300 font-bold">B25/85 ≈ 3265 K</span> است؛ اما تنها تطبیق R25 یا یک مقدار B برای نتیجه‌گیری کافی نیست؛ باید منحنی کامل مقاومت-دما و حدود تلورانس هر کد دقیق بررسی شود. در ادامه دو کد TDK برای مقایسهٔ مستقیم و مشاهدهٔ منحنی آمده‌اند.
+            منحنی مرجع Prevision در حدود <span class="ltr-num text-cyan-300 font-bold">R25 ≈ 2.0645 kΩ</span> و <span class="ltr-num text-cyan-300 font-bold">B25/85 Prevision ≈ 3559 K</span> است؛ B مؤثر با بازهٔ دمایی تغییر می‌کند و جدول بازه‌ای زیر بر پایهٔ میانگین هندسی باند هدف محاسبه شده است. تنها تطبیق R25 یا یک مقدار B برای نتیجه‌گیری کافی نیست؛ باید منحنی کامل مقاومت-دما و حدود تلورانس هر کد دقیق بررسی شود. در کنار گزینه‌های قبلی، دو نمونهٔ تازهٔ TDK با ساختار روکش‌دار و بی‌روکش افزوده شده‌اند؛ انطباق اسمی و حدود تلورانس آن‌ها جداگانه روی ۱۹ نقطهٔ SSAT سنجیده می‌شود.
           </p>
+          <div class="rounded-lg border border-cyan-800/50 bg-slate-950/60 p-3">
+            <div class="text-xs font-bold text-cyan-200 mb-2">B مؤثر Prevision از میانگین هندسی باند مقاومت</div>
+            <div class="overflow-x-auto">
+              <table class="w-full min-w-[520px] text-center text-[11px] ltr-num">
+                <thead class="text-slate-400"><tr><th class="p-1.5">25→−40°C</th><th class="p-1.5">25→0°C</th><th class="p-1.5">25→80°C</th><th class="p-1.5">25→130°C</th></tr></thead>
+                <tbody id="targetBetaRows" class="text-cyan-200 font-bold"><tr><td colspan="4" class="p-1.5">در حال محاسبه از نقاط هدف…</td></tr></tbody>
+              </table>
+            </div>
+            <p id="targetBetaAdditionalRanges" class="text-[10px] text-slate-400 mt-2">بازه‌های 25→50، 25→85 و −40→130 نیز از جدول هدف محاسبه می‌شوند.</p>
+          </div>
         </div>
       </div>
     </section>
@@ -132,79 +142,29 @@
     <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
       <div class="p-6 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
-          <h2 class="text-lg font-bold text-white">جدول ممیزی مهندسی قطعات واقعی کاتالوگی در برابر مشخصات هدف منیفولد (IAT)</h2>
-          <p class="text-xs text-slate-400 mt-1">درصد را نسبت به کل مقاومت مرجع همان دما حساب می‌کنیم، نه نسبت به پهنای تلورانس یا مرز باند: Rمرجع = √(Rکمینه هدف × Rبیشینه هدف)، درصد = Δ خارج از باند ÷ Rمرجع × ۱۰۰. Δ فقط فاصلهٔ بیرون‌زدگی از نزدیک‌ترین مرز است؛ اگر کران داخل باند باشد Δ و درصد هر دو صفرند. نمونه: در −40°C برای TDK، Δ کف = −1.329 kΩ و Rمرجع≈46.857 kΩ، پس درصد≈−2.836٪.</p>
+          <h2 class="text-lg font-bold text-white">جدول ممیزی مهندسی قطعات در برابر مرجع انتخاب‌شده</h2>
+          <p class="text-xs text-slate-400 mt-1">درصد انحراف نسبت به مقاومت اسمی مرجع محاسبه می‌شود؛ Δ فقط فاصلهٔ بیرون‌زدگی از نزدیک‌ترین مرز باند است.</p>
         </div>
         <span class="text-xs px-3 py-1 rounded-full bg-cyan-500/10 text-cyan-300 border border-cyan-500/20 self-start">
-          هدف: R25 ≈ 2.0645 kΩ | B25/85 ≈ 3265 K | -40 ~ +130°C
+          Δ نسبت به مرز نزدیک‌تر باند مرجع انتخاب‌شده
         </span>
       </div>
-      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">بازهٔ پذیرش بر اساس جدول هدف شماست. ممیزی روی دو کد TDK انجام می‌شود: B57861S0202F040 با R/T No.1008 و حدود مستقیم دیتاشیت، و B57861S0202+041 با R/T No.1038 و حدود تلورانس برآوردشده با فرمول خطای نسبی TDK. F040 و +041 دو کد قطعه و شمارهٔ R/T جدا هستند. حدود F041 min/max تضمینی سازنده نیستند. نمودارهای تعاملی نیز همین دو مدل TDK را نشان می‌دهند. سبز یعنی کل بازهٔ درج‌شده داخل باند، زرد یعنی هم‌پوشانی ناقص و قرمز یعنی بیرون از باند/دمای نامجاز.</p>
+      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">حدود F041 و AVX برآورد گوشه‌ای‌اند و حد تضمینی سازنده در کل بازه نیستند؛ حدهای Vishay از جدول مستقیم R/T هستند. گیت افزودن نمونهٔ تازه سخت‌گیرانه است: دمای کاری باید تا دست‌کم +130°C برسد و کل بازهٔ R/T و تلورانس قطعه در هر ۱۹ نقطه داخل باند SSAT باشد؛ گزینهٔ نامنطبق وارد فهرست مدل‌ها نمی‌شود.</p>
+      <div class="flex flex-wrap items-center gap-4 px-6 pb-4 text-sm" role="radiogroup" aria-label="مرجع مقایسه">
+        <span class="font-bold text-slate-300">مقایسه با:</span>
+        <label class="inline-flex items-center gap-2 cursor-pointer text-slate-200"><input type="radio" name="comparisonReference" value="prevision" checked onchange="setComparisonReference('prevision')" class="accent-cyan-500">Prevision</label>
+        <label class="inline-flex items-center gap-2 cursor-pointer text-slate-200"><input type="radio" name="comparisonReference" value="ssat" onchange="setComparisonReference('ssat')" class="accent-cyan-500">SSAT</label>
+      </div>
       <!-- دو گروه فیزیکی؛ چیدمان نمودارها در هر دو تب یکسان است -->
       <div class="flex flex-wrap gap-2 px-6 pb-4" role="tablist" aria-label="گروه‌بندی ساخت ترمیستور">
         <button id="tabCoated" role="tab" aria-selected="true" onclick="setSampleTab('coated')" class="px-4 py-2 rounded-lg bg-cyan-600 text-white text-sm font-bold">پوشش بدنه / یا لید عایق</button>
-        <button id="tabBare" role="tab" aria-selected="false" onclick="setSampleTab('bare')" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 text-sm font-bold">بدون غلاف عایق لید</button>
+        <button id="tabBare" role="tab" aria-selected="false" onclick="setSampleTab('bare')" class="px-4 py-2 rounded-lg bg-slate-800 text-slate-300 text-sm font-bold">بدون روکش</button>
       </div>
       <p id="sampleTabDescription" class="px-6 pb-3 text-xs text-slate-400">این گروه اجزای پوشش‌دار بدنه یا لید عایق را کنار هم می‌آورد؛ نوع دقیق هر مدل در جدول سازه درج شده و پوشش، به‌تنهایی تضمین انطباق منحنی نیست.</p>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[1800px] text-right border-collapse text-[11px] sm:text-xs">
-          <thead>
-            <tr class="bg-slate-950/70 text-slate-300 border-b border-slate-800">
-              <th class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-semibold">نام قطعه</th>
-              <th class="py-3 px-3 font-semibold">کد قطعه</th>
-              <th class="py-3 px-3 font-semibold">R25 / B و تلورانس</th>
-              <th class="py-3 px-3 font-semibold">دمای کاری / خودرویی</th>
-              <th class="py-3 px-3 font-semibold">عایق / لید</th>
-              <th class="py-3 px-2 font-semibold ltr-num">−40°C<br><span class="text-slate-500">هدف 43.46–50.52</span></th>
-              <th class="py-3 px-2 font-semibold ltr-num">−20°C<br><span class="text-slate-500">هدف 14.61–16.62</span></th>
-              <th class="py-3 px-2 font-semibold ltr-num">0°C<br><span class="text-slate-500">هدف 5.606–6.253</span></th>
-              <th class="py-3 px-2 font-semibold ltr-num">25°C<br><span class="text-slate-500">هدف 1.976–2.157</span></th>
-              <th class="py-3 px-2 font-semibold ltr-num">80°C<br><span class="text-slate-500">هدف 0.3149–0.3314</span></th>
-              <th class="py-3 px-2 font-semibold ltr-num">130°C<br><span class="text-slate-500">هدف 0.0868–0.0917</span></th>
-              <th class="py-3 px-3 font-semibold">جمع‌بندی</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-800/80">
-<tr class="bg-emerald-950/20" data-audit-category="reference">
-              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-emerald-300">منحنی پذیرش هدف کاربر (مرجع؛ قطعه نیست)</td>
-              <td class="py-3 px-3 text-slate-400">—</td>
-              <td class="py-3 px-3 ltr-num text-emerald-200">R25≈2.0645 kΩ<br>B مؤثر≈3265 K</td>
-              <td class="py-3 px-3 ltr-num text-slate-300">−40…+130°C</td>
-              <td class="py-3 px-3 text-slate-300">نیاز پروژه؛ قطعه نیست</td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">43.46–50.52<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">14.61–16.62<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">5.606–6.253<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">1.976–2.157<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">0.3149–0.3314<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">0.0868–0.0917<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-3 px-3 text-emerald-300 font-bold">مرجع پذیرش</td>
-            </tr><tr class="hover:bg-slate-800/40" data-audit-category="coated">
-              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-rose-300">ترمیستور محوری B57861S S861 شرکت TDK/EPCOS</td>
-              <td class="py-3 px-3 ltr-num">B57861S0202F040</td>
-              <td class="py-3 px-3 ltr-num">2.00 kΩ ±1%<br>B25/100=3560 K ±1%<br><span class="text-emerald-300">R/T No. 1008، حدود مستقیم دیتاشیت</span></td>
-              <td class="py-3 px-3 ltr-num">−55…+155°C<br>AEC‑Q200</td>
-              <td class="py-3 px-3">PTFE عایق</td>
-              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">42.131–45.989<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −1.329 kΩ، −2.836٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">14.557–15.511<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.0530 kΩ، −0.340٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">5.610–5.856<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">1.980–2.020<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ 0.00000 kΩ، 0.000٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.3045–0.3227<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.0104 kΩ، −3.219٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.08322–0.09044<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00358 kΩ، −4.013٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
-              <td class="py-3 px-3 text-rose-300">حد کامل فقط 2/6 داخل؛ برآورد تلورانس قبلی اصلاح شد</td>
-            </tr><tr class="hover:bg-slate-800/40" data-audit-category="coated">
-              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-amber-300">ترمیستور محوری TDK/EPCOS B57861S S861</td>
-              <td class="py-3 px-3 ltr-num"><a class="underline text-cyan-300" href="https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf" target="_blank" rel="noopener">B57861S0202+041</a></td>
-              <td class="py-3 px-3 ltr-num">2.00 kΩ ±1%<br>B25/100=3560 K ±1%<br><span class="text-amber-300">R/T No.1038 مستقیم؛ فرمول خطای نسبی TDK برای تلورانس</span></td>
-              <td class="py-3 px-3 ltr-num">−55…+155°C<br><span class="text-slate-400">سری S861؛ دیتاشیت شامل آزمون‌های AEC‑Q200</span></td>
-              <td class="py-3 px-3">پوشش اپوکسی بدنه؛ لید نیکل نقره‌اندود با عایق PTFE</td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">43.993–47.975<br><span class="block text-[9px] font-normal text-slate-400">(فرمول نسبی TDK؛ هر دو کران داخل باند)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">14.698–15.645<br><span class="block text-[9px] font-normal text-slate-400">(فرمول نسبی TDK؛ هر دو کران داخل باند)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">5.624–5.864<br><span class="block text-[9px] font-normal text-slate-400">(فرمول نسبی TDK؛ هر دو کران داخل باند)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">1.980–2.020<br><span class="block text-[9px] font-normal text-slate-400">(فرمول نسبی TDK؛ هر دو کران داخل باند)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.30545–0.32343<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00945 kΩ، −2.926٪؛ سقف: داخل باند)</span></td>
-              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.08410–0.09131<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00270 kΩ، −3.029٪؛ سقف: داخل باند)</span></td>
-              <td class="py-3 px-3 text-amber-200">حدود تلورانس تخمینی، نه تضمینی؛ برآورد 4/6 نقطه در باند کامل</td>
-            </tr>          </tbody>
+          <thead id="catalogAuditHead"></thead>
+          <tbody id="catalogAuditRows" class="divide-y divide-slate-800/80"></tbody>
         </table>
       </div>
     </section>
@@ -261,7 +221,7 @@
         </div>
       </div>
       <p class="rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">
-        دو مدل برای نمودارها در دسترس‌اند: TDK B57861S0202F040 با R/T No.1008 و TDK B57861S0202+041 با R/T No.1038. منحنی اسمی هر دو از جدول R/T سازنده است؛ حدود F040 مستقیم از دیتاشیت و حدود F041 با فرمول خطای نسبی TDK محاسبه می‌شوند. فیلتر «فقط قطعات کاتالوگی» فعلاً غیرفعال است، چون هر دو مدل با منبع سازنده مستند شده‌اند. تب بدون غلاف حفظ شده اما نمونه‌ای ندارد.
+        معیار افزودن نمونهٔ تازه: دیتاشیت باید کارکرد دست‌کم تا +130°C را تأیید کند و منحنی R/T آن روی تمام ۱۹ نقطهٔ SSAT بررسی شود؛ گزینه‌هایی که از معیار عبور نکنند وارد فهرست مدل‌های نمودار نمی‌شوند. در جست‌وجوی فعلی هنوز نمونهٔ تازه‌ای که هر دو شرط را برآورده کند تأیید نشده است.
       </p>
 
       <!-- دو نمودار: منحنی R-T با باند مجاز، و انحراف مقاومت ΔR نمونه‌ها -->
@@ -271,7 +231,7 @@
           <div class="flex items-center justify-between gap-2 mb-3">
             <div>
               <h3 class="text-sm sm:text-base font-bold text-white">۱. منحنی مقاومت-دما ($R-T$) و محدوده مورد تایید</h3>
-              <p class="text-[11px] text-slate-400">باند سبز: حدود هدف؛ برای هر نمونه نیز خط اسمی و دو مرز Rmin/Rmax هم‌رنگ (خط‌چین و سایه‌دار) رسم شده‌اند.</p>
+              <p id="chartReferenceLabel" class="text-[11px] text-slate-400">باند سبز: مرزهای مرجع Prevision؛ برای هر نمونه نیز خط اسمی و دو مرز Rmin/Rmax هم‌رنگ (خط‌چین و سایه‌دار) رسم شده‌اند.</p>
             </div>
             <div class="flex bg-slate-900 p-0.5 rounded-lg border border-slate-800 text-[11px]">
               <button id="btnScaleLog" onclick="setResScale('logarithmic')" class="px-2.5 py-1 rounded-md bg-cyan-600 text-white font-semibold transition">لگاریتمی</button>
@@ -295,14 +255,14 @@
         </div>
       </div>
 
-      <!-- جدول پویا: انحراف مقاومت هر نمونه از مرجع هدف در ۶ نقطه کالیبراسیون -->
+      <!-- جدول پویا: انحراف مقاومت نمونه‌ها از مرجع انتخاب‌شده -->
       <div class="bg-slate-950/70 border border-slate-800 rounded-xl overflow-hidden">
         <div class="p-4 border-b border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <h3 class="text-sm sm:text-base font-bold text-white">جدول عددی انحراف مقاومت (ΔR) نمونه‌های انتخاب‌شده در نقاط کالیبراسیون</h3>
             <p class="text-xs text-slate-400">ΔR = مقاومت نمونه − میانگین هندسی باند هدف همان دما؛ درصد انحراف نسبت به همین مرجع است. ΔT = دمای ظاهریِ متناظر با مقاومت نمونه − دمای واقعی؛ از وارون‌سازی لگاریتمی جدول R/T هدف به‌دست می‌آید (مثبت = گرم‌تر خوانده می‌شود). مقاومت نمونه نیز زیر آن آمده است.</p>
           </div>
-          <span class="text-[11px] text-emerald-400">سبز = داخل باند هدف | قرمز = خارج از باند هدف</span>
+          <span class="text-[11px] text-slate-300">سبز: اسمی و کل تلورانس داخل | زرد: اسمی داخل، تلورانس جزئی/کامل خارج | قرمز: اسمی خارج</span>
         </div>
         <div class="overflow-x-auto">
           <table class="w-full text-right text-xs border-collapse">
@@ -335,15 +295,97 @@
       { tempC: 130, rMin: 0.0868, rMax: 0.0917 }
     ];
 
+    // Reference SSAT copied from the attached Temperature Output Characteristics table; resistance values are in Ω.
+    const ssatSpecPoints = [
+      { tempC: -40, rMinOhm: 41255, rNomOhm: 44373, rMaxOhm: 47492 },
+      { tempC: -30, rMinOhm: 23935, rNomOhm: 25572, rMaxOhm: 27209 },
+      { tempC: -20, rMinOhm: 14260, rNomOhm: 15141, rMaxOhm: 16022 },
+      { tempC: -10, rMinOhm: 8716, rNomOhm: 9202, rMaxOhm: 9689 },
+      { tempC: 0, rMinOhm: 5497, rNomOhm: 5774, rMaxOhm: 6050 },
+      { tempC: 10, rMinOhm: 3553, rNomOhm: 3714, rMaxOhm: 3875 },
+      { tempC: 20, rMinOhm: 2353, rNomOhm: 2448, rMaxOhm: 2544 },
+      { tempC: 25, rMinOhm: 1940, rNomOhm: 2014, rMaxOhm: 2089 },
+      { tempC: 30, rMinOhm: 1613, rNomOhm: 1671, rMaxOhm: 1730 },
+      { tempC: 40, rMinOhm: 1114, rNomOhm: 1150, rMaxOhm: 1186 },
+      { tempC: 50, rMinOhm: 794.0, rNomOhm: 816.7, rMaxOhm: 839.3 },
+      { tempC: 60, rMinOhm: 568.9, rNomOhm: 583.1, rMaxOhm: 597.4 },
+      { tempC: 70, rMinOhm: 417.6, rNomOhm: 426.7, rMaxOhm: 435.8 },
+      { tempC: 80, rMinOhm: 310.0, rNomOhm: 315.8, rMaxOhm: 321.6 },
+      { tempC: 90, rMinOhm: 234.4, rNomOhm: 238.1, rMaxOhm: 241.8 },
+      { tempC: 100, rMinOhm: 180.4, rNomOhm: 182.8, rMaxOhm: 185.1 },
+      { tempC: 110, rMinOhm: 139.8, rNomOhm: 141.2, rMaxOhm: 142.6 },
+      { tempC: 120, rMinOhm: 108.9, rNomOhm: 110.3, rMaxOhm: 111.8 },
+      { tempC: 130, rMinOhm: 86.0, rNomOhm: 87.4, rMaxOhm: 88.8 }
+    ];
+
+    let activeReference = 'prevision';
+    const getActiveReferenceName = () => activeReference === 'ssat' ? 'SSAT' : 'Prevision';
+    function getActiveReferencePoints() {
+      if (activeReference === 'ssat') {
+        return ssatSpecPoints.map(point => ({
+          tempC: point.tempC,
+          rMin: point.rMinOhm / 1000,
+          rNom: point.rNomOhm / 1000,
+          rMax: point.rMaxOhm / 1000
+        }));
+      }
+      return userSpecPoints.map(point => ({ ...point, rNom: Math.sqrt(point.rMin * point.rMax) }));
+    }
+    function getAuditReferencePoints() {
+      const auditTemps = [-40, -20, 0, 25, 80, 130];
+      const points = getActiveReferencePoints();
+      return auditTemps.map(tempC => points.find(point => point.tempC === tempC));
+    }
+
     // شبکه دمایی پیوسته با گام ۵ درجه برای رسم دقیق منحنی‌ها و زوم روان
     const denseTemps = [];
     for (let t = -40; t <= 130; t += 5) {
       denseTemps.push(t);
     }
 
-    // پارامترهای استخراج‌شده از جدول کاربر
-    const TARGET_R25 = 2.0645; // میانگین هندسی بازهٔ مرجع در 25°C: sqrt(1.976 × 2.157)
-    const TARGET_BETA = 3265; // مقدار B مؤثر مرجع، فقط برای مستندسازی؛ دمای ظاهری از جدول R/T وارون می‌شود
+    // مقاومت میانگین هندسی باند هدف؛ بین نقاط با ln(R) در برابر 1/T درون‌یابی می‌شود.
+    function getTargetGeometricResistance(tempC) {
+      const exact = userSpecPoints.find(p => p.tempC === tempC);
+      if (exact) return Math.sqrt(exact.rMin * exact.rMax);
+      for (let i = 0; i < userSpecPoints.length - 1; i++) {
+        const p1 = userSpecPoints[i], p2 = userSpecPoints[i + 1];
+        if (tempC >= p1.tempC && tempC <= p2.tempC) {
+          const r1 = Math.sqrt(p1.rMin * p1.rMax);
+          const r2 = Math.sqrt(p2.rMin * p2.rMax);
+          const invT1 = 1 / (p1.tempC + 273.15);
+          const invT2 = 1 / (p2.tempC + 273.15);
+          const invT = 1 / (tempC + 273.15);
+          const fraction = (invT - invT1) / (invT2 - invT1);
+          return Math.exp(Math.log(r1) + fraction * (Math.log(r2) - Math.log(r1)));
+        }
+      }
+      return NaN;
+    }
+
+    function calcEffectiveTargetBeta(tempC1, tempC2) {
+      const r1 = getTargetGeometricResistance(tempC1);
+      const r2 = getTargetGeometricResistance(tempC2);
+      const t1K = tempC1 + 273.15;
+      const t2K = tempC2 + 273.15;
+      return Math.log(r1 / r2) / (1 / t1K - 1 / t2K);
+    }
+
+    const TARGET_R25 = getTargetGeometricResistance(25);
+    // مقدار مرجع مشتق‌شده از نقاط هدف برای بازهٔ 25→130؛ جدول زیر بازه‌های دیگر را هم نشان می‌دهد.
+    const TARGET_BETA = calcEffectiveTargetBeta(25, 130);
+
+    function renderTargetBetaSummary() {
+      const intervals = [[25, -40], [25, 0], [25, 80], [25, 130]];
+      document.getElementById('targetBetaRows').innerHTML = `<tr>${intervals.map(([t1, t2]) => {
+        const beta = (t1 === 25 && t2 === 130) ? TARGET_BETA : calcEffectiveTargetBeta(t1, t2);
+        return `<td class="p-1.5">${Math.round(beta).toLocaleString('en-US')} K</td>`;
+      }).join('')}</tr>`;
+      const beta2550 = Math.round(calcEffectiveTargetBeta(25, 50));
+      const beta2585 = Math.round(calcEffectiveTargetBeta(25, 85));
+      const betaWide = Math.round(calcEffectiveTargetBeta(-40, 130));
+      document.getElementById('targetBetaAdditionalRanges').textContent =
+        `برای مقایسه: B25/50≈${beta2550} K؛ B25/85≈${beta2585} K؛ B−40/130≈${betaWide} K (بر پایهٔ میانگین هندسی باند هدف).`;
+    }
 
     // داده‌های مستقیم دیتاشیت TDK/EPCOS B57861S0202F040، R/T No.1008، ±1%; Ω به kΩ تبدیل شده.
     // منبع: نسخه مارس 2006؛ بازه نمودار با درون‌یابی لگاریتمی بین نقاط جدول است.
@@ -419,6 +461,37 @@
       const f = (1 / (tempC + 273.15) - 1 / (a.t + 273.15)) / (1 / (b.t + 273.15) - 1 / (a.t + 273.15));
       return Math.exp(Math.log(a.ratio) + f * (Math.log(b.ratio) - Math.log(a.ratio)));
     }
+    // Vishay NTCLE203E3202SB0(A): direct R/T table values from the manufacturer datasheet, in Ω.
+    const vishayNtcle203RTHistory = [
+      { t: -40, nom: 48085, min: 46347, max: 49823 }, { t: -35, nom: 35712, min: 34479, max: 36945 },
+      { t: -30, nom: 26816, min: 25932, max: 27700 }, { t: -25, nom: 20347, min: 19706, max: 20988 },
+      { t: -20, nom: 15592, min: 15123, max: 16060 }, { t: -15, nom: 12060, min: 11715, max: 12406 },
+      { t: -10, nom: 9412.5, min: 9155.1, max: 9670.0 }, { t: -5, nom: 7408.5, min: 7215.3, max: 7601.7 },
+      { t: 0, nom: 5878.3, min: 5732.2, max: 6024.4 }, { t: 5, nom: 4700.2, min: 4588.9, max: 4811.4 },
+      { t: 10, nom: 3785.7, min: 3700.4, max: 3871.0 }, { t: 15, nom: 3070.5, min: 3004.7, max: 3136.3 },
+      { t: 20, nom: 2507.0, min: 2456.0, max: 2558.1 }, { t: 25, nom: 2060.0, min: 2020.2, max: 2099.8 },
+      { t: 30, nom: 1702.9, min: 1671.0, max: 1734.8 }, { t: 35, nom: 1416.0, min: 1390.2, max: 1441.7 },
+      { t: 40, nom: 1183.7, min: 1162.8, max: 1204.6 }, { t: 45, nom: 994.40, min: 977.30, max: 1011.5 },
+      { t: 50, nom: 839.19, min: 825.13, max: 853.25 }, { t: 55, nom: 711.20, min: 699.57, max: 722.83 },
+      { t: 60, nom: 605.10, min: 595.44, max: 614.76 }, { t: 65, nom: 516.72, min: 508.65, max: 524.78 },
+      { t: 70, nom: 442.75, min: 435.99, max: 449.52 }, { t: 75, nom: 380.60, min: 374.90, max: 386.30 },
+      { t: 80, nom: 328.16, min: 323.34, max: 332.98 }, { t: 85, nom: 283.76, min: 279.67, max: 287.84 },
+      { t: 90, nom: 246.02, min: 242.49, max: 249.55 }, { t: 95, nom: 213.85, min: 210.64, max: 217.07 },
+      { t: 100, nom: 186.34, min: 183.42, max: 189.26 }, { t: 105, nom: 162.75, min: 160.10, max: 165.40 },
+      { t: 110, nom: 142.46, min: 140.05, max: 144.87 }, { t: 115, nom: 124.96, min: 122.77, max: 127.15 },
+      { t: 120, nom: 109.84, min: 107.85, max: 111.83 }, { t: 125, nom: 96.737, min: 94.930, max: 98.545 },
+      { t: 130, nom: 85.358, min: 83.715, max: 87.000 }
+    ];
+    function interpolateVishayNtcle203(tempC, key) {
+      const exact = vishayNtcle203RTHistory.find(point => point.t === tempC);
+      if (exact) return exact[key] / 1000;
+      const i = vishayNtcle203RTHistory.findIndex((point, n) => n < vishayNtcle203RTHistory.length - 1 && tempC > point.t && tempC < vishayNtcle203RTHistory[n + 1].t);
+      if (i < 0) return null;
+      const a = vishayNtcle203RTHistory[i], b = vishayNtcle203RTHistory[i + 1];
+      const f = (1 / (tempC + 273.15) - 1 / (a.t + 273.15)) / (1 / (b.t + 273.15) - 1 / (a.t + 273.15));
+      return Math.exp(Math.log(a[key]) + f * (Math.log(b[key]) - Math.log(a[key]))) / 1000;
+    }
+
 function calcModelResistance(tempC, model) {
       if (model.id === 'tdk_b57861s0202f040') {
         const tabulated = interpolateTdkRT(tempC, 'nom');
@@ -428,7 +501,19 @@ function calcModelResistance(tempC, model) {
         const ratio = interpolateTdkRT1038(tempC);
         if (ratio !== null) return model.r25 * ratio;
       }
+      if (model.id === 'vishay_ntcle203e3202sb0a') {
+        const tabulated = interpolateVishayNtcle203(tempC, 'nom');
+        if (tabulated !== null) return tabulated;
+      }
       return calcResistance(tempC, model.r25, model.beta);
+    }
+
+    function calcModelBetaBetween(model, tempC1, tempC2) {
+      const r1 = calcModelResistance(tempC1, model);
+      const r2 = calcModelResistance(tempC2, model);
+      const t1K = tempC1 + 273.15;
+      const t2K = tempC2 + 273.15;
+      return Math.log(r1 / r2) / (1 / t1K - 1 / t2K);
     }
 
     // مدل‌های کاتالوگیِ منتخب برای روشن/خاموش کردن روی نمودارها
@@ -449,6 +534,22 @@ function calcModelResistance(tempC, model) {
         construction: 'بدنه اپوکسی؛ لید PTFE عایق', tempRating: '−55…+155°C',
         source: 'https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf'
       },
+      {
+        id: 'avx_ni24ja0202f', catalogVerified: true, name: 'KYOCERA AVX NI24JA0202F--',
+        tag: '۲٫۰۰ kΩ ±1% · گزینهٔ تازه برای SSAT', category: 'coated',
+        r25: 2.000, r25TolPct: 1, betaTolPct: 1, beta: 3564,
+        color: '#a78bfa', dash: [7, 3], selected: false, isCompliant: false,
+        construction: 'چیپ اپوکسی؛ لید AWG30 عایق نقره‌اندود نیکل', tempRating: '−55…+150°C',
+        source: 'https://datasheets.kyocera-avx.com/nj-ni-nk-np.pdf'
+      },
+      {
+        id: 'vishay_ntcle203e3202sb0a', catalogVerified: true, name: 'Vishay NTCLE203E3202SB0A',
+        tag: '۲٫۰۶ kΩ · AEC-Q200 · R/T دیتاشیت', category: 'coated',
+        r25: 2.060, r25TolPct: 1.93, betaTolPct: 0.5, beta: 3528,
+        color: '#22d3ee', dash: [3, 2], selected: false, isCompliant: false,
+        construction: 'چیپ با لاک اپوکسی عایق؛ لید نیکل قلع‌اندود', tempRating: '−55…+150°C',
+        source: 'https://www.vishay.com/docs/29118/ntcle203.pdf'
+      }
     ];
 
     // تابع محاسبه مقاومت NTC بر حسب دما (سانتی‌گراد)
@@ -463,21 +564,23 @@ function calcModelResistance(tempC, model) {
     function calcBetaCornerBounds(tempC, model) {
       const nominal = calcModelResistance(tempC, model);
 
-      // روش خطای نسبی دیتاشیت TDK برای F041؛ مقاومت اسمی از جدول R/T No.1038 می‌آید.
-      // |ΔR_T/R_T| = |ΔR25/R25| + |ΔB/B| × B25/100 × |1/T - 1/T25|
+      // F041: قطعهٔ اسمی از جدول R/T No.1038؛ گوشه‌های تلورانس R25/B حول همان منحنی اسمی.
       if (model.id === 'tdk_b57861s0202f041') {
         const tempK = tempC + 273.15;
-        const invTempDifference = Math.abs((1 / tempK) - (1 / 298.15));
-        const r25RelativeTolerance = Math.abs(model.r25TolPct) / 100;
-        const betaRelativeTolerance = Math.abs(model.betaTolPct) / 100;
-        const totalRelativeTolerance = r25RelativeTolerance
-          + betaRelativeTolerance * model.beta * invTempDifference;
+        const invTempDifference = (1 / tempK) - (1 / 298.15);
+        const r25Tolerance = Math.abs(model.r25TolPct) / 100;
+        const deltaBetaK = Math.abs(model.betaTolPct) / 100 * model.beta;
+        const r25Factors = [1 - r25Tolerance, 1 + r25Tolerance];
+        const betaOffsets = [-deltaBetaK, deltaBetaK];
+        const factors = r25Factors.flatMap(rFactor => betaOffsets.map(deltaBeta =>
+          rFactor * Math.exp(deltaBeta * invTempDifference)
+        ));
         return {
-          rMin: nominal * (1 - totalRelativeTolerance),
-          rMax: nominal * (1 + totalRelativeTolerance),
+          rMin: nominal * Math.min(...factors),
+          rMax: nominal * Math.max(...factors),
           estimated: true,
-          source: 'TDK relative-error formula around R/T No.1038 nominal curve',
-          totalRelativeTolerance
+          source: 'TDK ΔB25/100 tolerance corners around direct R/T No.1038 nominal curve',
+          deltaBetaK
         };
       }
 
@@ -511,6 +614,11 @@ function calcModelResistance(tempC, model) {
         const rMax = interpolateTdkRT(tempC, 'max');
         if (rMin !== null && rMax !== null) return { rMin, rMax, estimated: false, source: 'TDK R/T No.1008' };
       }
+      if (model.id === 'vishay_ntcle203e3202sb0a') {
+        const rMin = interpolateVishayNtcle203(tempC, 'min');
+        const rMax = interpolateVishayNtcle203(tempC, 'max');
+        if (rMin !== null && rMax !== null) return { rMin, rMax, estimated: false, source: 'Vishay NTCLE203 R/T table' };
+      }
       if (!Number.isFinite(model.r25TolPct) || !Number.isFinite(model.betaTolPct)) {
         const nominal = calcModelResistance(tempC, model);
         return { rMin: nominal, rMax: nominal, estimated: true, source: 'nominal only; no published full-range limits' };
@@ -520,33 +628,186 @@ function calcModelResistance(tempC, model) {
 
     // درون‌یابی لگاریتمی حدود حداقل و حداکثر جدول مرجع در هر دمای دلخواه (برای رسم باند پیوسته تایید)
     function getInterpolatedToleranceBand(tempC) {
-      for (let i = 0; i < userSpecPoints.length - 1; i++) {
-        const p1 = userSpecPoints[i];
-        const p2 = userSpecPoints[i + 1];
+      const referencePoints = getActiveReferencePoints();
+      const exact = referencePoints.find(point => point.tempC === tempC);
+      if (exact) return { rMin: exact.rMin, rMax: exact.rMax, rNom: exact.rNom };
+      for (let i = 0; i < referencePoints.length - 1; i++) {
+        const p1 = referencePoints[i];
+        const p2 = referencePoints[i + 1];
         if (tempC >= p1.tempC && tempC <= p2.tempC) {
           const invT1 = 1 / (p1.tempC + 273.15);
           const invT2 = 1 / (p2.tempC + 273.15);
           const invT = 1 / (tempC + 273.15);
           const ratio = (invT - invT1) / (invT2 - invT1);
-
-          const lnMin = Math.log(p1.rMin) + ratio * (Math.log(p2.rMin) - Math.log(p1.rMin));
-          const lnMax = Math.log(p1.rMax) + ratio * (Math.log(p2.rMax) - Math.log(p1.rMax));
-          const rMin = Math.exp(lnMin);
-          const rMax = Math.exp(lnMax);
-          const rNom = Math.sqrt(rMin * rMax); // میانگین هندسی به عنوان مرکز منحنی مرجع
-          return { rMin, rMax, rNom };
+          const interpolate = (a, b) => Math.exp(Math.log(a) + ratio * (Math.log(b) - Math.log(a)));
+          return {
+            rMin: interpolate(p1.rMin, p2.rMin),
+            rMax: interpolate(p1.rMax, p2.rMax),
+            rNom: interpolate(p1.rNom, p2.rNom)
+          };
         }
       }
-      return { rMin: TARGET_R25, rMax: TARGET_R25, rNom: TARGET_R25 };
+      const referenceCenter = getActiveReferencePoints().find(point => point.tempC === 25)?.rNom ?? TARGET_R25;
+      return { rMin: referenceCenter, rMax: referenceCenter, rNom: referenceCenter };
+    }
+
+    function calculateBoundaryOverrun(value, band) {
+      if (value < band.rMin) return value - band.rMin;
+      if (value > band.rMax) return value - band.rMax;
+      return 0;
+    }
+
+    function formatAuditDelta(value) {
+      const digits = Math.abs(value) < 0.01 ? 5 : Math.abs(value) < 0.1 ? 4 : 3;
+      const sign = value < 0 ? '−' : value > 0 ? '+' : '';
+      return `${sign}${Math.abs(value).toFixed(digits)}`;
+    }
+
+    function renderCatalogAuditRows() {
+      const thead = document.getElementById('catalogAuditHead');
+      const tbody = document.getElementById('catalogAuditRows');
+      const auditPoints = getAuditReferencePoints();
+      const referenceName = getActiveReferenceName();
+      const metaById = {
+        tdk_b57861s0202f040: {
+          displayName: 'ترمیستور محوری B57861S S861 شرکت TDK/EPCOS',
+          orderingCode: 'B57861S0202F040', rtNo: '1008', betaLabel: 'B25/100', rtNote: 'derived',
+          evidence: 'حدود R/T مستقیم دیتاشیت', construction: 'بدنه اپوکسی؛ لید PTFE عایق',
+          temperature: '−55…+155°C<br>AEC‑Q200', nameColor: 'text-rose-300'
+        },
+        tdk_b57861s0202f041: {
+          displayName: 'ترمیستور محوری TDK/EPCOS B57861S S861',
+          orderingCode: 'B57861S0202+041', rtNo: '1038', betaLabel: 'B25/100', rtNote: 'derived',
+          evidence: 'تلورانس برآوردی با فرمول TDK', construction: 'پوشش اپوکسی بدنه؛ لید نیکل نقره‌اندود با عایق PTFE',
+          temperature: '−55…+155°C<br><span class="text-slate-400">سری S861؛ دیتاشیت شامل آزمون‌های AEC‑Q200</span>', nameColor: 'text-amber-300'
+        },
+        avx_ni24ja0202f: {
+          displayName: 'NTC دقیق خودرویی KYOCERA AVX NI24', orderingCode: 'NI24JA0202F--',
+          betaLabel: 'B25/85', rtNo: 'JA', rtNote: 'محدودیت‌ها با گوشه‌های R25/B برآورد شده‌اند',
+          evidence: 'مشخصات B دیتاشیت؛ حدود R/T تخمینی', construction: 'چیپ اپوکسی؛ لید AWG30 عایق نقره‌اندود نیکل',
+          temperature: '−55…+150°C<br><span class="text-slate-400">AEC‑Q200-based؛ تأیید کد سفارش لازم است</span>', nameColor: 'text-violet-300'
+        },
+        vishay_ntcle203e3202sb0a: {
+          displayName: 'NTC خودرویی Vishay NTCLE203E3', orderingCode: 'NTCLE203E3202SB0A',
+          betaLabel: 'B25/85', rtNo: 'NTCLE203 R/T', rtNote: 'R/T و حدود مستقیم جدول سازنده',
+          evidence: 'حدود R/T مستقیم دیتاشیت', construction: 'چیپ با لاک اپوکسی عایق؛ لید نیکل قلع‌اندود',
+          temperature: '−55…+150°C<br>AEC‑Q200', nameColor: 'text-cyan-300'
+        }
+      };
+      const resistancePrecision = value => value < 0.1 ? 5 : value < 1 ? 5 : value >= 10 ? 3 : 4;
+      const headerPointCells = auditPoints.map(point => {
+        const band = getInterpolatedToleranceBand(point.tempC);
+        const digits = resistancePrecision(band.rMin);
+        return `<th class="py-3 px-2 font-semibold ltr-num">${point.tempC}°C<br><span class="text-slate-500">${referenceName} ${band.rMin.toFixed(digits)}–${band.rMax.toFixed(digits)}</span></th>`;
+      }).join('');
+      thead.innerHTML = `<tr class="bg-slate-950/70 text-slate-300 border-b border-slate-800">
+        <th class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-semibold">نام قطعه</th>
+        <th class="py-3 px-3 font-semibold">کد قطعه</th><th class="py-3 px-3 font-semibold">R25 / B و تلورانس</th>
+        <th class="py-3 px-3 font-semibold">دمای کاری / خودرویی</th><th class="py-3 px-3 font-semibold">عایق / لید</th>
+        ${headerPointCells}<th class="py-3 px-3 font-semibold">قبولی کامل در کل نقاط مرجع</th></tr>`;
+
+      const referenceCells = auditPoints.map(point => {
+        const band = getInterpolatedToleranceBand(point.tempC);
+        const digits = resistancePrecision(band.rMin);
+        return `<td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/30">${band.rMin.toFixed(digits)}–${band.rMax.toFixed(digits)}<br><span class="block text-[9px] font-normal text-slate-400">Rnom ${band.rNom.toFixed(digits)} kΩ</span></td>`;
+      }).join('');
+      const referenceInfo = activeReference === 'ssat'
+        ? `R25 اسمی≈${(ssatSpecPoints.find(point => point.tempC === 25).rNomOhm / 1000).toFixed(3)} kΩ<br>حدود SSAT از جدول پیوست`
+        : `R25≈${TARGET_R25.toFixed(4)} kΩ<br>B مؤثر تابع بازه؛ جدول بالا`;
+      const referenceRow = `<tr class="bg-emerald-950/20" data-audit-category="reference">
+        <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-emerald-300">مرجع پذیرش ${referenceName} (مرجع انتخاب‌شده)</td>
+        <td class="py-3 px-3 text-slate-400">—</td><td class="py-3 px-3 ltr-num text-emerald-200">${referenceInfo}</td>
+        <td class="py-3 px-3 ltr-num text-slate-300">−40…+130°C</td><td class="py-3 px-3 text-slate-300">مرجع پذیرش؛ قطعه نیست</td>
+        ${referenceCells}<td class="py-3 px-3 text-emerald-300 font-bold">مرجع مقایسه</td></tr>`;
+
+      const rows = sampleModels.map(model => {
+        const meta = metaById[model.id];
+        const beta2585 = calcModelBetaBetween(model, 25, 85);
+        const betaNote = meta.rtNote === 'derived'
+          ? `B25/85≈${Math.round(beta2585)} K (از R/T No. ${meta.rtNo})`
+          : meta.rtNote;
+        const summaryPoints = getActiveReferencePoints();
+        const fullBandCount = summaryPoints.filter(point => {
+          const bounds = calcResistanceBounds(point.tempC, model);
+          const band = getInterpolatedToleranceBand(point.tempC);
+          return bounds.rMin >= band.rMin && bounds.rMax <= band.rMax;
+        }).length;
+        const pointCells = auditPoints.map(point => {
+          const bounds = calcResistanceBounds(point.tempC, model);
+          const band = getInterpolatedToleranceBand(point.tempC);
+          const fullInside = bounds.rMin >= band.rMin && bounds.rMax <= band.rMax;
+          const lowDelta = calculateBoundaryOverrun(bounds.rMin, band);
+          const highDelta = calculateBoundaryOverrun(bounds.rMax, band);
+          const lowPct = lowDelta / band.rNom * 100;
+          const highPct = highDelta / band.rNom * 100;
+          const intersects = bounds.rMax >= band.rMin && bounds.rMin <= band.rMax;
+          const cellColor = fullInside ? 'text-emerald-300 bg-emerald-950/25'
+            : intersects ? 'text-amber-200 bg-amber-950/25' : 'text-rose-300 bg-rose-950/25';
+          const digits = resistancePrecision(bounds.rMin);
+          return `<td class="py-2 px-2 text-center ltr-num ${cellColor}">${bounds.rMin.toFixed(digits)}–${bounds.rMax.toFixed(digits)}<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ ${formatAuditDelta(lowDelta)} kΩ، ${formatAuditDelta(lowPct)}٪ | سقف: Δ ${formatAuditDelta(highDelta)} kΩ، ${formatAuditDelta(highPct)}٪)</span></td>`;
+        }).join('');
+        return `<tr class="hover:bg-slate-800/40" data-audit-category="${model.category}">
+          <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold ${meta.nameColor}">${meta.displayName}</td>
+          <td class="py-3 px-3 ltr-num"><a class="underline text-cyan-300" href="${model.source}" target="_blank" rel="noopener">${meta.orderingCode}</a></td>
+          <td class="py-3 px-3 ltr-num">${meta.ratingText || `${model.r25.toFixed(2)} kΩ ±${model.r25TolPct}%`}<br>${meta.betaLabel || 'B25/100'}=${model.beta.toFixed(0)} K ±${model.betaTolPct}%<br>${betaNote}<br><span class="text-amber-300">${meta.evidence}</span></td>
+          <td class="py-3 px-3 ltr-num">${meta.temperature}</td><td class="py-3 px-3">${meta.construction}</td>
+          ${pointCells}<td class="py-3 px-3 ${fullBandCount === summaryPoints.length ? 'text-emerald-300' : 'text-amber-200'}">کل بازهٔ تلورانس: ${fullBandCount}/${summaryPoints.length} نقطه کاملاً داخل</td>
+        </tr>`;
+      });
+      tbody.innerHTML = referenceRow + rows.join('');
+    }
+
+    function runToleranceRegressionTests() {
+      const expectedByPart = {
+        tdk_b57861s0202f040: [
+          [42.131, 45.989], [14.557, 15.511], [5.610, 5.856],
+          [1.980, 2.020], [0.3045, 0.3227], [0.08322, 0.09044]
+        ],
+        tdk_b57861s0202f041: [
+          [44.034, 48.016], [14.704, 15.652], [5.625, 5.865],
+          [1.980, 2.020], [0.30556, 0.32355], [0.08417, 0.09138]
+        ],
+        vishay_ntcle203e3202sb0a: [
+          [46.347, 49.823], [15.123, 16.060], [5.7322, 6.0244],
+          [2.0202, 2.0998], [0.32334, 0.33298], [0.083715, 0.087000]
+        ]
+      };
+      let failed = false;
+      const relativeErrorPercent = (actual, expected) => Math.abs(actual - expected) / Math.abs(expected) * 100;
+      Object.entries(expectedByPart).forEach(([modelId, expectedPoints]) => {
+        const model = sampleModels.find(m => m.id === modelId);
+        userSpecPoints.forEach((point, index) => {
+          const actual = calcResistanceBounds(point.tempC, model);
+          const expected = expectedPoints[index];
+          [['Rmin', actual.rMin, expected[0]], ['Rmax', actual.rMax, expected[1]]].forEach(([boundName, value, reference]) => {
+            const errorPct = relativeErrorPercent(value, reference);
+            if (errorPct > 0.1) {
+              failed = true;
+              console.error(`[NTC regression] ${modelId} ${point.tempC}°C ${boundName}: ${value} vs ${reference} (${errorPct}% error)`);
+            }
+          });
+        });
+      });
+
+      const f040 = sampleModels.find(m => m.id === 'tdk_b57861s0202f040');
+      const firstPoint = userSpecPoints[0];
+      const firstBand = getInterpolatedToleranceBand(firstPoint.tempC);
+      const lowDelta = calculateBoundaryOverrun(calcResistanceBounds(firstPoint.tempC, f040).rMin, firstBand);
+      const lowPercent = lowDelta / firstBand.rNom * 100;
+      if (Math.abs(relativeErrorPercent(lowDelta, -1.329)) > 0.1 || Math.abs(relativeErrorPercent(lowPercent, -2.836)) > 0.1) {
+        failed = true;
+        console.error(`[NTC regression] F040 -40°C audit example mismatch: Δ=${lowDelta} kΩ, ${lowPercent}%`);
+      }
+      if (!failed) console.info('[NTC regression] F040/F041/Vishay regression checks passed.');
     }
 
     // معکوس‌سازی منحنی مرجع: ln(R) را برحسب 1/T بین نقاط هدف interpolate می‌کنیم.
     // اگر مقاومت از دو سر جدول بیرون بزند، همان قطعهٔ انتهایی فقط برای برآورد خطی extrapolate می‌شود.
     function calcApparentTempC(rMeasured) {
       if (!Number.isFinite(rMeasured) || rMeasured <= 0) return NaN;
-      const knots = userSpecPoints.map(p => ({
-        tempC: p.tempC,
-        r: Math.sqrt(p.rMin * p.rMax)
+      const knots = getActiveReferencePoints().map(point => ({
+        tempC: point.tempC,
+        r: point.rNom
       }));
       let i = -1;
       if (rMeasured >= knots[0].r) i = 0;
@@ -614,8 +875,8 @@ function calcModelResistance(tempC, model) {
       document.getElementById('tabCoated').setAttribute('aria-selected', String(coated));
       document.getElementById('tabBare').setAttribute('aria-selected', String(!coated));
       document.getElementById('sampleTabDescription').textContent = coated
-        ? 'این گروه اجزای پوشش‌دار بدنه یا لید عایق را کنار هم می‌آورد؛ نوع دقیق هر مدل در جدول سازه درج شده و پوشش، به‌تنهایی تضمین انطباق منحنی نیست.'
-        : 'دو مدل منتخب TDK در گروه پوشش بدنه یا عایق لید هستند؛ تب بدون غلاف برای حفظ ساختار فعال است اما نمونه‌ای ندارد.';
+        ? 'مدل‌های موجود در این گروه فقط برای مشاهده/مقایسه‌اند؛ هیچ گزینهٔ تازه‌ای بدون تأیید ۱۹ نقطه و دمای +130°C افزوده نمی‌شود.'
+        : 'در جست‌وجوی فعلی گزینهٔ بدون روکش که هم در −40…+130°C کار کند و هم از دروازهٔ کامل SSAT عبور کند تأیید نشد؛ به همین دلیل این گروه عمداً خالی است.';
       document.querySelectorAll('[data-audit-category]').forEach(row => {
         const belongsToTab = row.dataset.auditCategory === 'reference' || row.dataset.auditCategory === tab;
         // Apply both HTML hidden and inline display, so table rows are removed from layout
@@ -627,6 +888,13 @@ function calcModelResistance(tempC, model) {
       updateAllChartsAndTables();
     }
 
+    function setComparisonReference(reference) {
+      activeReference = reference === 'ssat' ? 'ssat' : 'prevision';
+      const referenceLabel = document.getElementById('chartReferenceLabel');
+      if (referenceLabel) referenceLabel.textContent = `باند سبز: مرزهای مرجع ${getActiveReferenceName()}؛ برای هر نمونه نیز خط اسمی و دو مرز Rmin/Rmax هم‌رنگ (خط‌چین و سایه‌دار) رسم شده‌اند.`;
+      renderCatalogAuditRows();
+      updateAllChartsAndTables();
+    }
 
     function toggleSample(id) {
       const target = sampleModels.find(m => m.id === id);
@@ -653,12 +921,14 @@ function calcModelResistance(tempC, model) {
       const thead = document.getElementById('dynamicDeviationHead');
       const tbody = document.getElementById('dynamicDeviationBody');
       const activeModels = sampleModels.filter(m => m.selected && (!m.category || m.category === currentSampleTab));
+      const referencePoints = getActiveReferencePoints();
+      const referenceCenterLabel = activeReference === 'ssat' ? 'SSAT Rnom' : 'Prevision هندسی';
 
       let headHtml = `
         <tr>
           <th class="py-3 px-3 font-semibold">دمای واقعی</th>
           <th class="py-3 px-3 font-semibold">باند مجاز مقاومت (kΩ)</th>
-          <th class="py-3 px-3 font-semibold text-cyan-300">مرجع هدف هندسی (kΩ)</th>
+          <th class="py-3 px-3 font-semibold text-cyan-300">مرجع ${referenceCenterLabel} (kΩ)</th>
       `;
       activeModels.forEach(m => {
         headHtml += `
@@ -667,6 +937,7 @@ function calcModelResistance(tempC, model) {
               <span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${m.color}"></span>
               <span class="ltr-num">${m.name}</span>
             </div>
+            <span class="block text-[10px] font-normal text-slate-400 mt-1">مقادیر اسمی / بدترین حالت تلورانس</span>
           </th>
         `;
       });
@@ -674,7 +945,7 @@ function calcModelResistance(tempC, model) {
       thead.innerHTML = headHtml;
 
       tbody.innerHTML = '';
-      userSpecPoints.forEach(pt => {
+      referencePoints.forEach(pt => {
         const band = getInterpolatedToleranceBand(pt.tempC);
         let rowHtml = `
           <tr class="hover:bg-slate-800/40">
@@ -688,8 +959,13 @@ function calcModelResistance(tempC, model) {
           const bounds = calcResistanceBounds(pt.tempC, m);
           const deltaR = rVal - band.rNom;
           const deltaPct = (deltaR / band.rNom) * 100;
-          // انطباق worst-case: هر دو کران تلورانس قطعه باید داخل باند هدف باشند.
-          const isInsideSpec = bounds.rMin >= pt.rMin && bounds.rMax <= pt.rMax;
+          const nominalInside = rVal >= pt.rMin && rVal <= pt.rMax;
+          const worstCaseFullyInside = bounds.rMin >= pt.rMin && bounds.rMax <= pt.rMax;
+          const worstCaseIntersects = bounds.rMax >= pt.rMin && bounds.rMin <= pt.rMax;
+          const worstCaseCategory = worstCaseFullyInside ? 'inside' : worstCaseIntersects ? 'partial' : 'outside';
+          const cellColor = !nominalInside ? 'text-rose-400' : worstCaseFullyInside ? 'text-emerald-400' : 'text-amber-300';
+          const worstCaseText = worstCaseCategory === 'inside' ? 'کل بازه داخل باند'
+            : worstCaseCategory === 'partial' ? 'هم‌پوشانی جزئی با باند' : 'کاملاً خارج از باند';
           const deltaPrecision = Math.abs(deltaR) >= 1 ? 3 : Math.abs(deltaR) >= 0.1 ? 4 : 5;
           const deltaSign = deltaR >= 0 ? '+' : '';
           const pctSign = deltaPct >= 0 ? '+' : '';
@@ -705,19 +981,18 @@ function calcModelResistance(tempC, model) {
           const deltaTMinSign = deltaTMin >= 0 ? '+' : '';
           const deltaTMaxSign = deltaTMax >= 0 ? '+' : '';
           const tempSense = Math.abs(deltaT) < 0.005 ? 'هم‌دما' : deltaT > 0 ? 'داغ‌تر' : 'سردتر';
-          const complianceText = isInsideSpec
-            ? 'کل بازه تلورانس داخل باند هدف'
-            : 'خارج از باند در بدترین حالت';
           const boundsKind = bounds.estimated ? 'حدود تلورانس برآوردی' : 'حدود تلورانس دیتاشیت';
+          const nominalStatusText = nominalInside ? 'اسمی: داخل باند' : 'اسمی: خارج از باند';
 
           rowHtml += `
-            <td class="py-2.5 px-3 font-bold ${isInsideSpec ? 'text-emerald-400' : 'text-rose-400'}">
+            <td class="py-2.5 px-3 font-bold ${cellColor}">
               ΔR اسمی ${deltaSign}${deltaR.toFixed(deltaPrecision)} kΩ
               <span class="text-[10px] font-normal text-slate-400 block">${pctSign}${deltaPct.toFixed(2)}٪ | R اسمی: ${resistanceText} kΩ</span>
               <span class="text-[10px] font-normal text-slate-300 block">${boundsKind}: ${resistanceBoundsText}</span>
               <span class="text-[10px] font-semibold text-amber-300 block">ΔT اسمی ${deltaTSign}${deltaT.toFixed(2)}°C — ${tempSense} خوانده می‌شود</span>
               <span class="text-[10px] font-semibold text-cyan-300 block">بازهٔ خطای دما: ΔTmin ${deltaTMinSign}${deltaTMin.toFixed(2)} تا ΔTmax ${deltaTMaxSign}${deltaTMax.toFixed(2)}°C</span>
-              <span class="text-[10px] font-extrabold block ${isInsideSpec ? 'text-emerald-300' : 'text-rose-300'}">${complianceText}</span>
+              <span class="text-[10px] font-extrabold block ${cellColor}">${nominalStatusText}</span>
+              <span class="text-[10px] font-extrabold block ${cellColor}">بدترین حالت: ${worstCaseText}</span>
             </td>
           `;
         });
@@ -781,12 +1056,15 @@ function calcModelResistance(tempC, model) {
 
     function boundsLabel(model) {
       if (model.id === 'tdk_b57861s0202f040') return ' (حدود مستقیم دیتاشیت TDK)';
-      if (model.id === 'tdk_b57861s0202f041') return ' (فرمول خطای نسبی TDK؛ تلورانس تخمینی حول R/T اسمی)';
+      if (model.id === 'tdk_b57861s0202f041') return ' (R/T اسمی دیتاشیت؛ حدود تلورانس برآوردی)';
+      if (model.id === 'avx_ni24ja0202f') return ' (برآورد گوشه‌ای R25/B؛ نه حد تضمینی)';
+      if (model.id === 'vishay_ntcle203e3202sb0a') return ' (حدود مستقیم R/T دیتاشیت Vishay)';
       if (Number.isFinite(model.betaTolPct)) return ' (برآورد؛ نه حد تضمینی)';
       return ' (اسمی؛ حدود کامل منتشرنشده)';
     }
     function curveMethodLabel(model) {
-      if (model.id === 'tdk_b57861s0202f040' || model.id === 'tdk_b57861s0202f041') return 'R/T جدول سازنده';
+      if (['tdk_b57861s0202f040', 'tdk_b57861s0202f041', 'vishay_ntcle203e3202sb0a'].includes(model.id)) return 'R/T جدول سازنده';
+      if (model.id === 'avx_ni24ja0202f') return 'β25/85 · تقریب';
       return 'β ثابت · تقریب';
     }
     function addNominalCurveSegments(datasets, model, yAtTemp, order) {
@@ -797,7 +1075,7 @@ function calcModelResistance(tempC, model) {
         backgroundColor: model.color,
         borderWidth: 2.4,
         borderDash: dash,
-        pointRadius: temps.map(t => showTargetPoints && userSpecPoints.some(p => p.tempC === t) ? 3.5 : 0),
+        pointRadius: temps.map(t => showTargetPoints && getActiveReferencePoints().some(point => point.tempC === t) ? 3.5 : 0),
         pointHoverRadius: 0,
         tension: 0.25,
         order
@@ -820,7 +1098,7 @@ function calcModelResistance(tempC, model) {
 
       const resDatasets = [
         {
-          label: 'حد بالای مجاز (Max Spec)',
+          label: `حد بالای مجاز ${getActiveReferenceName()} (Max Spec)`,
           data: bandMaxPoints,
           borderColor: 'rgba(16, 185, 129, 0.65)',
           backgroundColor: 'rgba(16, 185, 129, 0.16)',
@@ -831,7 +1109,7 @@ function calcModelResistance(tempC, model) {
           order: 10
         },
         {
-          label: 'حد پایین مجاز (Min Spec)',
+          label: `حد پایین مجاز ${getActiveReferenceName()} (Min Spec)`,
           data: bandMinPoints,
           borderColor: 'rgba(16, 185, 129, 0.65)',
           backgroundColor: 'rgba(16, 185, 129, 0.16)',
@@ -884,7 +1162,7 @@ function calcModelResistance(tempC, model) {
               labels: {
                 color: '#cbd5e1',
                 font: { family: 'Vazirmatn', size: 10 },
-                filter: item => item.text !== 'حد پایین مجاز (Min Spec)'
+                filter: item => !item.text.startsWith('حد پایین مجاز ')
               }
             },
             tooltip: { enabled: false },
@@ -920,7 +1198,7 @@ function calcModelResistance(tempC, model) {
       });
       const devDatasets = [
         {
-          label: 'حد بالای مجاز ΔR',
+          label: `حد بالای مجاز ΔR — ${getActiveReferenceName()}`,
           data: devUpperBand,
           borderColor: 'rgba(16, 185, 129, 0.7)',
           backgroundColor: 'rgba(16, 185, 129, 0.16)',
@@ -931,7 +1209,7 @@ function calcModelResistance(tempC, model) {
           order: 10
         },
         {
-          label: 'حد پایین مجاز ΔR',
+          label: `حد پایین مجاز ΔR — ${getActiveReferenceName()}`,
           data: devLowerBand,
           borderColor: 'rgba(16, 185, 129, 0.7)',
           backgroundColor: 'rgba(16, 185, 129, 0.16)',
@@ -986,7 +1264,7 @@ function calcModelResistance(tempC, model) {
               labels: {
                 color: '#cbd5e1',
                 font: { family: 'Vazirmatn', size: 10 },
-                filter: item => item.text !== 'حد پایین مجاز ΔR'
+                filter: item => !item.text.startsWith('حد پایین مجاز ΔR')
               }
             },
             tooltip: { enabled: false },
@@ -1002,7 +1280,7 @@ function calcModelResistance(tempC, model) {
               grid: { color: 'rgba(51, 65, 85, 0.35)' }
             },
             y: {
-              title: { display: true, text: 'انحراف مقاومت ΔR نسبت به هدف (kΩ)', color: '#94a3b8', font: { family: 'Vazirmatn', size: 11 } },
+              title: { display: true, text: `انحراف مقاومت ΔR نسبت به ${getActiveReferenceName()} (kΩ)`, color: '#94a3b8', font: { family: 'Vazirmatn', size: 11 } },
               ticks: { color: '#94a3b8' },
               grid: { color: 'rgba(51, 65, 85, 0.35)' }
             }
@@ -1046,6 +1324,9 @@ function calcModelResistance(tempC, model) {
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      renderTargetBetaSummary();
+      renderCatalogAuditRows();
+      runToleranceRegressionTests();
       setSampleTab('coated');
     });
   </script>
