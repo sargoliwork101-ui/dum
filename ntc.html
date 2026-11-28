@@ -139,7 +139,7 @@
           هدف: R25 ≈ 2.0645 kΩ | B25/85 ≈ 3265 K | -40 ~ +130°C
         </span>
       </div>
-      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">بازهٔ پذیرش بر اساس جدول هدف شماست. در ممیزی و نمودار فقط دو مدل TDK باقی مانده‌اند: B57861S0202F040 با R/T No.1008 و حدود min/max مستقیم دیتاشیت، و کد مقایسه‌ای B57861S0202+041 / F041 با R/T No.1038. این دو شمارهٔ R/T و ordering code جدا هستند. حدود F041 تخمینی گوشه‌ای‌اند و با حدود رسمی F040 اشتباه نشوند. رنگ سبز یعنی کل بازهٔ درج‌شده داخل باند، زرد یعنی هم‌پوشانی ناقص و قرمز یعنی بیرون از باند/دمای نامجاز.</p>
+      <p class="mx-6 mb-4 rounded-lg border border-amber-700/40 bg-amber-950/20 p-3 text-[11px] text-amber-200 leading-relaxed">بازهٔ پذیرش بر اساس جدول هدف شماست. جدول ممیزی شامل TDK B57861S0202F040 (R/T No.1008؛ حدود مستقیم دیتاشیت)، TDK B57861S0202+041 (R/T No.1038؛ برآورد گوشه‌ای تلورانس) و Vishay NTCLE203E3202FB0A است. F040 و +041 دو کد قطعه و شمارهٔ R/T جدا هستند. حدود برآوردی F041 و Vishay min/max تضمینی سازنده نیستند؛ منحنی تعاملی همچنان فقط دو مدل TDK را نشان می‌دهد. سبز یعنی کل بازهٔ درج‌شده داخل باند، زرد یعنی هم‌پوشانی ناقص و قرمز یعنی بیرون از باند/دمای نامجاز.</p>
       <!-- دو گروه فیزیکی؛ چیدمان نمودارها در هر دو تب یکسان است -->
       <div class="flex flex-wrap gap-2 px-6 pb-4" role="tablist" aria-label="گروه‌بندی ساخت ترمیستور">
         <button id="tabCoated" role="tab" aria-selected="true" onclick="setSampleTab('coated')" class="px-4 py-2 rounded-lg bg-cyan-600 text-white text-sm font-bold">پوشش بدنه / یا لید عایق</button>
@@ -191,6 +191,32 @@
               <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.3045–0.3227<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.0104 kΩ، −3.219٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
               <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.08322–0.09044<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00358 kΩ، −4.013٪ | سقف: Δ 0.00000 kΩ، 0.000٪)</span></td>
               <td class="py-3 px-3 text-rose-300">حد کامل فقط 2/6 داخل؛ برآورد تلورانس قبلی اصلاح شد</td>
+            </tr><tr class="hover:bg-slate-800/40" data-audit-category="coated">
+              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-amber-300">ترمیستور محوری TDK/EPCOS B57861S S861</td>
+              <td class="py-3 px-3 ltr-num"><a class="underline text-cyan-300" href="https://www.tdk-electronics.tdk.com/inf/50/db/ntc/NTC_Mini_sensors_S861.pdf" target="_blank" rel="noopener">B57861S0202+041</a></td>
+              <td class="py-3 px-3 ltr-num">2.00 kΩ ±1%<br>B25/100=3560 K ±1%<br><span class="text-amber-300">R/T No. 1038 مستقیم؛ حدود تلورانس تخمینی</span></td>
+              <td class="py-3 px-3 ltr-num">−55…+155°C<br><span class="text-slate-400">سری S861؛ دیتاشیت شامل آزمون‌های AEC‑Q200</span></td>
+              <td class="py-3 px-3">پوشش اپوکسی بدنه؛ لید نیکل نقره‌اندود با عایق PTFE</td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">44.119–47.923<br><span class="block text-[9px] font-normal text-slate-400">(برآورد گوشه‌ای R25/B؛ هر دو کران داخل باند)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">14.719–15.637<br><span class="block text-[9px] font-normal text-slate-400">(برآورد گوشه‌ای R25/B؛ هر دو کران داخل باند)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">5.627–5.863<br><span class="block text-[9px] font-normal text-slate-400">(برآورد گوشه‌ای R25/B؛ هر دو کران داخل باند)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">1.980–2.020<br><span class="block text-[9px] font-normal text-slate-400">(برآورد گوشه‌ای R25/B؛ هر دو کران داخل باند)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.3056–0.3235<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00931 kΩ، −2.882٪؛ سقف: Δ 0)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">0.08415–0.09139<br><span class="block text-[9px] font-normal text-slate-400">(کف: Δ −0.00265 kΩ، −2.968٪؛ سقف: Δ 0)</span></td>
+              <td class="py-3 px-3 text-amber-200">حدود تلورانس تخمینی، نه تضمینی؛ برآورد 4/6 نقطه در باند کامل</td>
+            </tr><tr class="hover:bg-slate-800/40" data-audit-category="coated">
+              <td class="sticky right-0 z-10 bg-slate-950 py-3 px-3 font-bold text-violet-300">ترمیستور شعاعی Vishay BCcomponents NTCLE203E3</td>
+              <td class="py-3 px-3 ltr-num"><a class="underline text-cyan-300" href="https://www.vishay.com/docs/29048/ntcle203.pdf" target="_blank" rel="noopener">NTCLE203E3202FB0A</a></td>
+              <td class="py-3 px-3 ltr-num">2.00 kΩ ±1%<br>B25/85=3528 K ±0.5%<br><span class="text-amber-300">حدود برآوردی با مدل تک-B</span></td>
+              <td class="py-3 px-3 ltr-num">−40…+125°C پیوسته<br>≤150°C کوتاه‌مدت؛ 130°C فقط کوتاه‌مدت</td>
+              <td class="py-3 px-3">پوشش اپوکسی بدنه؛ لید نیکل قلع‌اندود بدون عایق</td>
+              <td class="py-2 px-2 text-center ltr-num text-rose-300 bg-rose-950/25">52.748–55.618<br><span class="block text-[9px] font-normal text-slate-400">(سقف: Δ +5.098 kΩ، +10.880٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-amber-200 bg-amber-950/25">16.055–16.727<br><span class="block text-[9px] font-normal text-slate-400">(سقف: Δ +0.1074 kΩ، +0.689٪)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">5.816–5.999<br><span class="block text-[9px] font-normal text-slate-400">(هر دو کران داخل باند)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">1.980–2.020<br><span class="block text-[9px] font-normal text-slate-400">(هر دو کران داخل باند)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-emerald-300 bg-emerald-950/25">0.3107–0.3229<br><span class="block text-[9px] font-normal text-slate-400">(هر دو کران داخل باند)</span></td>
+              <td class="py-2 px-2 text-center ltr-num text-rose-300 bg-rose-950/25">0.08944–0.09410<br><span class="block text-[9px] font-normal text-slate-400">(130°C خارج از محدوده پیوسته؛ سقف Δ +0.00240 kΩ، +2.692٪)</span></td>
+              <td class="py-3 px-3 text-rose-200">مدل تک-B صرفاً برآورد است؛ 130°C فقط کوتاه‌مدت و خارج از باند؛ 3/6 بازه کاملاً داخل باند</td>
             </tr>          </tbody>
         </table>
       </div>
@@ -230,14 +256,6 @@
             بازنشانی زوم
           </button>
         </div>
-      </div>
-
-      <div class="rounded-xl border border-slate-800 overflow-hidden">
-        <div id="candidateAuditTitle" class="px-4 py-3 bg-slate-950 border-b border-slate-800 text-sm font-bold text-white">ارزیابی دو مدل TDK در شش نقطه هدف</div>
-        <div class="overflow-x-auto"><table class="w-full min-w-[1100px] text-xs text-right">
-          <thead class="bg-slate-950 text-slate-300"><tr><th class="p-2">مدل / مشخصات</th><th class="p-2">دمای نامی</th><th class="p-2">نوع پوشش / لید</th><th class="p-2">نقاط اسمی داخل باند</th><th class="p-2">توضیح انطباق</th></tr></thead>
-          <tbody id="coatedCandidateRows" class="divide-y divide-slate-800"></tbody>
-        </table></div>
       </div>
 
       <!-- پنل انتخاب تعاملی نمونه‌ها -->
@@ -599,32 +617,9 @@ function calcModelResistance(tempC, model) {
         row.style.display = belongsToTab ? '' : 'none';
       });
       renderSampleCheckboxes();
-      renderCoatedCandidateAudit();
       updateAllChartsAndTables();
     }
 
-    function renderCoatedCandidateAudit() {
-      const tbody = document.getElementById('coatedCandidateRows');
-      const isCoated = currentSampleTab === 'coated';
-      document.getElementById('candidateAuditTitle').textContent = isCoated
-        ? 'ارزیابی دو مدل TDK در شش نقطه هدف'
-        : 'گروه بدون غلاف عایق لید';
-      const candidates = sampleModels.filter(m => m.category === currentSampleTab && m.construction);
-      if (!candidates.length) {
-        tbody.innerHTML = '<tr><td colspan="5" class="p-4 text-slate-500">در این تب پس از محدود کردن فهرست، مدلی باقی نمانده است.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = candidates.map(m => {
-        const inside = userSpecPoints.filter(p => {
-          const r = calcModelResistance(p.tempC, m);
-          return r >= p.rMin && r <= p.rMax;
-        }).length;
-        const disposition = m.id === 'tdk_b57861s0202f040'
-          ? `منحنی و حدود مقاومت از R/T No.1008 دیتاشیت همین کد است؛ ${inside}/6 نقطهٔ اسمی داخل باند.`
-          : `منحنی نامی از R/T No.1038 دیتاشیت؛ ${inside}/6 نقطهٔ اسمی داخل باند. این ordering code مستقل از F040 است و حدود تلورانس آن برآورد گوشه‌ای‌اند، نه min/max تضمینی.`;
-        return `<tr class="hover:bg-slate-800/40"><td class="p-2 ltr-num font-bold text-white"><a class="underline text-cyan-300" href="${m.source}" target="_blank" rel="noopener">${m.name}</a><div class="text-slate-400 font-normal">${m.tag}</div></td><td class="p-2 ltr-num">${m.tempRating}</td><td class="p-2">${m.construction}</td><td class="p-2 ltr-num">${inside}/6</td><td class="p-2 text-amber-200">${disposition}</td></tr>`;
-      }).join('');
-    }
 
     function toggleSample(id) {
       const target = sampleModels.find(m => m.id === id);
@@ -1028,7 +1023,6 @@ function calcModelResistance(tempC, model) {
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      renderCoatedCandidateAudit();
       setSampleTab('coated');
     });
   </script>
