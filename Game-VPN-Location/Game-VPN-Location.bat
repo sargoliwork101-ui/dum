@@ -19,16 +19,85 @@ $script:OpenVpnExe = $null
 $script:OpenVpnState = $null
 
 function Write-Log([string]$Text) {
-    try { Add-Content -LiteralPath $script:LogPath -Value $Text -Encoding UTF8 } catch {}
+    try {
+        $script:LogSequence++
+        $elapsed = 'n/a'
+        if ($script:RunStopwatch) { $elapsed = $script:RunStopwatch.Elapsed.TotalSeconds.ToString('F3', [Globalization.CultureInfo]::InvariantCulture) }
+        $stamp = (Get-Date).ToString('o')
+        Add-Content -LiteralPath $script:LogPath -Value ($stamp + ' [+' + $elapsed + 's #' + $script:LogSequence + '] ' + $Text) -Encoding UTF8
+    } catch {}
 }
 
 function Start-Log {
+    $script:RunId = [Guid]::NewGuid().ToString('N')
+    $script:LogSequence = 0
+    $script:RunStopwatch = [Diagnostics.Stopwatch]::StartNew()
+    $isAdmin = Test-Administrator
     @(
-        ('Run: ' + (Get-Date -Format o)),
+        ('RunId: ' + $script:RunId),
+        ('StartedLocal: ' + (Get-Date).ToString('o')),
         ('PowerShell: ' + $PSVersionTable.PSVersion),
         ('Windows: ' + [Environment]::OSVersion.Version),
-        ('TLS: ' + [Net.ServicePointManager]::SecurityProtocol)
+        ('TimeZone: ' + [TimeZoneInfo]::Local.Id),
+        ('TLS: ' + [Net.ServicePointManager]::SecurityProtocol),
+        ('Administrator: ' + $isAdmin),
+        ('LogSchema: 2 (timestamp + elapsed seconds + sequence)')
     ) | Set-Content -LiteralPath $script:LogPath -Encoding UTF8
+    Write-Log 'SESSION START'
+}
+
+function Write-NetworkSnapshot([string]$Stage, [string]$VpnProfileName) {
+    Write-Log ('NETWORK SNAPSHOT BEGIN: ' + $Stage)
+    if ($VpnProfileName) {
+        try {
+            $vpn = Get-VpnConnection -Name $VpnProfileName -ErrorAction Stop
+            Write-Log ('WINDOWS VPN STATE: stage=' + $Stage + ' name=' + $vpn.Name + ' status=' + $vpn.ConnectionStatus + ' type=' + $vpn.TunnelType + ' server=' + $vpn.ServerAddress + ' split=' + $vpn.SplitTunneling)
+        } catch { Write-Log ('WINDOWS VPN STATE READ FAIL: ' + $Stage + ' | ' + $_.Exception.Message) }
+    }
+    try {
+        $interfaces = @(Get-NetIPInterface -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.ConnectionState -eq 'Connected' } | Sort-Object InterfaceMetric)
+        foreach ($iface in $interfaces) {
+            Write-Log ('IP INTERFACE: stage=' + $Stage + ' alias=' + $iface.InterfaceAlias + ' ifIndex=' + $iface.InterfaceIndex + ' metric=' + $iface.InterfaceMetric + ' dhcp=' + $iface.Dhcp)
+        }
+    } catch { Write-Log ('IP INTERFACE READ FAIL: ' + $Stage + ' | ' + $_.Exception.Message) }
+    try {
+        $routes = @(Get-NetRoute -AddressFamily IPv4 -ErrorAction Stop | Where-Object { $_.DestinationPrefix -eq '0.0.0.0/0' -or $_.DestinationPrefix -eq '0.0.0.0/1' -or $_.DestinationPrefix -eq '128.0.0.0/1' } | Sort-Object RouteMetric | Select-Object -First 12)
+        if ($routes.Count -eq 0) { Write-Log ('IPv4 DEFAULT/SPLIT ROUTE: stage=' + $Stage + ' none returned') }
+        foreach ($route in $routes) {
+            $iface = Get-NetIPInterface -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1
+            $alias = if ($iface) { $iface.InterfaceAlias } else { 'unknown' }
+            $ifMetric = if ($iface) { $iface.InterfaceMetric } else { 'unknown' }
+            Write-Log ('IPv4 ROUTE: stage=' + $Stage + ' prefix=' + $route.DestinationPrefix + ' alias=' + $alias + ' ifIndex=' + $route.InterfaceIndex + ' nextHop=' + $route.NextHop + ' routeMetric=' + $route.RouteMetric + ' interfaceMetric=' + $ifMetric)
+        }
+    } catch { Write-Log ('IPv4 DEFAULT/SPLIT ROUTE READ FAIL: ' + $Stage + ' | ' + $_.Exception.Message) }
+    try {
+        $routes6 = @(Get-NetRoute -AddressFamily IPv6 -DestinationPrefix '::/0' -ErrorAction Stop | Sort-Object RouteMetric | Select-Object -First 8)
+        foreach ($route in $routes6) {
+            $iface = Get-NetIPInterface -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv6 -ErrorAction SilentlyContinue | Select-Object -First 1
+            $alias = if ($iface) { $iface.InterfaceAlias } else { 'unknown' }
+            Write-Log ('IPv6 DEFAULT ROUTE: stage=' + $Stage + ' alias=' + $alias + ' ifIndex=' + $route.InterfaceIndex + ' nextHop=' + $route.NextHop + ' routeMetric=' + $route.RouteMetric)
+        }
+        if ($routes6.Count -eq 0) { Write-Log ('IPv6 DEFAULT ROUTE: stage=' + $Stage + ' none returned') }
+    } catch { Write-Log ('IPv6 DEFAULT ROUTE READ FAIL: ' + $Stage + ' | ' + $_.Exception.Message) }
+    try {
+        $dns = @(Get-DnsClientServerAddress -ErrorAction Stop | Where-Object { $_.ServerAddresses -and ($_.InterfaceAlias -match '(?i)vpn|wintun|tap|openvpn|gameloc' -or ($VpnProfileName -and $_.InterfaceAlias -eq $VpnProfileName)) })
+        if ($dns.Count -eq 0) { Write-Log ('VPN DNS: stage=' + $Stage + ' no matching virtual-interface DNS entry') }
+        foreach ($entry in $dns) { Write-Log ('VPN DNS: stage=' + $Stage + ' family=' + $entry.AddressFamily + ' alias=' + $entry.InterfaceAlias + ' servers=' + ($entry.ServerAddresses -join ',')) }
+    } catch { Write-Log ('VPN DNS READ FAIL: ' + $Stage + ' | ' + $_.Exception.Message) }
+    Write-Log ('NETWORK SNAPSHOT END: ' + $Stage)
+}
+
+function Write-RasDiagnostics([datetime]$Since, [string]$ServerIP) {
+    Write-Log ('RAS EVENT SCAN: server=' + $ServerIP + ' since=' + $Since.ToString('o'))
+    try {
+        $events = @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-RasClient/Operational'; StartTime = $Since.AddSeconds(-2) } -MaxEvents 10 -ErrorAction Stop)
+        foreach ($event in $events) {
+            $message = ([string]$event.Message -replace '\r?\n', ' | ').Trim()
+            if ($message.Length -gt 700) { $message = $message.Substring(0,700) }
+            Write-Log ('RAS EVENT: time=' + $event.TimeCreated.ToString('o') + ' id=' + $event.Id + ' level=' + $event.LevelDisplayName + ' message=' + $message)
+        }
+        if ($events.Count -eq 0) { Write-Log 'RAS EVENT: none found in the interval' }
+    } catch { Write-Log ('RAS EVENT READ FAIL: ' + $_.Exception.Message) }
 }
 
 function Convert-ServerCsv([string]$Content) {
@@ -66,9 +135,12 @@ function Get-LiveServerList {
         $timeout = 4
         if ($url -eq $urls[$urls.Count - 1]) { $timeout = 3 }
         Write-Host ('Checking list source: ' + $url) -ForegroundColor Cyan
-        Write-Log ('LIST TRY: ' + $url)
+        $sourceTimer = [Diagnostics.Stopwatch]::StartNew()
+        Write-Log ('LIST TRY: ' + $url + ' | timeoutSeconds=' + $timeout)
         try {
             $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec $timeout
+            $httpStatus = [int]$response.StatusCode
+            $bodyBytes = [int64]$response.RawContentLength
             $rows = @(Convert-ServerCsv $response.Content)
             if ($rows.Count -gt 0) {
                 $workingSources += $url
@@ -78,16 +150,19 @@ function Get-LiveServerList {
                     }
                 }
                 Write-Host ('Source reachable; parsed ' + $rows.Count + ' entries.') -ForegroundColor Green
-                Write-Log ('LIST OK: ' + $url + ' | rows=' + $rows.Count)
+                $sourceTimer.Stop()
+                Write-Log ('LIST OK: ' + $url + ' | http=' + $httpStatus + ' | bytes=' + $bodyBytes + ' | rows=' + $rows.Count + ' | elapsedMs=' + $sourceTimer.ElapsedMilliseconds)
             } else {
+                $sourceTimer.Stop()
                 Write-Host 'Source responded, but did not contain a valid server list.' -ForegroundColor Yellow
-                Write-Log ('LIST EMPTY/INVALID: ' + $url)
+                Write-Log ('LIST EMPTY/INVALID: ' + $url + ' | http=' + $httpStatus + ' | bytes=' + $bodyBytes + ' | elapsedMs=' + $sourceTimer.ElapsedMilliseconds)
             }
         } catch {
+            $sourceTimer.Stop()
             $detail = $_.Exception.GetType().FullName + ': ' + $_.Exception.Message
             if ($_.Exception.InnerException) { $detail += ' | Inner: ' + $_.Exception.InnerException.Message }
             Write-Host ('List source unavailable: ' + $_.Exception.Message) -ForegroundColor DarkYellow
-            Write-Log ('LIST FAIL: ' + $url + ' | ' + $detail)
+            Write-Log ('LIST FAIL: ' + $url + ' | elapsedMs=' + $sourceTimer.ElapsedMilliseconds + ' | ' + $detail)
         }
     }
     if ($merged.Count -gt 0) {
@@ -118,6 +193,17 @@ function Write-SavedServers($Items) {
     } else {
         'CountryLong`tCountryShort`tIP`tPing`tNumVpnSessions`tCheckType`tVerifiedUtc`tOpenVPN_ConfigData_Base64' | Set-Content -LiteralPath $script:CachePath -Encoding UTF8
     }
+}
+
+function Clear-CachedOpenVpnProfiles {
+    try {
+        $saved = @(Read-SavedServers)
+        $withProfiles = @($saved | Where-Object { $_.OpenVPN_ConfigData_Base64 })
+        if ($withProfiles.Count -eq 0) { Write-Log 'CACHE CLEANUP: no saved OpenVPN profile data to clear'; return }
+        foreach ($entry in $saved) { $entry.OpenVPN_ConfigData_Base64 = '' }
+        Write-SavedServers $saved
+        Write-Log ('CACHE CLEANUP: removed embedded OpenVPN profile data from ' + $withProfiles.Count + ' saved IP entries; IP list retained')
+    } catch { Write-Log ('CACHE CLEANUP FAIL: ' + $_.Exception.Message) }
 }
 
 function Save-VerifiedServer($Server) {
@@ -211,27 +297,43 @@ function Measure-LocalPing($Servers) {
 
 function Test-RelayData {
     $lastError = 'No probe returned data.'
+    $allProbesTimer = [Diagnostics.Stopwatch]::StartNew()
     $targets = @(
         'https://speed.cloudflare.com/__down?bytes=65536',
         'https://www.msftconnecttest.com/connecttest.txt',
         'https://example.com/'
     )
     foreach ($url in $targets) {
+        $probeTimer = [Diagnostics.Stopwatch]::StartNew()
+        Write-Log ('DATA PROBE TRY: ' + $url)
         try {
             $request = [System.Net.HttpWebRequest]::Create($url)
             $request.Timeout = 6000
             $request.ReadWriteTimeout = 6000
             $response = $request.GetResponse()
+            $statusCode = [int]$response.StatusCode
             $stream = $response.GetResponseStream()
             $buffer = New-Object byte[] 1
             $read = $stream.Read($buffer, 0, 1)
             $stream.Close()
             $response.Close()
-            if ($read -gt 0) { return [pscustomobject]@{ Ok = $true; Target = $url; Error = '' } }
+            $probeTimer.Stop()
+            if ($read -gt 0) {
+                $allProbesTimer.Stop()
+                Write-Log ('DATA PROBE OK: ' + $url + ' | http=' + $statusCode + ' | elapsedMs=' + $probeTimer.ElapsedMilliseconds + ' | totalProbeElapsedMs=' + $allProbesTimer.ElapsedMilliseconds + ' | bytesRead=1')
+                return [pscustomobject]@{ Ok = $true; Target = $url; Error = ''; ElapsedMs = $allProbesTimer.ElapsedMilliseconds }
+            }
             $lastError = 'Empty response from ' + $url
-        } catch { $lastError = $_.Exception.Message }
+            Write-Log ('DATA PROBE EMPTY: ' + $url + ' | http=' + $statusCode + ' | elapsedMs=' + $probeTimer.ElapsedMilliseconds)
+        } catch {
+            $probeTimer.Stop()
+            $lastError = $_.Exception.Message
+            Write-Log ('DATA PROBE FAIL: ' + $url + ' | elapsedMs=' + $probeTimer.ElapsedMilliseconds + ' | ' + $lastError)
+        }
     }
-    return [pscustomobject]@{ Ok = $false; Target = ''; Error = $lastError }
+    $allProbesTimer.Stop()
+    Write-Log ('DATA PROBE SET FAILED: all targets exhausted | totalProbeElapsedMs=' + $allProbesTimer.ElapsedMilliseconds + ' | lastError=' + $lastError)
+    return [pscustomobject]@{ Ok = $false; Target = ''; Error = $lastError; ElapsedMs = $allProbesTimer.ElapsedMilliseconds }
 }
 
 function Find-OpenVpnExecutable {
@@ -242,6 +344,13 @@ function Find-OpenVpnExecutable {
         if ($candidate -and (Test-Path -LiteralPath $candidate)) { return (Resolve-Path -LiteralPath $candidate).Path }
     }
     return $null
+}
+
+function Log-OpenVpnClientInfo([string]$Executable) {
+    try {
+        $info = [Diagnostics.FileVersionInfo]::GetVersionInfo($Executable)
+        Write-Log ('OPENVPN CLIENT: path=' + $Executable + ' | fileVersion=' + $info.FileVersion + ' | productVersion=' + $info.ProductVersion)
+    } catch { Write-Log ('OPENVPN CLIENT VERSION READ FAIL: ' + $_.Exception.Message) }
 }
 
 function Test-Administrator {
@@ -279,7 +388,7 @@ function Ensure-OpenVpnExecutable {
         if ($answer -notmatch '^(?i:y|yes)$') { return $null }
     }
     if (-not (Request-OpenVpnElevation)) { return $null }
-    if ($exe) { return $exe }
+    if ($exe) { Log-OpenVpnClientInfo $exe; return $exe }
 
     $winget = Get-Command winget.exe -ErrorAction SilentlyContinue
     if (-not $winget) {
@@ -300,6 +409,7 @@ function Ensure-OpenVpnExecutable {
     $exe = Find-OpenVpnExecutable
     if (-not $exe) { Write-Host 'OpenVPN was installed, but openvpn.exe was not found. Restart this BAT and try again.' -ForegroundColor Red; return $null }
     Write-Host ('OpenVPN ready: ' + $exe) -ForegroundColor Green
+    Log-OpenVpnClientInfo $exe
     return $exe
 }
 
@@ -317,6 +427,8 @@ function Start-OpenVpnRelay($Server, [string]$Executable) {
 
     $safeLines = @()
     $remoteCount = 0
+    $remotePort = ''
+    $remoteProtocol = 'unspecified'
     $dangerous = '^\s*(?:up|down|plugin|script-security|config|management|cd|askpass|route-up|route-pre-down|ipchange|tls-verify|client-connect|client-disconnect|learn-address|daemon|service|writepid)\b'
     foreach ($line in ($configText -split '\r?\n')) {
         if ($line -match '^\s*[#;]') { $safeLines += $line; continue }
@@ -332,6 +444,7 @@ function Start-OpenVpnRelay($Server, [string]$Executable) {
                 return [pscustomobject]@{ Ok = $false; Error = 'Profile remote does not match the selected IP.'; State = $null }
             }
             $remoteCount++
+            if (-not $remotePort) { $remotePort = $remoteMatch.Groups[2].Value }
             $safeLines += $line
             continue
         }
@@ -343,6 +456,9 @@ function Start-OpenVpnRelay($Server, [string]$Executable) {
         $safeLines += $line
     }
     if ($remoteCount -eq 0) { return [pscustomobject]@{ Ok = $false; Error = 'Profile contains no validated remote endpoint.'; State = $null } }
+    $protoMatch = [regex]::Match($configText, '(?im)^\s*proto\s+(\S+)')
+    if ($protoMatch.Success) { $remoteProtocol = $protoMatch.Groups[1].Value }
+    Write-Log ('OPENVPN CONFIG SUMMARY: ip=' + $Server.IP + ' | protocol=' + $remoteProtocol + ' | port=' + $remotePort + ' | profileBytes=' + $bytes.Length)
 
     $runtimeDir = Join-Path $env:TEMP ('GameLoc-OpenVPN-' + [Guid]::NewGuid().ToString('N'))
     try {
@@ -364,8 +480,10 @@ function Start-OpenVpnRelay($Server, [string]$Executable) {
         $arguments = '--config "' + $configPath + '"'
         Write-Host 'Starting OpenVPN. Approve the Windows administrator prompt if shown...' -ForegroundColor Cyan
         Write-Log ('OPENVPN START: ' + $Server.IP + ' | profile=' + $configPath)
+        $openVpnTimer = [Diagnostics.Stopwatch]::StartNew()
         $process = Start-Process -FilePath $Executable -ArgumentList $arguments -PassThru -WindowStyle Hidden -ErrorAction Stop
     } catch {
+        if ($openVpnTimer) { $openVpnTimer.Stop(); Write-Log ('OPENVPN SPAWN FAIL: elapsedMs=' + $openVpnTimer.ElapsedMilliseconds + ' | ' + $_.Exception.Message) }
         try { Remove-Item -LiteralPath $runtimeDir -Recurse -Force -ErrorAction SilentlyContinue } catch {}
         return [pscustomobject]@{ Ok = $false; Error = 'Could not start OpenVPN: ' + $_.Exception.Message; State = $null }
     }
@@ -396,8 +514,10 @@ function Start-OpenVpnRelay($Server, [string]$Executable) {
         if (($second % 5) -eq 0) { Write-Host ('Waiting for OpenVPN handshake... ' + $second + 's') -ForegroundColor DarkCyan }
         Start-Sleep -Seconds 1
     }
+    $openVpnTimer.Stop()
     if (-not $ready) {
         if (-not $errorText) { $errorText = 'OpenVPN handshake timed out after 30 seconds.' }
+        Write-Log ('OPENVPN HANDSHAKE FAILED: ' + $Server.IP + ' | elapsedMs=' + $openVpnTimer.ElapsedMilliseconds + ' | ' + $errorText)
         try { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue } catch {}
         if (Test-Path -LiteralPath $logPath) {
             try { Get-Content -LiteralPath $logPath -Tail 12 | ForEach-Object { Write-Log ('OPENVPN: ' + $_) } } catch {}
@@ -419,7 +539,8 @@ function Start-OpenVpnRelay($Server, [string]$Executable) {
     try { $state | ConvertTo-Json | Set-Content -LiteralPath $script:OpenVpnStatePath -Encoding UTF8 } catch { Write-Log ('OPENVPN STATE SAVE FAIL: ' + $_.Exception.Message) }
     $script:OpenVpnState = $state
     $script:OpenVpnProcess = $process
-    Write-Log ('OPENVPN INITIALIZED: ' + $Server.IP + ' | pid=' + $process.Id)
+    Write-Log ('OPENVPN HANDSHAKE READY: ' + $Server.IP + ' | elapsedMs=' + $openVpnTimer.ElapsedMilliseconds + ' | pid=' + $process.Id)
+    Write-OpenVpnLogTail $state
     return [pscustomobject]@{ Ok = $true; Error = ''; State = $state }
 }
 
@@ -492,8 +613,10 @@ function Measure-Download([string]$Url) {
     $request.ReadWriteTimeout = 45000
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $received = 0
+    $statusCode = 0
     try {
         $response = $request.GetResponse()
+        $statusCode = [int]$response.StatusCode
         $stream = $response.GetResponseStream()
         $buffer = New-Object byte[] 65536
         while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) { $received += $read }
@@ -504,7 +627,9 @@ function Measure-Download([string]$Url) {
     }
     $timer.Stop()
     if ($received -le 0 -or $timer.Elapsed.TotalSeconds -le 0) { throw 'No download bytes received.' }
-    return [math]::Round(($received * 8) / ($timer.Elapsed.TotalSeconds * 1000000), 2)
+    $mbps = [math]::Round(($received * 8) / ($timer.Elapsed.TotalSeconds * 1000000), 2)
+    Write-Log ('DOWNLOAD DETAIL: url=' + $Url + ' | http=' + $statusCode + ' | bytes=' + $received + ' | elapsedSeconds=' + [math]::Round($timer.Elapsed.TotalSeconds,3) + ' | Mbps=' + $mbps)
+    return $mbps
 }
 
 function Measure-Upload([int]$Size) {
@@ -523,10 +648,13 @@ function Measure-Upload([int]$Size) {
     $stream.Write($payload, 0, $payload.Length)
     $stream.Close()
     $response = $request.GetResponse()
+    $statusCode = [int]$response.StatusCode
     $timer.Stop()
     $response.Close()
     if ($timer.Elapsed.TotalSeconds -le 0) { throw 'Invalid upload duration.' }
-    return [math]::Round(($payload.Length * 8) / ($timer.Elapsed.TotalSeconds * 1000000), 2)
+    $mbps = [math]::Round(($payload.Length * 8) / ($timer.Elapsed.TotalSeconds * 1000000), 2)
+    Write-Log ('UPLOAD DETAIL: http=' + $statusCode + ' | bytes=' + $payload.Length + ' | elapsedSeconds=' + [math]::Round($timer.Elapsed.TotalSeconds,3) + ' | Mbps=' + $mbps)
+    return $mbps
 }
 
 function Run-SpeedTest($ProfileName, $OpenVpnState) {
@@ -536,39 +664,56 @@ function Run-SpeedTest($ProfileName, $OpenVpnState) {
         Write-Host '*** VPN DISCONNECTED ***' -ForegroundColor Red
         Write-Host 'The VPN process or Windows connection is no longer active.' -ForegroundColor Red
         Write-Log 'STATUS BEFORE SPEED TEST: DISCONNECTED'
-        Write-OpenVpnLogTail $OpenVpnState
+        if ($OpenVpnState) { Write-NetworkSnapshot 'SPEED-TEST-ALREADY-DISCONNECTED' ''; Write-OpenVpnLogTail $OpenVpnState }
+        else { Write-NetworkSnapshot 'SPEED-TEST-ALREADY-DISCONNECTED' $ProfileName }
         return
     }
     Write-Host ''
     Write-Host '*** VPN CONNECTED + INTERNET DATA VERIFIED ***' -ForegroundColor Green
     Write-Host ('Profile: ' + $ProfileName) -ForegroundColor Cyan
     Write-Host 'Running a short speed test...' -ForegroundColor Cyan
+    $speedTestStarted = Get-Date
+    if ($OpenVpnState) {
+        Write-NetworkSnapshot 'BEFORE-SPEED-TEST-OPENVPN' ''
+        Write-OpenVpnLogTail $OpenVpnState
+    } else { Write-NetworkSnapshot 'BEFORE-SPEED-TEST-L2TP' $ProfileName }
     $downloaded = $false
     foreach ($url in @('https://speed.cloudflare.com/__down?bytes=5000000','https://proof.ovh.net/files/1Mb.dat')) {
+        $speedDownloadTimer = [Diagnostics.Stopwatch]::StartNew()
         try {
             $down = Measure-Download $url
+            $speedDownloadTimer.Stop()
             Write-Host ('Download: ' + $down + ' Mbps (' + $url + ')') -ForegroundColor Green
             Write-Log ('SPEED DOWNLOAD: ' + $down + ' Mbps | ' + $url)
             $downloaded = $true
             break
         } catch {
+            $speedDownloadTimer.Stop()
             Write-Host ('Download source failed: ' + $url + ' | ' + $_.Exception.Message) -ForegroundColor DarkYellow
-            Write-Log ('SPEED DOWNLOAD FAIL: ' + $url + ' | ' + $_.Exception.Message)
+            Write-Log ('SPEED DOWNLOAD FAIL: ' + $url + ' | elapsedMs=' + $speedDownloadTimer.ElapsedMilliseconds + ' | ' + $_.Exception.Message)
         }
     }
     if (-not $downloaded) { Write-Host 'Download speed was not measurable from the available test sites.' -ForegroundColor Yellow }
+    $speedUploadTimer = [Diagnostics.Stopwatch]::StartNew()
     try {
         $up = Measure-Upload 1000000
+        $speedUploadTimer.Stop()
         Write-Host ('Upload: ' + $up + ' Mbps') -ForegroundColor Green
         Write-Log ('SPEED UPLOAD: ' + $up + ' Mbps')
     } catch {
+        $speedUploadTimer.Stop()
         Write-Host ('Upload test unavailable: ' + $_.Exception.Message) -ForegroundColor Yellow
-        Write-Log ('SPEED UPLOAD FAIL: ' + $_.Exception.Message)
+        Write-Log ('SPEED UPLOAD FAIL: elapsedMs=' + $speedUploadTimer.ElapsedMilliseconds + ' | ' + $_.Exception.Message)
     }
     if ($OpenVpnState) { $active = Test-OpenVpnActive $OpenVpnState }
     else { $active = ((Get-VpnConnection -Name $ProfileName -ErrorAction SilentlyContinue).ConnectionStatus -eq 'Connected') }
     if ($active) { Write-Host 'Status after test: CONNECTED' -ForegroundColor Green; Write-Log 'STATUS AFTER TEST: CONNECTED' }
-    else { Write-Host 'Status after test: DISCONNECTED' -ForegroundColor Red; Write-Log 'STATUS AFTER TEST: DISCONNECTED'; Write-OpenVpnLogTail $OpenVpnState }
+    else { Write-Host 'Status after test: DISCONNECTED' -ForegroundColor Red; Write-Log 'STATUS AFTER TEST: DISCONNECTED' }
+    if ($OpenVpnState) { Write-NetworkSnapshot 'AFTER-SPEED-TEST-OPENVPN' ''; Write-OpenVpnLogTail $OpenVpnState }
+    else {
+        Write-NetworkSnapshot 'AFTER-SPEED-TEST-L2TP' $ProfileName
+        if (-not $active) { Write-RasDiagnostics $speedTestStarted $ProfileName }
+    }
     Write-Host 'Speed is approximate; game ping/quality can differ.' -ForegroundColor DarkGray
 }
 
@@ -611,7 +756,11 @@ function Connect-Flow {
     }
 
     Write-Host ('Checking reachability for ' + $servers.Count + ' IPs...') -ForegroundColor Cyan
+    $pingScanTimer = [Diagnostics.Stopwatch]::StartNew()
+    Write-Log ('ICMP SCAN BEGIN: count=' + $servers.Count)
     $servers = @(Measure-LocalPing $servers)
+    $pingScanTimer.Stop()
+    Write-Log ('ICMP SCAN END: count=' + $servers.Count + ' | elapsedSeconds=' + [math]::Round($pingScanTimer.Elapsed.TotalSeconds,3))
     $responsive = @($servers | Where-Object { $_.LocalPing -lt 999999 })
     $noPing = @($servers | Where-Object { $_.LocalPing -ge 999999 })
     Write-Host ('ICMP replied: ' + $responsive.Count + ' / ' + $servers.Count) -ForegroundColor Green
@@ -665,120 +814,178 @@ function Connect-Flow {
     $selected = $ordered[$serverIndex]
     $openVpnCount = @($ordered | Where-Object { $_.OpenVPN_ConfigData_Base64 }).Count
     $openVpnExe = $null
-    $useOpenVpn = $false
     if ($openVpnCount -gt 0) {
         Write-Host ('OpenVPN profiles available for ' + $openVpnCount + ' relays.') -ForegroundColor Cyan
+    } else {
+        Write-Host 'No cached/live OpenVPN profiles are available for this selection.' -ForegroundColor Yellow
+    }
+    Write-Host ''
+    Write-Host 'Connection methods:' -ForegroundColor Cyan
+    Write-Host '1. Automatic (recommended): try OpenVPN first, then L2TP/IPsec if needed' -ForegroundColor Green
+    Write-Host '2. OpenVPN Community only (recommended modern method)' -ForegroundColor Cyan
+    Write-Host '3. L2TP/IPsec only (compatibility fallback; older protocol)' -ForegroundColor DarkYellow
+    $methodChoice = Read-Host 'Select connection method [1]'
+    if (-not $methodChoice) { $methodChoice = '1' }
+    $methodPlan = @()
+    if ($methodChoice -eq '1') {
+        if ($openVpnCount -gt 0) {
+            $openVpnExe = Ensure-OpenVpnExecutable
+            if ($openVpnExe) { $methodPlan += 'OpenVPN' }
+            else { Write-Host 'OpenVPN is unavailable; automatic mode will try L2TP/IPsec next.' -ForegroundColor Yellow }
+        } else {
+            Write-Log 'AUTO METHOD: skipped OpenVPN; no profiles are available'
+        }
+        $methodPlan += 'L2TP/IPsec'
+        Write-Host 'Automatic mode recommendation: OpenVPN first, L2TP/IPsec only as fallback.' -ForegroundColor Green
+    } elseif ($methodChoice -eq '2') {
+        if ($openVpnCount -eq 0) { Write-Host 'OpenVPN profiles are unavailable. Refresh the online list, or select Auto/L2TP.' -ForegroundColor Red; return }
         $openVpnExe = Ensure-OpenVpnExecutable
-        if ($openVpnExe) { $useOpenVpn = $true }
+        if (-not $openVpnExe) { Write-Host 'OpenVPN is not ready; no connection was attempted.' -ForegroundColor Red; return }
+        $methodPlan = @('OpenVPN')
+    } elseif ($methodChoice -eq '3') {
+        $methodPlan = @('L2TP/IPsec')
     } else {
-        Write-Host 'These saved entries do not contain OpenVPN profiles; an online refresh is needed for the modern protocol.' -ForegroundColor Yellow
+        Write-Host 'Choose 1, 2, or 3.' -ForegroundColor Red
+        return
     }
-    if (-not $useOpenVpn) {
-        $legacyAnswer = Read-Host 'OpenVPN is not ready. Try the older L2TP connection method instead? (Y/N)'
-        if ($legacyAnswer -notmatch '^(?i:y|yes)$') { Write-Host 'Connection attempt cancelled.' -ForegroundColor DarkYellow; return }
-        Write-Log 'CONNECTION METHOD: L2TP/IPsec legacy fallback'
-    } else {
-        Write-Host 'Connection method: OpenVPN Community (modern protocol).' -ForegroundColor Green
-        Write-Log 'CONNECTION METHOD: OpenVPN Community'
-    }
-    # Start with the user's selection, then test every remaining IP in ping order.
+    # Start with the user's selected relay, then test the rest in measured order.
     $attempts = @($selected) + @($ordered | Where-Object { $_.IP -ne $selected.IP })
     Write-Host ('Will test up to ' + $attempts.Count + ' relays in this country, stopping at the first verified internet path.') -ForegroundColor Yellow
+    Write-Log ('CONNECT PLAN: country=' + $country + ' | candidates=' + $attempts.Count + ' | selected=' + $selected.IP + ' | localPing=' + $selected.LocalPing + ' | listPing=' + $selected.Ping + ' | methodPlan=' + ($methodPlan -join ' -> '))
     $failedIps = @()
     if (Test-Path -LiteralPath $script:OpenVpnStatePath) { Stop-OpenVpnRelay }
     $profiles = @(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'GameLoc-*' })
-    foreach ($old in $profiles) { & rasdial.exe $old.Name /disconnect | Out-Null }
+    foreach ($old in $profiles) {
+        Write-Log ('STALE TOOL PROFILE CLEANUP BEGIN: ' + $old.Name + ' | status=' + $old.ConnectionStatus)
+        & rasdial.exe $old.Name /disconnect | Out-Null
+        Remove-VpnConnection -Name $old.Name -Force -ErrorAction SilentlyContinue
+        Write-Log ('STALE TOOL PROFILE CLEANUP END: ' + $old.Name)
+    }
+    try { Clear-DnsClientCache -ErrorAction Stop; Write-Log 'DNS CLIENT CACHE: cleared before new connection' }
+    catch { Write-Log ('DNS CLIENT CACHE CLEAR FAIL BEFORE CONNECT: ' + $_.Exception.Message) }
+    Write-NetworkSnapshot 'PRE-CONNECT' ''
     $connectedServer = $null
     $connectedOpenVpnState = $null
 
-    $attemptIndex = 0
-    foreach ($server in $attempts) {
-        $attemptIndex++
+    foreach ($method in $methodPlan) {
+        $useOpenVpn = ($method -eq 'OpenVPN')
         Write-Host ''
-        Write-Host ('Relay test ' + $attemptIndex + ' of ' + $attempts.Count + ': ' + $server.IP) -ForegroundColor Cyan
-        Write-Log ('RELAY TEST ' + $attemptIndex + '/' + $attempts.Count + ': ' + $server.IP)
-        $profileName = 'GameLoc-' + $server.CountryShort + '-' + ($server.IP -replace '\.', '-')
-        if ($useOpenVpn) {
-            $openResult = Start-OpenVpnRelay $server $openVpnExe
-            if (-not $openResult.Ok) {
-                Write-Host ('OpenVPN failed for ' + $server.IP + ': ' + $openResult.Error) -ForegroundColor Yellow
-                Write-Log ('OPENVPN RELAY FAIL: ' + $server.IP + ' | ' + $openResult.Error)
-                $failedIps += $server.IP
-                if ($openResult.Error -match 'Could not start OpenVPN|AUTH_FAILED|Options error|Cannot open TUN|Failed to open TUN') {
-                    Write-Host 'This looks like a local OpenVPN installation/configuration problem; stopping the relay scan.' -ForegroundColor Red
-                    Write-Log ('OPENVPN LOCAL FATAL: ' + $openResult.Error)
-                    break
+        Write-Host ('Trying connection method: ' + $method) -ForegroundColor Cyan
+        Write-Log ('METHOD PASS BEGIN: ' + $method + ' | relayCount=' + $attempts.Count)
+        $attemptIndex = 0
+        foreach ($server in $attempts) {
+            $attemptIndex++
+            Write-Host ''
+            Write-Host ('Relay test ' + $attemptIndex + ' of ' + $attempts.Count + ': ' + $server.IP) -ForegroundColor Cyan
+            $attemptStarted = Get-Date
+            Write-Log ('RELAY TEST BEGIN: ' + $attemptIndex + '/' + $attempts.Count + ' | country=' + $server.CountryLong + ' | ip=' + $server.IP + ' | localPing=' + $server.LocalPing + ' | listPing=' + $server.Ping)
+            $profileName = 'GameLoc-' + $server.CountryShort + '-' + ($server.IP -replace '\.', '-')
+            if ($useOpenVpn) {
+                $openResult = Start-OpenVpnRelay $server $openVpnExe
+                if (-not $openResult.Ok) {
+                    Write-Host ('OpenVPN failed for ' + $server.IP + ': ' + $openResult.Error) -ForegroundColor Yellow
+                    Write-Log ('OPENVPN RELAY FAIL: ' + $server.IP + ' | ' + $openResult.Error)
+                    Write-Log ('RELAY ATTEMPT END: protocol=OpenVPN | ip=' + $server.IP + ' | elapsedMs=' + [math]::Round(((Get-Date) - $attemptStarted).TotalMilliseconds))
+                    $failedIps += $server.IP
+                    if ($openResult.Error -match 'Could not start OpenVPN|AUTH_FAILED|Options error|Cannot open TUN|Failed to open TUN') {
+                        Write-Host 'This looks like a local OpenVPN installation/configuration problem; stopping the relay scan.' -ForegroundColor Red
+                        Write-Log ('OPENVPN LOCAL FATAL: ' + $openResult.Error)
+                        break
+                    }
+                    continue
                 }
+                $attemptOpenVpnState = $openResult.State
+                Write-Host 'OpenVPN handshake completed. Waiting 5 seconds for routes to settle...' -ForegroundColor Yellow
+                Write-Log ('OPENVPN STABILIZATION WAIT: ' + $server.IP + ' | seconds=5')
+                Start-Sleep -Seconds 5
+                Write-NetworkSnapshot 'OPENVPN-STABILIZED' ''
+                Write-OpenVpnLogTail $attemptOpenVpnState
+                if (Test-OpenVpnActive $attemptOpenVpnState) {
+                    $probe = Test-RelayData
+                    if ($probe.Ok) {
+                        $connectedServer = $server
+                        $connectedOpenVpnState = $attemptOpenVpnState
+                        Write-Host ('OpenVPN internet data verified via ' + $probe.Target) -ForegroundColor Green
+                        Write-Log ('OPENVPN DATA VERIFIED: ' + $server.IP + ' via ' + $probe.Target + ' | probeElapsedMs=' + $probe.ElapsedMs)
+                        Write-NetworkSnapshot 'OPENVPN-DATA-VERIFIED' ''
+                        Write-OpenVpnLogTail $attemptOpenVpnState
+                        Write-Log ('RELAY ATTEMPT END: protocol=OpenVPN | ip=' + $server.IP + ' | result=verified | elapsedMs=' + [math]::Round(((Get-Date) - $attemptStarted).TotalMilliseconds))
+                        Save-VerifiedServer $server
+                        break
+                    }
+                    Write-Host ('OpenVPN was up but no internet data passed (' + $probe.Error + '). Trying next relay...') -ForegroundColor Yellow
+                    Write-Log ('OPENVPN DATA PROBE FAIL: ' + $server.IP + ' | ' + $probe.Error)
+                    Write-NetworkSnapshot 'OPENVPN-DATA-PROBE-FAILED' ''
+                    Write-OpenVpnLogTail $attemptOpenVpnState
+                } else {
+                    Write-Host 'OpenVPN disconnected before the data test.' -ForegroundColor Red
+                    Write-Log ('OPENVPN DROPPED BEFORE DATA TEST: ' + $server.IP)
+                    Write-NetworkSnapshot 'OPENVPN-DROPPED-BEFORE-PROBE' ''
+                    Write-OpenVpnLogTail $attemptOpenVpnState
+                }
+                $failedIps += $server.IP
+                Stop-OpenVpnRelay
+                Write-Log ('RELAY ATTEMPT END: protocol=OpenVPN | ip=' + $server.IP + ' | result=failed | elapsedMs=' + [math]::Round(((Get-Date) - $attemptStarted).TotalMilliseconds))
                 continue
             }
-            $attemptOpenVpnState = $openResult.State
-            Write-Host 'OpenVPN handshake completed. Waiting 5 seconds for routes to settle...' -ForegroundColor Yellow
-            Write-Log ('OPENVPN STABILIZATION WAIT: ' + $server.IP + ' | seconds=5')
-            Start-Sleep -Seconds 5
-            if (Test-OpenVpnActive $attemptOpenVpnState) {
-                $probe = Test-RelayData
-                if ($probe.Ok) {
-                    $connectedServer = $server
-                    $connectedOpenVpnState = $attemptOpenVpnState
-                    Write-Host ('OpenVPN internet data verified via ' + $probe.Target) -ForegroundColor Green
-                    Write-Log ('OPENVPN DATA VERIFIED: ' + $server.IP + ' via ' + $probe.Target)
-                    Save-VerifiedServer $server
-                    break
-                }
-                Write-Host ('OpenVPN was up but no internet data passed (' + $probe.Error + '). Trying next relay...') -ForegroundColor Yellow
-                Write-Log ('OPENVPN DATA PROBE FAIL: ' + $server.IP + ' | ' + $probe.Error)
-                Write-OpenVpnLogTail $attemptOpenVpnState
-            } else {
-                Write-Host 'OpenVPN disconnected before the data test.' -ForegroundColor Red
-                Write-Log ('OPENVPN DROPPED BEFORE DATA TEST: ' + $server.IP)
-                Write-OpenVpnLogTail $attemptOpenVpnState
-            }
-            $failedIps += $server.IP
-            Stop-OpenVpnRelay
-            continue
-        }
 
-        try {
-            Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
-            Add-VpnConnection -Name $profileName -ServerAddress $server.IP -TunnelType L2tp -L2tpPsk 'vpn' -AuthenticationMethod MSChapv2 -EncryptionLevel Optional -Force | Out-Null
-        } catch {
-            Write-Host ('Profile setup failed for ' + $server.IP + ': ' + $_.Exception.Message) -ForegroundColor Red
-            Write-Log ('PROFILE FAIL: ' + $server.IP + ' | ' + $_.Exception.Message)
-            $failedIps += $server.IP
-            continue
-        }
-        Write-Host ('Connecting to ' + $server.CountryLong + ' (' + $server.IP + ')...') -ForegroundColor Cyan
-        $dialOutput = @(& rasdial.exe $profileName 'vpn' 'vpn' 2>&1)
-        $dialCode = $LASTEXITCODE
-        foreach ($line in $dialOutput) { Write-Host $line; Write-Log ('RASDIAL: ' + $line) }
-        $state = (Get-VpnConnection -Name $profileName -ErrorAction SilentlyContinue).ConnectionStatus
-        if ($dialCode -eq 0 -and $state -eq 'Connected') {
-            Write-Host 'Windows reports Connected. Waiting 5 seconds for VPN routes and DNS to settle...' -ForegroundColor Yellow
-            Write-Log ('VPN STABILIZATION WAIT: ' + $server.IP + ' | seconds=5')
-            Start-Sleep -Seconds 5
-            $state = (Get-VpnConnection -Name $profileName -ErrorAction SilentlyContinue).ConnectionStatus
-            if ($state -eq 'Connected') {
-                $probe = Test-RelayData
-                if ($probe.Ok) {
-                    $connectedServer = $server
-                    Write-Host ('Internet data verified via ' + $probe.Target) -ForegroundColor Green
-                    Write-Log ('DATA VERIFIED: ' + $server.IP + ' via ' + $probe.Target)
-                    Save-VerifiedServer $server
-                    break
-                }
-                Write-Host ('Tunnel connected but no internet data (' + $probe.Error + '). Trying next relay...') -ForegroundColor Yellow
-                Write-Log ('DATA PROBE FAIL: ' + $server.IP + ' | ' + $probe.Error)
-            } else {
-                Write-Host 'VPN disconnected during the stabilization wait.' -ForegroundColor Red
-                Write-Log ('VPN DROPPED DURING STABILIZATION: ' + $server.IP)
+            try {
+                Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
+                Add-VpnConnection -Name $profileName -ServerAddress $server.IP -TunnelType L2tp -L2tpPsk 'vpn' -AuthenticationMethod MSChapv2 -EncryptionLevel Optional -Force | Out-Null
+            } catch {
+                Write-Host ('Profile setup failed for ' + $server.IP + ': ' + $_.Exception.Message) -ForegroundColor Red
+                Write-Log ('PROFILE FAIL: ' + $server.IP + ' | ' + $_.Exception.Message)
+                Write-RasDiagnostics $attemptStarted $server.IP
+                Write-Log ('RELAY ATTEMPT END: protocol=L2TP/IPsec | ip=' + $server.IP + ' | result=profile-failed | elapsedMs=' + [math]::Round(((Get-Date) - $attemptStarted).TotalMilliseconds))
+                $failedIps += $server.IP
+                continue
             }
-        } else {
-            Write-Host ('VPN did not reach Connected state. RAS exit=' + $dialCode + ', status=' + $state) -ForegroundColor Yellow
-            Write-Log ('VPN STATE FAIL: ' + $server.IP + ' | ras=' + $dialCode + ' | status=' + $state)
+            Write-NetworkSnapshot 'L2TP-PRE-DIAL' $profileName
+            Write-Host ('Connecting to ' + $server.CountryLong + ' (' + $server.IP + ')...') -ForegroundColor Cyan
+            $dialOutput = @(& rasdial.exe $profileName 'vpn' 'vpn' 2>&1)
+            $dialCode = $LASTEXITCODE
+            foreach ($line in $dialOutput) { Write-Host $line; Write-Log ('RASDIAL: ' + $line) }
+            $state = (Get-VpnConnection -Name $profileName -ErrorAction SilentlyContinue).ConnectionStatus
+            Write-Log ('RAS RESULT: server=' + $server.IP + ' | exitCode=' + $dialCode + ' | profileState=' + $state)
+            if ($dialCode -eq 0 -and $state -eq 'Connected') {
+                Write-Host 'Windows reports Connected. Waiting 5 seconds for VPN routes and DNS to settle...' -ForegroundColor Yellow
+                Write-Log ('VPN STABILIZATION WAIT: ' + $server.IP + ' | seconds=5')
+                Start-Sleep -Seconds 5
+                $state = (Get-VpnConnection -Name $profileName -ErrorAction SilentlyContinue).ConnectionStatus
+                Write-Log ('L2TP POST-WAIT STATE: server=' + $server.IP + ' | profileState=' + $state)
+                Write-NetworkSnapshot 'L2TP-STABILIZED' $profileName
+                if ($state -eq 'Connected') {
+                    $probe = Test-RelayData
+                    if ($probe.Ok) {
+                        $connectedServer = $server
+                        Write-Host ('Internet data verified via ' + $probe.Target) -ForegroundColor Green
+                        Write-Log ('DATA VERIFIED: ' + $server.IP + ' via ' + $probe.Target + ' | probeElapsedMs=' + $probe.ElapsedMs)
+                        Write-NetworkSnapshot 'L2TP-DATA-VERIFIED' $profileName
+                        Write-Log ('RELAY ATTEMPT END: protocol=L2TP/IPsec | ip=' + $server.IP + ' | result=verified | elapsedMs=' + [math]::Round(((Get-Date) - $attemptStarted).TotalMilliseconds))
+                        Save-VerifiedServer $server
+                        break
+                    }
+                    Write-Host ('Tunnel connected but no internet data (' + $probe.Error + '). Trying next relay...') -ForegroundColor Yellow
+                    Write-Log ('DATA PROBE FAIL: ' + $server.IP + ' | ' + $probe.Error + ' | probeElapsedMs=' + $probe.ElapsedMs)
+                    Write-NetworkSnapshot 'L2TP-DATA-PROBE-FAILED' $profileName
+                } else {
+                    Write-Host 'VPN disconnected during the stabilization wait.' -ForegroundColor Red
+                    Write-Log ('VPN DROPPED DURING STABILIZATION: ' + $server.IP)
+                    Write-NetworkSnapshot 'L2TP-DROPPED-DURING-WAIT' $profileName
+                    Write-RasDiagnostics $attemptStarted $server.IP
+                }
+            } else {
+                Write-Host ('VPN did not reach Connected state. RAS exit=' + $dialCode + ', status=' + $state) -ForegroundColor Yellow
+                Write-Log ('VPN STATE FAIL: ' + $server.IP + ' | ras=' + $dialCode + ' | status=' + $state)
+                Write-RasDiagnostics $attemptStarted $server.IP
+            }
+            $failedIps += $server.IP
+            & rasdial.exe $profileName /disconnect | Out-Null
+            Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
+            Write-Log ('RELAY ATTEMPT END: protocol=L2TP/IPsec | ip=' + $server.IP + ' | result=failed | elapsedMs=' + [math]::Round(((Get-Date) - $attemptStarted).TotalMilliseconds))
         }
-        $failedIps += $server.IP
-        & rasdial.exe $profileName /disconnect | Out-Null
-        Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
+        Write-Log ('METHOD PASS END: ' + $method + ' | result=' + $(if ($connectedServer) { 'connected' } else { 'no verified relay' }))
+        if ($connectedServer) { break }
     }
 
     if ($connectedServer) {
@@ -805,15 +1012,37 @@ function Disconnect-Flow {
     $hadOpenVpnState = Test-Path -LiteralPath $script:OpenVpnStatePath
     if ($hadOpenVpnState) { Stop-OpenVpnRelay }
     $profiles = @(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'GameLoc-*' })
-    if ($profiles.Count -eq 0 -and -not $hadOpenVpnState) { Write-Host 'No GameLoc VPN profile found.' -ForegroundColor DarkYellow; return }
-    foreach ($profile in $profiles) {
-        Write-Host ('Disconnecting ' + $profile.Name + '...') -ForegroundColor Cyan
-        & rasdial.exe $profile.Name /disconnect
+    if ($profiles.Count -eq 0 -and -not $hadOpenVpnState) {
+        Write-Host 'No GameLoc VPN profile found; checking DNS cache cleanup.' -ForegroundColor DarkYellow
     }
-    Write-Host 'Disconnect command finished.' -ForegroundColor Green
+    foreach ($profile in $profiles) {
+        Write-Host ('Disconnecting and removing tool profile: ' + $profile.Name + '...') -ForegroundColor Cyan
+        $rasOutput = @(& rasdial.exe $profile.Name /disconnect 2>&1)
+        $rasCode = $LASTEXITCODE
+        foreach ($line in $rasOutput) { Write-Log ('DISCONNECT RASDIAL: ' + $line) }
+        Write-Log ('DISCONNECT RAS RESULT: profile=' + $profile.Name + ' | exitCode=' + $rasCode)
+        Remove-VpnConnection -Name $profile.Name -Force -ErrorAction SilentlyContinue
+        Write-Log ('TOOL VPN PROFILE REMOVED: ' + $profile.Name)
+    }
+    try {
+        $tempDirs = @(Get-ChildItem -LiteralPath $env:TEMP -Directory -Filter 'GameLoc-OpenVPN-*' -ErrorAction SilentlyContinue)
+        foreach ($dir in $tempDirs) {
+            Remove-Item -LiteralPath $dir.FullName -Recurse -Force -ErrorAction SilentlyContinue
+            Write-Log ('OPENVPN TEMP ARTIFACT REMOVED: ' + $dir.FullName)
+        }
+    } catch { Write-Log ('OPENVPN TEMP SCAN FAIL: ' + $_.Exception.Message) }
+    Clear-CachedOpenVpnProfiles
+    try {
+        Clear-DnsClientCache -ErrorAction Stop
+        Write-Log 'DNS CLIENT CACHE: cleared after disconnect'
+    } catch { Write-Log ('DNS CLIENT CACHE CLEAR FAIL: ' + $_.Exception.Message) }
+    Write-NetworkSnapshot 'AFTER-DISCONNECT-CLEANUP' ''
+    Write-Host 'Tool VPN disconnected; temporary OpenVPN files and GameLoc profiles were cleaned.' -ForegroundColor Green
+    Write-Host 'The IP list was preserved; cached OpenVPN profile data was cleared.' -ForegroundColor DarkGray
 }
 
 Start-Log
+try {
 while ($true) {
     Clear-Host
     Write-Host '==============================================' -ForegroundColor DarkCyan
@@ -822,7 +1051,7 @@ while ($true) {
     Write-Host '=============================================='
     Write-Host '1. Refresh IP list and connect / switch server' -ForegroundColor Cyan
     Write-Host '2. Disconnect this tool' -ForegroundColor Cyan
-    Write-Host '3. Exit' -ForegroundColor Cyan
+    Write-Host '3. Disconnect and exit (clean VPN profile and temp files)' -ForegroundColor Cyan
     $choice = Read-Host 'Select'
     if ($choice -eq '1') {
         Connect-Flow
@@ -831,10 +1060,15 @@ while ($true) {
         Disconnect-Flow
         [void](Read-Host 'Press Enter to return to menu')
     } elseif ($choice -eq '3') {
+        Write-Log 'SESSION EXIT: user selected cleanup and exit'
         break
     } else {
         Write-Host 'Choose 1, 2, or 3.' -ForegroundColor Red
         Start-Sleep -Seconds 1
     }
+}
+} finally {
+    Disconnect-Flow
+    Write-Log 'SESSION EXIT: cleanup handler finished'
 }
 ::PS-END::
