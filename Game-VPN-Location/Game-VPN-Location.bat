@@ -426,16 +426,25 @@ function Connect-Flow {
         foreach ($line in $dialOutput) { Write-Host $line; Write-Log ('RASDIAL: ' + $line) }
         $state = (Get-VpnConnection -Name $profileName -ErrorAction SilentlyContinue).ConnectionStatus
         if ($dialCode -eq 0 -and $state -eq 'Connected') {
-            $probe = Test-RelayData
-            if ($probe.Ok) {
-                $connectedServer = $server
-                Write-Host ('Internet data verified via ' + $probe.Target) -ForegroundColor Green
-                Write-Log ('DATA VERIFIED: ' + $server.IP + ' via ' + $probe.Target)
-                Save-VerifiedServer $server
-                break
+            Write-Host 'Windows reports Connected. Waiting 5 seconds for VPN routes and DNS to settle...' -ForegroundColor Yellow
+            Write-Log ('VPN STABILIZATION WAIT: ' + $server.IP + ' | seconds=5')
+            Start-Sleep -Seconds 5
+            $state = (Get-VpnConnection -Name $profileName -ErrorAction SilentlyContinue).ConnectionStatus
+            if ($state -eq 'Connected') {
+                $probe = Test-RelayData
+                if ($probe.Ok) {
+                    $connectedServer = $server
+                    Write-Host ('Internet data verified via ' + $probe.Target) -ForegroundColor Green
+                    Write-Log ('DATA VERIFIED: ' + $server.IP + ' via ' + $probe.Target)
+                    Save-VerifiedServer $server
+                    break
+                }
+                Write-Host ('Tunnel connected but no internet data (' + $probe.Error + '). Trying next relay...') -ForegroundColor Yellow
+                Write-Log ('DATA PROBE FAIL: ' + $server.IP + ' | ' + $probe.Error)
+            } else {
+                Write-Host 'VPN disconnected during the stabilization wait.' -ForegroundColor Red
+                Write-Log ('VPN DROPPED DURING STABILIZATION: ' + $server.IP)
             }
-            Write-Host ('Tunnel connected but no internet data (' + $probe.Error + '). Trying next relay...') -ForegroundColor Yellow
-            Write-Log ('DATA PROBE FAIL: ' + $server.IP + ' | ' + $probe.Error)
         } else {
             Write-Host ('VPN did not reach Connected state. RAS exit=' + $dialCode + ', status=' + $state) -ForegroundColor Yellow
             Write-Log ('VPN STATE FAIL: ' + $server.IP + ' | ras=' + $dialCode + ' | status=' + $state)
