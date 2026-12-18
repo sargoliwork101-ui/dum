@@ -40,33 +40,58 @@ function Convert-ServerCsv([string]$Content) {
 }
 
 function Get-LiveServerList {
+    # Try more than one independent mirror/CDN route. Iran-side reachability
+    # varies by ISP, so every attempt is logged on the user's own connection.
     $urls = @(
-        'https://www.vpngate.net/api/iphone/',
-        'https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv',
+        'https://rainsstory.github.io/vpngate-mirror/api/iphone/',
         'https://cdn.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv',
         'https://fastly.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv',
-        'https://raw.githubusercontent.com/AbolDev/vpngate-mirror/main/vpngate.csv'
+        'https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv',
+        'https://cdn.jsdelivr.net/gh/AbolDev/vpngate-mirror@main/vpngate.csv',
+        'https://fastly.jsdelivr.net/gh/AbolDev/vpngate-mirror@main/vpngate.csv',
+        'https://raw.githubusercontent.com/AbolDev/vpngate-mirror/main/vpngate.csv',
+        'https://cdn.jsdelivr.net/gh/ezedin63/vpngate-mirror@main/data/vpngate.csv',
+        'https://fastly.jsdelivr.net/gh/ezedin63/vpngate-mirror@main/data/vpngate.csv',
+        'https://raw.githubusercontent.com/ezedin63/vpngate-mirror/main/data/vpngate.csv',
+        'https://www.vpngate.net/api/iphone/'
     )
+    $merged = @{}
+    $workingSources = @()
     foreach ($url in $urls) {
-        $timeout = 10
-        if ($url -eq $urls[0]) { $timeout = 4 }
-        Write-Host ('Checking list: ' + $url)
+        # Probe every source so the diagnostic log shows which hosts this
+        # particular network can reach; use short per-site timeouts.
+        $timeout = 4
+        if ($url -eq $urls[$urls.Count - 1]) { $timeout = 3 }
+        Write-Host ('Checking list source: ' + $url)
         Write-Log ('LIST TRY: ' + $url)
         try {
             $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec $timeout
             $rows = @(Convert-ServerCsv $response.Content)
             if ($rows.Count -gt 0) {
-                Write-Host ('Loaded ' + $rows.Count + ' server entries.')
+                $workingSources += $url
+                foreach ($row in $rows) {
+                    if (-not $merged.ContainsKey($row.IP) -or [int]$row.Ping -lt [int]$merged[$row.IP].Ping) {
+                        $merged[$row.IP] = $row
+                    }
+                }
+                Write-Host ('Source reachable; parsed ' + $rows.Count + ' entries.') -ForegroundColor Green
                 Write-Log ('LIST OK: ' + $url + ' | rows=' + $rows.Count)
-                return [pscustomobject]@{ Servers = $rows; Source = $url }
+            } else {
+                Write-Host 'Source responded, but did not contain a valid server list.' -ForegroundColor Yellow
+                Write-Log ('LIST EMPTY/INVALID: ' + $url)
             }
-            Write-Log ('LIST EMPTY/INVALID: ' + $url)
         } catch {
             $detail = $_.Exception.GetType().FullName + ': ' + $_.Exception.Message
             if ($_.Exception.InnerException) { $detail += ' | Inner: ' + $_.Exception.InnerException.Message }
             Write-Host ('List source unavailable: ' + $_.Exception.Message)
             Write-Log ('LIST FAIL: ' + $url + ' | ' + $detail)
         }
+    }
+    if ($merged.Count -gt 0) {
+        Write-Host ('Reachable list sources: ' + $workingSources.Count + ' / ' + $urls.Count)
+        Write-Host ('Unique server IPs combined: ' + $merged.Count)
+        Write-Log ('LIST SOURCES REACHABLE: ' + $workingSources.Count + '/' + $urls.Count + ' | ' + ($workingSources -join '; '))
+        return [pscustomobject]@{ Servers = @($merged.Values); Source = ($workingSources -join '; '); Sources = $workingSources }
     }
     return $null
 }
@@ -302,8 +327,9 @@ function Connect-Flow {
     $usingCache = $false
     if ($live -and $live.Servers.Count -gt 0) {
         $servers = @($live.Servers)
-        Write-Host ('List source: ' + $live.Source)
-        Write-Log ('LIST SOURCE: ' + $live.Source)
+        Write-Host ('List sites responding on this connection: ' + $live.Sources.Count)
+        foreach ($source in $live.Sources) { Write-Host ('  + ' + ([uri]$source).Host) }
+        Write-Log ('LIST SOURCES USED: ' + $live.Source)
     } else {
         $servers = @(Read-SavedServers)
         $usingCache = $true
@@ -347,8 +373,8 @@ function Connect-Flow {
     $country = $countries[$countryIndex].Name
 
     $allCountryServers = @($servers | Where-Object { $_.CountryLong -eq $country } | Sort-Object { [int]$_.Ping })
-    if (-not $usingCache) { $countryCandidates = @($allCountryServers | Select-Object -First 30) }
-    else { $countryCandidates = $allCountryServers }
+    # Include every relay in the selected country; do not silently truncate to 30.
+    $countryCandidates = $allCountryServers
     if ($countryCandidates.Count -eq 0) { Write-Host 'No IPs for this country.'; return }
 
     $ordered = @($countryCandidates | Sort-Object `
@@ -370,13 +396,20 @@ function Connect-Flow {
     if ($serverIndex -lt 0 -or $serverIndex -ge $ordered.Count) { Write-Host 'Server number out of range.'; return }
 
     $selected = $ordered[$serverIndex]
-    $attempts = @($selected) + @($ordered | Where-Object { $_.IP -ne $selected.IP } | Select-Object -First 2)
+    # Start with the user's selection, then test every remaining IP in ping order.
+    $attempts = @($selected) + @($ordered | Where-Object { $_.IP -ne $selected.IP })
+    Write-Host ('Will test up to ' + $attempts.Count + ' relays in this country, stopping at the first verified internet path.') -ForegroundColor Yellow
     $failedIps = @()
     $profiles = @(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'GameLoc-*' })
     foreach ($old in $profiles) { & rasdial.exe $old.Name /disconnect | Out-Null }
     $connectedServer = $null
 
+    $attemptIndex = 0
     foreach ($server in $attempts) {
+        $attemptIndex++
+        Write-Host ''
+        Write-Host ('Relay test ' + $attemptIndex + ' of ' + $attempts.Count + ': ' + $server.IP)
+        Write-Log ('RELAY TEST ' + $attemptIndex + '/' + $attempts.Count + ': ' + $server.IP)
         $profileName = 'GameLoc-' + $server.CountryShort + '-' + ($server.IP -replace '\.', '-')
         try {
             Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
