@@ -822,15 +822,16 @@ function Remove-StaleCacheEntries($Items) {
 }
 
 function Open-ExternalConnectionMethod([string]$Choice) {
+    Write-Log ('EXTERNAL METHOD HANDLER BEGIN: choice=' + $Choice)
     $methods = @{
         '4'  = @{ Name = 'SoftEther VPN Gate'; Url = 'https://www.vpngate.net/en/howto_softether.aspx'; Exes = @((Join-Path $env:ProgramFiles 'SoftEther VPN Client\vpncmgr.exe'), (Join-Path ${env:ProgramFiles(x86)} 'SoftEther VPN Client\vpncmgr.exe')) }
         '5'  = @{ Name = 'VPN Gate SSTP (manual setup)'; Url = 'https://www.vpngate.net/en/howto_sstp.aspx'; Exes = @() }
         '6'  = @{ Name = 'WireGuard provider configuration'; Url = 'https://www.wireguard.com/install/'; Exes = @((Join-Path $env:ProgramFiles 'WireGuard\wireguard.exe')) }
         '7'  = @{ Name = 'Self-hosted WireGuard on a VPS'; Url = 'https://www.wireguard.com/quickstart/'; Exes = @((Join-Path $env:ProgramFiles 'WireGuard\wireguard.exe')) }
         '8'  = @{ Name = 'Proton VPN'; Url = 'https://protonvpn.com/download-windows'; Exes = @((Join-Path $env:LOCALAPPDATA 'Programs\ProtonVPN\ProtonVPN.exe'), (Join-Path $env:ProgramFiles 'Proton\VPN\ProtonVPN.exe')) }
-        '9'  = @{ Name = 'NordVPN / NordLynx'; Url = 'https://nordvpn.com/download/windows/'; Exes = @((Join-Path $env:ProgramFiles 'NordVPN\NordVPN.exe'), (Join-Path $env:ProgramFiles(x86) 'NordVPN\NordVPN.exe')) }
-        '10' = @{ Name = 'Mudfish (game routing / optional Full VPN)'; Url = 'https://mudfish.net/download'; Exes = @((Join-Path $env:ProgramFiles 'Mudfish Cloud VPN\mudrun.exe'), (Join-Path $env:ProgramFiles(x86) 'Mudfish Cloud VPN\mudrun.exe')) }
-        '11' = @{ Name = 'ExitLag (game route optimizer; not a country VPN)'; Url = 'https://www.exitlag.com/download'; Exes = @((Join-Path $env:ProgramFiles 'ExitLag\ExitLag.exe'), (Join-Path $env:ProgramFiles(x86) 'ExitLag\ExitLag.exe')) }
+        '9'  = @{ Name = 'NordVPN / NordLynx'; Url = 'https://nordvpn.com/download/windows/'; Exes = @((Join-Path $env:ProgramFiles 'NordVPN\NordVPN.exe'), (Join-Path ${env:ProgramFiles(x86)} 'NordVPN\NordVPN.exe')) }
+        '10' = @{ Name = 'Mudfish (game routing / optional Full VPN)'; Url = 'https://mudfish.net/download'; Exes = @((Join-Path $env:ProgramFiles 'Mudfish Cloud VPN\mudrun.exe'), (Join-Path ${env:ProgramFiles(x86)} 'Mudfish Cloud VPN\mudrun.exe')) }
+        '11' = @{ Name = 'ExitLag (game route optimizer; not a country VPN)'; Url = 'https://www.exitlag.com/download'; Exes = @((Join-Path $env:ProgramFiles 'ExitLag\ExitLag.exe'), (Join-Path ${env:ProgramFiles(x86)} 'ExitLag\ExitLag.exe')) }
         '12' = @{ Name = 'Tailscale Exit Node'; Url = 'https://tailscale.com/download/windows'; Exes = @((Join-Path $env:ProgramFiles 'Tailscale\tailscale-ipn.exe')) }
         '13' = @{ Name = 'Cloudflare WARP (not for choosing a country)'; Url = 'https://1.1.1.1/'; Exes = @((Join-Path $env:ProgramFiles 'Cloudflare\Cloudflare WARP\Cloudflare WARP.exe')) }
     }
@@ -878,6 +879,7 @@ function Connect-Flow {
     Write-Host '0. Cancel' -ForegroundColor DarkGray
     $methodChoice = Read-Host 'Select method [1]'
     if (-not $methodChoice) { $methodChoice = '1' }
+    Write-Log ('CONNECTION METHOD MENU CHOICE: ' + $methodChoice)
     if ($methodChoice -eq '0') { Write-Host 'Cancelled.' -ForegroundColor DarkGray; return }
     if ($methodChoice -match '^(4|5|6|7|8|9|10|11|12|13)$') {
         [void](Open-ExternalConnectionMethod $methodChoice)
@@ -1245,6 +1247,11 @@ while ($true) {
         Start-Sleep -Seconds 1
     }
 }
+} catch {
+    $fatal = $_.Exception.GetType().FullName + ': ' + $_.Exception.Message
+    Write-Log ('UNHANDLED SCRIPT ERROR: ' + $fatal)
+    Write-Host ('The tool encountered an error and will remain open: ' + $fatal) -ForegroundColor Red
+    [void](Read-Host 'Press Enter to continue')
 } finally {
     Disconnect-Flow
     Write-Log 'SESSION EXIT: cleanup handler finished'

@@ -47,6 +47,16 @@ class GameVpnMethodMenuTests(unittest.TestCase):
         self.assertIn("if ($methodChoice -match '^(4|5|6|7|8|9|10|11|12|13)$')", self.text)
         self.assertIn("if ($methodChoice -notmatch '^(1|2|3)$')", self.text)
 
+    def test_external_method_paths_use_valid_x86_environment_variable_syntax(self):
+        self.assertNotIn("$env:ProgramFiles(x86)", self.text)
+        self.assertIn("${env:ProgramFiles(x86)}", self.text)
+
+    def test_menu_choice_and_fatal_errors_are_logged_and_kept_visible(self):
+        self.assertIn("CONNECTION METHOD MENU CHOICE:", self.text)
+        self.assertIn("EXTERNAL METHOD HANDLER BEGIN:", self.text)
+        self.assertIn("UNHANDLED SCRIPT ERROR:", self.text)
+        self.assertIn("The tool encountered an error and will remain open:", self.text)
+
     def test_windows_line_endings_and_no_trailing_whitespace(self):
         raw = BAT.read_bytes()
         self.assertNotIn(b"\r", raw)
