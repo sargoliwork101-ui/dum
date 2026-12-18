@@ -821,9 +821,71 @@ function Remove-StaleCacheEntries($Items) {
     } else { Write-Host 'Saved list kept unchanged.' -ForegroundColor Green }
 }
 
+function Open-ExternalConnectionMethod([string]$Choice) {
+    $methods = @{
+        '4'  = @{ Name = 'SoftEther VPN Gate'; Url = 'https://www.vpngate.net/en/howto_softether.aspx'; Exes = @((Join-Path $env:ProgramFiles 'SoftEther VPN Client\vpncmgr.exe'), (Join-Path ${env:ProgramFiles(x86)} 'SoftEther VPN Client\vpncmgr.exe')) }
+        '5'  = @{ Name = 'VPN Gate SSTP (manual setup)'; Url = 'https://www.vpngate.net/en/howto_sstp.aspx'; Exes = @() }
+        '6'  = @{ Name = 'WireGuard provider configuration'; Url = 'https://www.wireguard.com/install/'; Exes = @((Join-Path $env:ProgramFiles 'WireGuard\wireguard.exe')) }
+        '7'  = @{ Name = 'Self-hosted WireGuard on a VPS'; Url = 'https://www.wireguard.com/quickstart/'; Exes = @((Join-Path $env:ProgramFiles 'WireGuard\wireguard.exe')) }
+        '8'  = @{ Name = 'Proton VPN'; Url = 'https://protonvpn.com/download-windows'; Exes = @((Join-Path $env:LOCALAPPDATA 'Programs\ProtonVPN\ProtonVPN.exe'), (Join-Path $env:ProgramFiles 'Proton\VPN\ProtonVPN.exe')) }
+        '9'  = @{ Name = 'NordVPN / NordLynx'; Url = 'https://nordvpn.com/download/windows/'; Exes = @((Join-Path $env:ProgramFiles 'NordVPN\NordVPN.exe'), (Join-Path $env:ProgramFiles(x86) 'NordVPN\NordVPN.exe')) }
+        '10' = @{ Name = 'Mudfish (game routing / optional Full VPN)'; Url = 'https://mudfish.net/download'; Exes = @((Join-Path $env:ProgramFiles 'Mudfish Cloud VPN\mudrun.exe'), (Join-Path $env:ProgramFiles(x86) 'Mudfish Cloud VPN\mudrun.exe')) }
+        '11' = @{ Name = 'ExitLag (game route optimizer; not a country VPN)'; Url = 'https://www.exitlag.com/download'; Exes = @((Join-Path $env:ProgramFiles 'ExitLag\ExitLag.exe'), (Join-Path $env:ProgramFiles(x86) 'ExitLag\ExitLag.exe')) }
+        '12' = @{ Name = 'Tailscale Exit Node'; Url = 'https://tailscale.com/download/windows'; Exes = @((Join-Path $env:ProgramFiles 'Tailscale\tailscale-ipn.exe')) }
+        '13' = @{ Name = 'Cloudflare WARP (not for choosing a country)'; Url = 'https://1.1.1.1/'; Exes = @((Join-Path $env:ProgramFiles 'Cloudflare\Cloudflare WARP\Cloudflare WARP.exe')) }
+    }
+    $method = $methods[$Choice]
+    if (-not $method) { return $false }
+    Write-Host ('Selected: ' + $method.Name) -ForegroundColor Cyan
+    Write-Host 'This option is managed separately; it does not use the VPN Gate relay selected by this BAT.' -ForegroundColor Yellow
+    Write-Host 'Connect/disconnect and cleanup are controlled by that app or its manual setup, not by this BAT.' -ForegroundColor DarkYellow
+    Write-Log ('EXTERNAL METHOD SELECTED: ' + $method.Name + ' | guide=' + $method.Url)
+    $exe = @($method.Exes | Where-Object { $_ -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1)
+    try {
+        if ($exe.Count -gt 0) {
+            Start-Process -FilePath $exe[0] -ErrorAction Stop | Out-Null
+            Write-Host 'The installed application was opened. Configure/connect it in its own window.' -ForegroundColor Green
+            Write-Log ('EXTERNAL APPLICATION STARTED: ' + $exe[0])
+        } else {
+            Start-Process -FilePath $method.Url -ErrorAction Stop | Out-Null
+            Write-Host 'No supported installed application was found; the official setup/download page was opened.' -ForegroundColor Yellow
+            Write-Log ('OFFICIAL SETUP PAGE OPENED: ' + $method.Url)
+        }
+    } catch {
+        Write-Host ('Could not open it automatically: ' + $_.Exception.Message) -ForegroundColor Red
+        Write-Host ('Open this official page manually: ' + $method.Url) -ForegroundColor Cyan
+        Write-Log ('EXTERNAL METHOD OPEN FAIL: ' + $_.Exception.Message)
+    }
+    return $true
+}
+
 function Connect-Flow {
     Clear-Host
-    Write-Host 'Refreshing the live server list...' -ForegroundColor Cyan
+    Write-Host 'Connection methods:' -ForegroundColor Cyan
+    Write-Host '1. Automatic: OpenVPN first, then legacy L2TP/IPsec if needed' -ForegroundColor Green
+    Write-Host '2. OpenVPN Community (VPN Gate relay)' -ForegroundColor Cyan
+    Write-Host '3. L2TP/IPsec (legacy compatibility; previously returned RAS 789)' -ForegroundColor DarkYellow
+    Write-Host '4. SoftEther VPN Gate (official setup guide / client)' -ForegroundColor Cyan
+    Write-Host '5. VPN Gate SSTP (manual Windows setup guide)' -ForegroundColor Cyan
+    Write-Host '6. WireGuard provider config (country selection depends on provider)' -ForegroundColor Cyan
+    Write-Host '7. Self-hosted WireGuard on a VPS (your VPS country/IP)' -ForegroundColor Cyan
+    Write-Host '8. Proton VPN' -ForegroundColor Cyan
+    Write-Host '9. NordVPN / NordLynx' -ForegroundColor Cyan
+    Write-Host '10. Mudfish (game routing; optional Full VPN)' -ForegroundColor Cyan
+    Write-Host '11. ExitLag (game route optimizer; does not change country/IP)' -ForegroundColor Cyan
+    Write-Host '12. Tailscale Exit Node (requires your own remote device)' -ForegroundColor Cyan
+    Write-Host '13. Cloudflare WARP (does not offer country selection)' -ForegroundColor Cyan
+    Write-Host '0. Cancel' -ForegroundColor DarkGray
+    $methodChoice = Read-Host 'Select method [1]'
+    if (-not $methodChoice) { $methodChoice = '1' }
+    if ($methodChoice -eq '0') { Write-Host 'Cancelled.' -ForegroundColor DarkGray; return }
+    if ($methodChoice -match '^(4|5|6|7|8|9|10|11|12|13)$') {
+        [void](Open-ExternalConnectionMethod $methodChoice)
+        return
+    }
+    if ($methodChoice -notmatch '^(1|2|3)$') { Write-Host 'Choose a method from 0 through 13.' -ForegroundColor Red; return }
+    Write-Host ''
+    Write-Host 'Refreshing the live VPN Gate server list...' -ForegroundColor Cyan
     $live = Get-LiveServerList
     $usingCache = $false
     if ($live -and $live.Servers.Count -gt 0) {
@@ -908,13 +970,6 @@ function Connect-Flow {
     } else {
         Write-Host 'No cached/live OpenVPN profiles are available for this selection.' -ForegroundColor Yellow
     }
-    Write-Host ''
-    Write-Host 'Connection methods:' -ForegroundColor Cyan
-    Write-Host '1. Automatic (recommended): try OpenVPN first, then L2TP/IPsec if needed' -ForegroundColor Green
-    Write-Host '2. OpenVPN Community only (recommended modern method)' -ForegroundColor Cyan
-    Write-Host '3. L2TP/IPsec only (compatibility fallback; older protocol)' -ForegroundColor DarkYellow
-    $methodChoice = Read-Host 'Select connection method [1]'
-    if (-not $methodChoice) { $methodChoice = '1' }
     $methodPlan = @()
     if ($methodChoice -eq '1') {
         if ($openVpnCount -gt 0) {
@@ -926,18 +981,15 @@ function Connect-Flow {
             Write-Log 'AUTO METHOD: skipped OpenVPN; no profiles are available'
         }
         $methodPlan += 'L2TP/IPsec'
-        Write-Host 'Automatic mode recommendation: OpenVPN first, L2TP/IPsec only as fallback.' -ForegroundColor Green
+        Write-Host 'Automatic mode: OpenVPN first, L2TP/IPsec only as fallback.' -ForegroundColor Green
     } elseif ($methodChoice -eq '2') {
-        if ($openVpnCount -eq 0) { Write-Host 'OpenVPN profiles are unavailable. Refresh the online list, or select Auto/L2TP.' -ForegroundColor Red; return }
+        if ($openVpnCount -eq 0) { Write-Host 'OpenVPN profiles are unavailable. Refresh the online list.' -ForegroundColor Red; return }
         $openVpnResult = @(Ensure-OpenVpnExecutable)
         $openVpnExe = Get-UsableOpenVpnExecutable $openVpnResult
         if (-not $openVpnExe) { Write-Host 'OpenVPN is not ready; no connection was attempted.' -ForegroundColor Red; return }
         $methodPlan = @('OpenVPN')
     } elseif ($methodChoice -eq '3') {
         $methodPlan = @('L2TP/IPsec')
-    } else {
-        Write-Host 'Choose 1, 2, or 3.' -ForegroundColor Red
-        return
     }
     # Start with the user's selected relay, then test the rest in measured order.
     $attempts = @($selected) + @($ordered | Where-Object { $_.IP -ne $selected.IP })
