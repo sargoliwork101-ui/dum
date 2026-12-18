@@ -1,47 +1,468 @@
 @echo off
 setlocal
+set "GAMELOC_SELF=%~f0"
 set "GAMELOC_LOG=%~dp0Game-VPN-Location-diagnostics.txt"
+set "GAMELOC_CACHE=%~dp0Game-VPN-Location-ips.txt"
 title Free Game Location Switcher
 
-rem Free country selection through VPN Gate public relays and Windows built-in L2TP/IPsec.
-rem This is a volunteer-run service; the warning below is intentional.
+rem All application logic is embedded below; this BAT creates no extra program files.
+powershell.exe -NoLogo -NoProfile -ExecutionPolicy Bypass -Command "$src=[IO.File]::ReadAllText($env:GAMELOC_SELF); $begin=[regex]::Match($src,'(?m)^::PS-BEGIN::\r?$'); if(-not $begin.Success){exit 1}; $tail=$src.Substring($begin.Index+$begin.Length); $end=[regex]::Match($tail,'(?m)^::PS-END::\r?$'); if(-not $end.Success){exit 1}; & ([scriptblock]::Create($tail.Substring(0,$end.Index)))"
+goto :eof
 
-:menu
-cls
-echo ==============================================
-echo       Free Game Location Switcher
-echo ==============================================
-echo  1. Refresh IP list and connect / switch server
-echo  2. Disconnect this tool's VPN connection
-echo  3. Exit
-echo.
-choice /c 123 /n /m "Select: "
-if errorlevel 3 goto :eof
-if errorlevel 2 goto disconnect
-if errorlevel 1 goto connect
-goto menu
+::PS-BEGIN::
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$script:LogPath = $env:GAMELOC_LOG
+$script:CachePath = $env:GAMELOC_CACHE
 
-:connect
-cls
-echo Free public VPN Gate relays are operated by volunteers.
-echo Your traffic passes through the selected relay. Operators may see
-echo connection metadata. Mirror lists can also be stale or altered.
-echo Do not use this for sensitive activity.
-echo A remote relay can increase game ping; speed is not guaranteed.
-echo.
-echo Trying VPN Gate mirror sites for the current relay list...
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; try {[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $urls=@('https://www.vpngate.net/api/iphone/','https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv','https://cdn.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv','https://fastly.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv','https://raw.githubusercontent.com/AbolDev/vpngate-mirror/main/vpngate.csv'); $servers=@(); $logPath=$env:GAMELOC_LOG; $log=@('Run: '+(Get-Date -Format o),'PowerShell: '+$PSVersionTable.PSVersion.ToString(),'Windows: '+[Environment]::OSVersion.Version.ToString(),'TLS: '+[Net.ServicePointManager]::SecurityProtocol); $log | Set-Content -Path $logPath -Encoding UTF8; foreach($url in $urls){Write-Host ('[TRY] '+$url); Add-Content -Path $logPath -Value ('Trying: '+$url); try{$timeout=10; if($url -eq $urls[0]){$timeout=4}; $r=Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec $timeout; $lines=$r.Content -split '\r?\n' | Where-Object {$_ -and $_ -notmatch '^\*'}; if($lines.Count -lt 2 -or $lines[0] -notmatch '^#?HostName,'){$why='Unexpected response or CSV header'; Write-Host ('[BAD DATA] '+$url+' - '+$why); Add-Content -Path $logPath -Value ('BAD DATA: '+$url+' | '+$why); continue}; $dataLines=@($lines | Where-Object {$_ -notmatch '^#'}); $csvHeaders=@('HostName','IP','Score','Ping','Speed','CountryLong','CountryShort','NumVpnSessions','Uptime','TotalUsers','TotalTraffic','LogType','Operator','Message','OpenVPN_ConfigData_Base64'); $candidate=@($dataLines | ConvertFrom-Csv -Header $csvHeaders | Where-Object {$_.CountryLong -and $_.IP -match '^\d{1,3}(\.\d{1,3}){3}$' -and $_.Ping -match '^\d+$'}); if($candidate.Count -gt 0){$servers=$candidate; Write-Host ('[OK] Loaded '+$candidate.Count+' rows from: '+$url); Add-Content -Path $logPath -Value ('SUCCESS: '+$url+' | parsed rows: '+$candidate.Count); break} else {Write-Host ('[NO ROWS] '+$url+' | data lines: '+$dataLines.Count); Add-Content -Path $logPath -Value ('NO ROWS: '+$url+' | data lines: '+$dataLines.Count)}} catch {$ex=$_.Exception; $detail=$ex.GetType().FullName+': '+$ex.Message; if($ex.InnerException){$detail+=' | Inner: '+$ex.InnerException.GetType().FullName+': '+$ex.InnerException.Message}; Write-Host ('[FAIL] '+$url); Write-Host ('       '+$detail); Add-Content -Path $logPath -Value ('FAILED: '+$url+' | '+$detail)}}; if($servers.Count -eq 0){Write-Host ('Full diagnostics: '+$logPath); throw 'All server-list sources failed. See diagnostics log.'}; $countries=@($servers | Group-Object CountryLong | Sort-Object Name); Write-Host 'Countries:'; for($ci=0;$ci -lt $countries.Count;$ci++){Write-Host (($ci+1).ToString()+'. '+$countries[$ci].Name+' ('+$countries[$ci].Count+' relays)')}; $countryNumber=Read-Host 'Enter country number'; if($countryNumber -notmatch '^\d+$'){throw 'Enter a number from the country list.'}; $countryIndex=[int]$countryNumber-1; if($countryIndex -lt 0 -or $countryIndex -ge $countries.Count){throw 'Country number is out of range.'}; $country=$countries[$countryIndex].Name; Write-Host ('Selected country: '+$country); $countryCandidates=@($servers | Where-Object {$_.CountryLong -eq $country} | Sort-Object {[int]$_.Ping} | Select-Object -First 30); if($countryCandidates.Count -eq 0){throw 'No matching country or relay found.'}; Write-Host 'Measuring local ICMP ping to candidates; blocked replies use the list ping instead...'; $pingJobs=@(); foreach($server in $countryCandidates){$server | Add-Member -NotePropertyName LocalPing -NotePropertyValue 999999 -Force; $pingClient=New-Object System.Net.NetworkInformation.Ping; try{$pingTask=$pingClient.SendPingAsync($server.IP,700); $pingJobs+= [PSCustomObject]@{Server=$server; Client=$pingClient; Task=$pingTask}} catch {$pingClient.Dispose()}}; $pingTasks=[System.Threading.Tasks.Task[]]@($pingJobs | ForEach-Object {$_.Task}); try{[System.Threading.Tasks.Task]::WaitAll($pingTasks,1000) | Out-Null} catch {}; foreach($job in $pingJobs){if($job.Task.IsCompleted -and -not $job.Task.IsFaulted){$reply=$job.Task.Result; if($reply.Status -eq [System.Net.NetworkInformation.IPStatus]::Success){$job.Server.LocalPing=[int]$reply.RoundtripTime}}; $job.Client.Dispose()}; $relaysForCountry=@($countryCandidates | Sort-Object @{Expression={$_.LocalPing}},@{Expression={[int]$_.Ping}}); Write-Host ''; for($i=0;$i -lt $relaysForCountry.Count;$i++){$s=$relaysForCountry[$i]; $localPingText='no ICMP reply'; if($s.LocalPing -lt 999999){$localPingText=$s.LocalPing.ToString()+' ms'}; $pingLine=($i+1).ToString()+'. '+$s.CountryLong+' | '+$s.IP+' | local ICMP '+$localPingText+' | VPN Gate ping '+$s.Ping+' ms | sessions '+$s.NumVpnSessions; Write-Host $pingLine; Add-Content -Path $logPath -Value ('PING: '+$pingLine)}; $pick=Read-Host 'Choose relay number'; if($pick -notmatch '^\d+$'){throw 'Invalid selection.'}; $n=[int]$pick; if($n -lt 1 -or $n -gt $relaysForCountry.Count){throw 'Selection is out of range.'}; $selected=$relaysForCountry[$n-1]; $attempts=@($selected)+@($relaysForCountry | Where-Object {$_.IP -ne $selected.IP} | Select-Object -First 2); $others=@(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'GameLoc-*'}); foreach($oldVpn in $others){& rasdial.exe $oldVpn.Name /disconnect | Out-Null}; $connected=$false; foreach($s in $attempts){$name='GameLoc-'+$s.CountryShort+'-'+($s.IP -replace '\.','-'); $old=Get-VpnConnection -Name $name -ErrorAction SilentlyContinue; if($old){Remove-VpnConnection -Name $name -Force -ErrorAction SilentlyContinue}; try{Add-VpnConnection -Name $name -ServerAddress $s.IP -TunnelType L2tp -L2tpPsk 'vpn' -AuthenticationMethod MSChapv2 -EncryptionLevel Optional -Force; Write-Host ('Connecting to '+$s.CountryLong+' ('+$s.IP+')...'); $dialOutput=& rasdial.exe $name 'vpn' 'vpn' 2>&1; $dialCode=$LASTEXITCODE; foreach($dialLine in $dialOutput){Write-Host $dialLine; Add-Content -Path $logPath -Value ('RASDIAL: '+$dialLine)}; $dialOk=$false; $probeError='RAS dial failed or Windows status was not Connected'; if($dialCode -eq 0 -and (Get-VpnConnection -Name $name -ErrorAction SilentlyContinue).ConnectionStatus -eq 'Connected'){foreach($probeUrl in @('https://speed.cloudflare.com/__down?bytes=65536','https://www.msftconnecttest.com/connecttest.txt')){try{$q=[Net.HttpWebRequest]::Create($probeUrl); $q.Timeout=6000; $q.ReadWriteTimeout=6000; $r=$q.GetResponse(); $st=$r.GetResponseStream(); $b=New-Object byte[] 1; $got=$st.Read($b,0,1); $st.Close(); $r.Close(); if($got -gt 0){$dialOk=$true; break}} catch {$probeError=$_.Exception.Message}}}; if($dialOk){$connected=$true; Write-Host 'Tunnel connected and internet data verified.'; Add-Content -Path $logPath -Value ('CONNECTED AND DATA VERIFIED: '+$s.CountryLong+' '+$s.IP); break}; Add-Content -Path $logPath -Value ('DATA PROBE FAILED: '+$s.IP+' | '+$probeError); Write-Host 'VPN handshake succeeded but no data passed; trying next relay...'; & rasdial.exe $name /disconnect | Out-Null; Remove-VpnConnection -Name $name -Force -ErrorAction SilentlyContinue} catch {$connectError=$_.Exception.Message; Write-Host ('Relay setup failed: '+$connectError); Add-Content -Path $logPath -Value ('SETUP FAILED: '+$s.CountryLong+' '+$s.IP+' | '+$connectError)}}; if(-not $connected){throw 'No working data path through the selected relay or the next two lowest-ping relays. See the log.'}; Write-Host ''; Write-Host 'Connection command succeeded; verifying Windows VPN status...'} catch {Write-Host ('ERROR: '+$_.Exception.Message); if($logPath){Write-Host ('Diagnostic log: '+$logPath)}; exit 1}"
-if errorlevel 1 goto connect_done
-powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $active=@(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'GameLoc-*' -and $_.ConnectionStatus -eq 'Connected'}); if($active.Count -eq 0){Write-Host '*** VPN NOT CONNECTED ***' -ForegroundColor Red; Write-Host 'Windows reports no active GameLoc connection; speed test skipped.'; Add-Content -Path $env:GAMELOC_LOG -Value 'STATUS: NOT CONNECTED'; exit 1}; $vpn=$active[0]; Write-Host ''; Write-Host '*** VPN CONNECTED ***' -ForegroundColor Green; Write-Host ('Profile: '+$vpn.Name); Write-Host ('Windows status: '+$vpn.ConnectionStatus); Add-Content -Path $env:GAMELOC_LOG -Value ('STATUS: CONNECTED | '+$vpn.Name); function Measure-Download([string]$url){$req=[System.Net.HttpWebRequest]::Create($url); $req.Timeout=45000; $req.ReadWriteTimeout=45000; $sw=[Diagnostics.Stopwatch]::StartNew(); $total=0; try{$resp=$req.GetResponse(); $stream=$resp.GetResponseStream(); $buf=New-Object byte[] 65536; while(($read=$stream.Read($buf,0,$buf.Length)) -gt 0){$total+=$read}; $stream.Close(); $resp.Close()} catch {if($total -le 0){throw}}; $sw.Stop(); if($total -le 0 -or $sw.Elapsed.TotalSeconds -le 0){throw 'Empty download or invalid duration.'}; [math]::Round(($total*8)/($sw.Elapsed.TotalSeconds*1000000),2)}; function Measure-Upload([int]$size){$payload=New-Object byte[] $size; $rng=[System.Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($payload); $rng.Dispose(); $req=[System.Net.HttpWebRequest]::Create('https://speed.cloudflare.com/__up'); $req.Method='POST'; $req.ContentType='application/octet-stream'; $req.ContentLength=$payload.Length; $req.Timeout=45000; $req.ReadWriteTimeout=45000; $sw=[Diagnostics.Stopwatch]::StartNew(); $stream=$req.GetRequestStream(); $stream.Write($payload,0,$payload.Length); $stream.Close(); $resp=$req.GetResponse(); $sw.Stop(); $resp.Close(); if($sw.Elapsed.TotalSeconds -le 0){throw 'Invalid upload duration.'}; [math]::Round(($payload.Length*8)/($sw.Elapsed.TotalSeconds*1000000),2)}; Write-Host ''; Write-Host 'Testing speed through the VPN (download and upload)...'; $downDone=$false; foreach($speedUrl in @('https://speed.cloudflare.com/__down?bytes=5000000','https://proof.ovh.net/files/1Mb.dat')){try{$down=Measure-Download $speedUrl; Write-Host ('Download: '+$down+' Mbps via '+$speedUrl); Add-Content -Path $env:GAMELOC_LOG -Value ('SPEED DOWNLOAD: '+$down+' Mbps | '+$speedUrl); $downDone=$true; break} catch {$e=$_.Exception.Message; Write-Host ('Download source failed: '+$speedUrl+' | '+$e); Add-Content -Path $env:GAMELOC_LOG -Value ('SPEED DOWNLOAD FAILED: '+$speedUrl+' | '+$e)}}; if(-not $downDone){Write-Host 'Download speed could not be measured from the available test sites.'}; try{$up=Measure-Upload 1000000; Write-Host ('Upload: '+$up+' Mbps'); Add-Content -Path $env:GAMELOC_LOG -Value ('SPEED UPLOAD: '+$up+' Mbps')} catch {$e=$_.Exception.Message; Write-Host ('Upload test unavailable: '+$e); Add-Content -Path $env:GAMELOC_LOG -Value ('SPEED UPLOAD FAILED: '+$e)}; Write-Host ''; Write-Host 'These are approximate single-connection results; the game may differ.'"
-:connect_done
-echo.
-pause
-goto menu
+function Write-Log([string]$Text) {
+    try { Add-Content -LiteralPath $script:LogPath -Value $Text -Encoding UTF8 } catch {}
+}
 
-:disconnect
-cls
-echo Disconnecting the connection created by this tool...
-powershell.exe -NoProfile -Command "$p=@(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'GameLoc-*'}); if($p.Count -eq 0){Write-Host 'No GameLoc connection found.'; exit 0}; foreach($vpn in $p){Write-Host ('Disconnecting '+$vpn.Name); & rasdial.exe $vpn.Name /disconnect; if($LASTEXITCODE -ne 0){Write-Host ('Could not disconnect '+$vpn.Name)}}"
-echo.
-pause
-goto menu
+function Start-Log {
+    @(
+        ('Run: ' + (Get-Date -Format o)),
+        ('PowerShell: ' + $PSVersionTable.PSVersion),
+        ('Windows: ' + [Environment]::OSVersion.Version),
+        ('TLS: ' + [Net.ServicePointManager]::SecurityProtocol)
+    ) | Set-Content -LiteralPath $script:LogPath -Encoding UTF8
+}
+
+function Convert-ServerCsv([string]$Content) {
+    $lines = @($Content -split '\r?\n' | Where-Object { $_ -and $_ -notmatch '^\*' })
+    if ($lines.Count -lt 2 -or $lines[0] -notmatch '^#?HostName,') { return @() }
+    $data = @($lines | Where-Object { $_ -notmatch '^#' })
+    $headers = @('HostName','IP','Score','Ping','Speed','CountryLong','CountryShort','NumVpnSessions','Uptime','TotalUsers','TotalTraffic','LogType','Operator','Message','OpenVPN_ConfigData_Base64')
+    return @($data | ConvertFrom-Csv -Header $headers | Where-Object {
+        $_.CountryLong -and $_.CountryShort -and
+        $_.IP -match '^\d{1,3}(\.\d{1,3}){3}$' -and $_.Ping -match '^\d+$'
+    })
+}
+
+function Get-LiveServerList {
+    $urls = @(
+        'https://www.vpngate.net/api/iphone/',
+        'https://raw.githubusercontent.com/GeorgeXie2333/vpngate-list-mirror/main/data/vpngate.csv',
+        'https://cdn.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv',
+        'https://fastly.jsdelivr.net/gh/GeorgeXie2333/vpngate-list-mirror@main/data/vpngate.csv',
+        'https://raw.githubusercontent.com/AbolDev/vpngate-mirror/main/vpngate.csv'
+    )
+    foreach ($url in $urls) {
+        $timeout = 10
+        if ($url -eq $urls[0]) { $timeout = 4 }
+        Write-Host ('Checking list: ' + $url)
+        Write-Log ('LIST TRY: ' + $url)
+        try {
+            $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec $timeout
+            $rows = @(Convert-ServerCsv $response.Content)
+            if ($rows.Count -gt 0) {
+                Write-Host ('Loaded ' + $rows.Count + ' server entries.')
+                Write-Log ('LIST OK: ' + $url + ' | rows=' + $rows.Count)
+                return [pscustomobject]@{ Servers = $rows; Source = $url }
+            }
+            Write-Log ('LIST EMPTY/INVALID: ' + $url)
+        } catch {
+            $detail = $_.Exception.GetType().FullName + ': ' + $_.Exception.Message
+            if ($_.Exception.InnerException) { $detail += ' | Inner: ' + $_.Exception.InnerException.Message }
+            Write-Host ('List source unavailable: ' + $_.Exception.Message)
+            Write-Log ('LIST FAIL: ' + $url + ' | ' + $detail)
+        }
+    }
+    return $null
+}
+
+function Read-SavedServers {
+    if (-not (Test-Path -LiteralPath $script:CachePath)) { return @() }
+    try {
+        return @((Import-Csv -LiteralPath $script:CachePath -Delimiter "`t") | Where-Object {
+            $_.CountryLong -and $_.CountryShort -and $_.IP -match '^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$'
+        })
+    } catch {
+        Write-Log ('CACHE READ FAIL: ' + $_.Exception.Message)
+        return @()
+    }
+}
+
+function Write-SavedServers($Items) {
+    $rows = @($Items | Where-Object { $_.IP } | Sort-Object IP -Unique | Select-Object CountryLong,CountryShort,IP,Ping,NumVpnSessions,CheckType,VerifiedUtc)
+    if ($rows.Count -gt 0) {
+        $rows | Export-Csv -LiteralPath $script:CachePath -Delimiter "`t" -NoTypeInformation -Encoding UTF8
+    } else {
+        'CountryLong`tCountryShort`tIP`tPing`tNumVpnSessions`tCheckType`tVerifiedUtc' | Set-Content -LiteralPath $script:CachePath -Encoding UTF8
+    }
+}
+
+function Save-VerifiedServer($Server) {
+    try {
+        $saved = @(Read-SavedServers | Where-Object { $_.IP -ne $Server.IP })
+        $entry = [pscustomobject]@{
+            CountryLong = $Server.CountryLong
+            CountryShort = $Server.CountryShort
+            IP = $Server.IP
+            Ping = $Server.Ping
+            NumVpnSessions = $Server.NumVpnSessions
+            CheckType = 'VPN_DATA'
+            VerifiedUtc = (Get-Date).ToUniversalTime().ToString('o')
+        }
+        Write-SavedServers (@($saved) + @($entry))
+        Write-Log ('CACHE VERIFIED: ' + $Server.CountryLong + ' ' + $Server.IP)
+    } catch { Write-Log ('CACHE WRITE FAIL: ' + $_.Exception.Message) }
+}
+
+function Save-IcmpResponders($Items) {
+    $byIp = @{}
+    foreach ($old in @(Read-SavedServers)) { $byIp[$old.IP] = $old }
+    foreach ($server in $Items) {
+        $kind = 'ICMP'
+        if ($byIp.ContainsKey($server.IP) -and $byIp[$server.IP].CheckType -eq 'VPN_DATA') { $kind = 'VPN_DATA' }
+        $byIp[$server.IP] = [pscustomobject]@{
+            CountryLong = $server.CountryLong
+            CountryShort = $server.CountryShort
+            IP = $server.IP
+            Ping = $server.Ping
+            NumVpnSessions = $server.NumVpnSessions
+            CheckType = $kind
+            VerifiedUtc = (Get-Date).ToUniversalTime().ToString('o')
+        }
+    }
+    Write-SavedServers @($byIp.Values)
+    Write-Log ('CACHE ICMP RESPONDERS: ' + $Items.Count)
+}
+
+function Remove-CachedIps([string[]]$Ips) {
+    $remove = @{}
+    foreach ($ip in $Ips) { if ($ip) { $remove[$ip] = $true } }
+    $saved = @(Read-SavedServers | Where-Object { -not $remove.ContainsKey($_.IP) })
+    Write-SavedServers $saved
+    Write-Log ('CACHE PRUNED: ' + ($remove.Keys -join ', '))
+}
+
+function Measure-LocalPing($Servers) {
+    $items = @($Servers)
+    foreach ($server in $items) {
+        $server | Add-Member -NotePropertyName LocalPing -NotePropertyValue 999999 -Force
+    }
+    # Bound concurrency so checking a large saved list does not launch thousands
+    # of simultaneous ICMP requests or exhaust sockets on the user's machine.
+    $batchSize = 64
+    for ($offset = 0; $offset -lt $items.Count; $offset += $batchSize) {
+        $jobs = @()
+        $limit = [Math]::Min($offset + $batchSize, $items.Count)
+        for ($i = $offset; $i -lt $limit; $i++) {
+            $client = New-Object System.Net.NetworkInformation.Ping
+            try {
+                $task = $client.SendPingAsync([string]$items[$i].IP, 700)
+                $jobs += [pscustomobject]@{ Server = $items[$i]; Client = $client; Task = $task }
+            } catch { $client.Dispose() }
+        }
+        $tasks = [System.Threading.Tasks.Task[]]@($jobs | ForEach-Object { $_.Task })
+        try { [System.Threading.Tasks.Task]::WaitAll($tasks, 1500) | Out-Null } catch {}
+        foreach ($job in $jobs) {
+            if ($job.Task.IsCompleted -and -not $job.Task.IsFaulted -and -not $job.Task.IsCanceled) {
+                try {
+                    $reply = $job.Task.Result
+                    if ($reply.Status -eq [System.Net.NetworkInformation.IPStatus]::Success) {
+                        $job.Server.LocalPing = [int]$reply.RoundtripTime
+                    }
+                } catch {}
+            }
+            $job.Client.Dispose()
+        }
+    }
+    return @($items)
+}
+
+function Test-RelayData {
+    $lastError = 'No probe returned data.'
+    $targets = @(
+        'https://speed.cloudflare.com/__down?bytes=65536',
+        'https://www.msftconnecttest.com/connecttest.txt',
+        'https://example.com/'
+    )
+    foreach ($url in $targets) {
+        try {
+            $request = [System.Net.HttpWebRequest]::Create($url)
+            $request.Timeout = 6000
+            $request.ReadWriteTimeout = 6000
+            $response = $request.GetResponse()
+            $stream = $response.GetResponseStream()
+            $buffer = New-Object byte[] 1
+            $read = $stream.Read($buffer, 0, 1)
+            $stream.Close()
+            $response.Close()
+            if ($read -gt 0) { return [pscustomobject]@{ Ok = $true; Target = $url; Error = '' } }
+            $lastError = 'Empty response from ' + $url
+        } catch { $lastError = $_.Exception.Message }
+    }
+    return [pscustomobject]@{ Ok = $false; Target = ''; Error = $lastError }
+}
+
+function Measure-Download([string]$Url) {
+    $request = [System.Net.HttpWebRequest]::Create($Url)
+    $request.Timeout = 45000
+    $request.ReadWriteTimeout = 45000
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $received = 0
+    try {
+        $response = $request.GetResponse()
+        $stream = $response.GetResponseStream()
+        $buffer = New-Object byte[] 65536
+        while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) { $received += $read }
+        $stream.Close()
+        $response.Close()
+    } catch {
+        if ($received -le 0) { throw }
+    }
+    $timer.Stop()
+    if ($received -le 0 -or $timer.Elapsed.TotalSeconds -le 0) { throw 'No download bytes received.' }
+    return [math]::Round(($received * 8) / ($timer.Elapsed.TotalSeconds * 1000000), 2)
+}
+
+function Measure-Upload([int]$Size) {
+    $payload = New-Object byte[] $Size
+    $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $random.GetBytes($payload)
+    $random.Dispose()
+    $request = [System.Net.HttpWebRequest]::Create('https://speed.cloudflare.com/__up')
+    $request.Method = 'POST'
+    $request.ContentType = 'application/octet-stream'
+    $request.ContentLength = $payload.Length
+    $request.Timeout = 45000
+    $request.ReadWriteTimeout = 45000
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $stream = $request.GetRequestStream()
+    $stream.Write($payload, 0, $payload.Length)
+    $stream.Close()
+    $response = $request.GetResponse()
+    $timer.Stop()
+    $response.Close()
+    if ($timer.Elapsed.TotalSeconds -le 0) { throw 'Invalid upload duration.' }
+    return [math]::Round(($payload.Length * 8) / ($timer.Elapsed.TotalSeconds * 1000000), 2)
+}
+
+function Run-SpeedTest($ProfileName) {
+    $active = (Get-VpnConnection -Name $ProfileName -ErrorAction SilentlyContinue).ConnectionStatus
+    if ($active -ne 'Connected') {
+        Write-Host '*** VPN DISCONNECTED ***' -ForegroundColor Red
+        Write-Host 'Windows no longer reports an active VPN connection.'
+        Write-Log 'STATUS AFTER TEST: DISCONNECTED'
+        return
+    }
+    Write-Host ''
+    Write-Host '*** VPN CONNECTED + INTERNET DATA VERIFIED ***' -ForegroundColor Green
+    Write-Host ('Profile: ' + $ProfileName)
+    Write-Host 'Running a short speed test...'
+    $downloaded = $false
+    foreach ($url in @('https://speed.cloudflare.com/__down?bytes=5000000','https://proof.ovh.net/files/1Mb.dat')) {
+        try {
+            $down = Measure-Download $url
+            Write-Host ('Download: ' + $down + ' Mbps (' + $url + ')')
+            Write-Log ('SPEED DOWNLOAD: ' + $down + ' Mbps | ' + $url)
+            $downloaded = $true
+            break
+        } catch {
+            Write-Host ('Download source failed: ' + $url + ' | ' + $_.Exception.Message)
+            Write-Log ('SPEED DOWNLOAD FAIL: ' + $url + ' | ' + $_.Exception.Message)
+        }
+    }
+    if (-not $downloaded) { Write-Host 'Download speed was not measurable from the available test sites.' }
+    try {
+        $up = Measure-Upload 1000000
+        Write-Host ('Upload: ' + $up + ' Mbps')
+        Write-Log ('SPEED UPLOAD: ' + $up + ' Mbps')
+    } catch {
+        Write-Host ('Upload test unavailable: ' + $_.Exception.Message)
+        Write-Log ('SPEED UPLOAD FAIL: ' + $_.Exception.Message)
+    }
+    $active = (Get-VpnConnection -Name $ProfileName -ErrorAction SilentlyContinue).ConnectionStatus
+    if ($active -eq 'Connected') { Write-Host 'Status after test: CONNECTED' -ForegroundColor Green }
+    else { Write-Host 'Status after test: DISCONNECTED' -ForegroundColor Red }
+    Write-Host 'Speed is approximate; game ping/quality can differ.'
+}
+
+function Remove-StaleCacheEntries($Items) {
+    $removeIps = @($Items | ForEach-Object { $_.IP } | Sort-Object -Unique)
+    if ($removeIps.Count -eq 0) { return }
+    Write-Host ''
+    Write-Host 'These saved IPs did not answer ICMP or failed the VPN data check:'
+    foreach ($ip in $removeIps) { Write-Host ('  ' + $ip) }
+    Write-Host 'No ICMP reply does not prove a VPN is dead; relays may block ping.'
+    Write-Host 'Review this list carefully; only confirmed entries are deleted.'
+    $answer = Read-Host 'Delete these entries from Game-VPN-Location-ips.txt? (Y/N)'
+    if ($answer -match '^(?i:y|yes)$') {
+        Remove-CachedIps $removeIps
+        Write-Host 'Unresponsive entries removed from the saved list.'
+    } else { Write-Host 'Saved list kept unchanged.' }
+}
+
+function Connect-Flow {
+    Clear-Host
+    Write-Host 'Refreshing the live server list...'
+    $live = Get-LiveServerList
+    $usingCache = $false
+    if ($live -and $live.Servers.Count -gt 0) {
+        $servers = @($live.Servers)
+        Write-Host ('List source: ' + $live.Source)
+        Write-Log ('LIST SOURCE: ' + $live.Source)
+    } else {
+        $servers = @(Read-SavedServers)
+        $usingCache = $true
+        if ($servers.Count -eq 0) {
+            Write-Host 'No list site responded and no IPs are saved in the reusable list.' -ForegroundColor Red
+            Write-Host ('See log: ' + $script:LogPath)
+            Write-Log 'STOP: no live server list and no verified IP cache.'
+            return
+        }
+        Write-Host ('List sites unavailable. Rechecking all ' + $servers.Count + ' saved IPs.') -ForegroundColor Yellow
+        Write-Log ('RECHECKING SAVED IP LIST: ' + $servers.Count + ' entries')
+    }
+
+    Write-Host ('Checking reachability for ' + $servers.Count + ' IPs...')
+    $servers = @(Measure-LocalPing $servers)
+    $responsive = @($servers | Where-Object { $_.LocalPing -lt 999999 })
+    $noPing = @($servers | Where-Object { $_.LocalPing -ge 999999 })
+    Write-Host ('ICMP replied: ' + $responsive.Count + ' / ' + $servers.Count)
+    Write-Log ('ICMP REPLIED: ' + $responsive.Count + ' / ' + $servers.Count)
+    if (-not $usingCache -and $responsive.Count -gt 0) {
+        try {
+            Save-IcmpResponders $responsive
+            Write-Host ('Saved ' + $responsive.Count + ' ICMP-responsive IPs to: ' + $script:CachePath)
+        } catch {
+            Write-Host ('Could not save the reusable IP list: ' + $_.Exception.Message) -ForegroundColor Yellow
+            Write-Log ('CACHE ICMP SAVE FAIL: ' + $_.Exception.Message)
+        }
+    }
+
+    $countries = @($servers | Group-Object CountryLong | Sort-Object Name)
+    if ($countries.Count -eq 0) { Write-Host 'No countries found in the server list.'; return }
+    Write-Host ''
+    Write-Host 'Countries:'
+    for ($i = 0; $i -lt $countries.Count; $i++) {
+        Write-Host (($i + 1).ToString() + '. ' + $countries[$i].Name + ' (' + $countries[$i].Count + ' IPs)')
+    }
+    $countryChoice = Read-Host 'Enter country number'
+    if ($countryChoice -notmatch '^\d+$') { Write-Host 'Enter a number from the list.'; return }
+    $countryIndex = [int]$countryChoice - 1
+    if ($countryIndex -lt 0 -or $countryIndex -ge $countries.Count) { Write-Host 'Country number out of range.'; return }
+    $country = $countries[$countryIndex].Name
+
+    $allCountryServers = @($servers | Where-Object { $_.CountryLong -eq $country } | Sort-Object { [int]$_.Ping })
+    if (-not $usingCache) { $countryCandidates = @($allCountryServers | Select-Object -First 30) }
+    else { $countryCandidates = $allCountryServers }
+    if ($countryCandidates.Count -eq 0) { Write-Host 'No IPs for this country.'; return }
+
+    $ordered = @($countryCandidates | Sort-Object `
+        @{ Expression = { if ($_.LocalPing -lt 999999) { [int]$_.LocalPing } else { 999999 } } }, `
+        @{ Expression = { [int]$_.Ping } },
+        @{ Expression = { [int]$_.NumVpnSessions } })
+    $noPing = if ($usingCache) { @($servers | Where-Object { $_.LocalPing -ge 999999 }) } else { @() }
+    Write-Host ''
+    for ($i = 0; $i -lt $ordered.Count; $i++) {
+        $server = $ordered[$i]
+        $local = 'no ICMP reply'
+        if ($server.LocalPing -lt 999999) { $local = $server.LocalPing.ToString() + ' ms' }
+        Write-Host (($i + 1).ToString() + '. ' + $server.CountryLong + ' | ' + $server.IP + ' | local ping ' + $local + ' | list ping ' + $server.Ping + ' ms | sessions ' + $server.NumVpnSessions)
+        Write-Log ('PING: ' + $server.IP + ' | local=' + $local + ' | list=' + $server.Ping)
+    }
+    $serverChoice = Read-Host 'Enter server number'
+    if ($serverChoice -notmatch '^\d+$') { Write-Host 'Enter a number from the list.'; return }
+    $serverIndex = [int]$serverChoice - 1
+    if ($serverIndex -lt 0 -or $serverIndex -ge $ordered.Count) { Write-Host 'Server number out of range.'; return }
+
+    $selected = $ordered[$serverIndex]
+    $attempts = @($selected) + @($ordered | Where-Object { $_.IP -ne $selected.IP } | Select-Object -First 2)
+    $failedIps = @()
+    $profiles = @(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'GameLoc-*' })
+    foreach ($old in $profiles) { & rasdial.exe $old.Name /disconnect | Out-Null }
+    $connectedServer = $null
+
+    foreach ($server in $attempts) {
+        $profileName = 'GameLoc-' + $server.CountryShort + '-' + ($server.IP -replace '\.', '-')
+        try {
+            Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
+            Add-VpnConnection -Name $profileName -ServerAddress $server.IP -TunnelType L2tp -L2tpPsk 'vpn' -AuthenticationMethod MSChapv2 -EncryptionLevel Optional -Force | Out-Null
+        } catch {
+            Write-Host ('Profile setup failed for ' + $server.IP + ': ' + $_.Exception.Message)
+            Write-Log ('PROFILE FAIL: ' + $server.IP + ' | ' + $_.Exception.Message)
+            $failedIps += $server.IP
+            continue
+        }
+        Write-Host ('Connecting to ' + $server.CountryLong + ' (' + $server.IP + ')...')
+        $dialOutput = @(& rasdial.exe $profileName 'vpn' 'vpn' 2>&1)
+        $dialCode = $LASTEXITCODE
+        foreach ($line in $dialOutput) { Write-Host $line; Write-Log ('RASDIAL: ' + $line) }
+        $state = (Get-VpnConnection -Name $profileName -ErrorAction SilentlyContinue).ConnectionStatus
+        if ($dialCode -eq 0 -and $state -eq 'Connected') {
+            $probe = Test-RelayData
+            if ($probe.Ok) {
+                $connectedServer = $server
+                Write-Host ('Internet data verified via ' + $probe.Target)
+                Write-Log ('DATA VERIFIED: ' + $server.IP + ' via ' + $probe.Target)
+                Save-VerifiedServer $server
+                break
+            }
+            Write-Host ('Tunnel connected but no internet data (' + $probe.Error + '). Trying next relay...') -ForegroundColor Yellow
+            Write-Log ('DATA PROBE FAIL: ' + $server.IP + ' | ' + $probe.Error)
+        } else {
+            Write-Host ('VPN did not reach Connected state. RAS exit=' + $dialCode + ', status=' + $state) -ForegroundColor Yellow
+            Write-Log ('VPN STATE FAIL: ' + $server.IP + ' | ras=' + $dialCode + ' | status=' + $state)
+        }
+        $failedIps += $server.IP
+        & rasdial.exe $profileName /disconnect | Out-Null
+        Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
+    }
+
+    if ($connectedServer) {
+        Write-Host ''
+        Write-Host '*** VPN CONNECTED + INTERNET VERIFIED ***' -ForegroundColor Green
+        Write-Host ('Profile: GameLoc-' + $connectedServer.CountryShort + '-' + ($connectedServer.IP -replace '\.', '-'))
+        Run-SpeedTest ('GameLoc-' + $connectedServer.CountryShort + '-' + ($connectedServer.IP -replace '\.', '-'))
+    } else {
+        Write-Host ''
+        Write-Host '*** NO WORKING VPN DATA PATH ***' -ForegroundColor Red
+        Write-Host 'The tunnel may handshake, but these relays did not pass internet data.'
+        Write-Log ('NO WORKING DATA PATH: ' + ($failedIps -join ', '))
+    }
+
+    if ($usingCache) {
+        $purgeIps = @(@($noPing | ForEach-Object { $_.IP }) + @($failedIps) | Sort-Object -Unique)
+        if ($connectedServer) { $purgeIps = @($purgeIps | Where-Object { $_ -ne $connectedServer.IP }) }
+        Remove-StaleCacheEntries $purgeIps
+    }
+}
+
+function Disconnect-Flow {
+    $profiles = @(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'GameLoc-*' })
+    if ($profiles.Count -eq 0) { Write-Host 'No GameLoc VPN profile found.'; return }
+    foreach ($profile in $profiles) {
+        Write-Host ('Disconnecting ' + $profile.Name + '...')
+        & rasdial.exe $profile.Name /disconnect
+    }
+    Write-Host 'Disconnect command finished.'
+}
+
+Start-Log
+while ($true) {
+    Clear-Host
+    Write-Host '=============================================='
+    Write-Host '       Free Game Location Switcher'
+    Write-Host 'Public volunteer VPN relays may be slow, unavailable, or observe metadata.'
+    Write-Host '=============================================='
+    Write-Host '1. Refresh IP list and connect / switch server'
+    Write-Host '2. Disconnect this tool'
+    Write-Host '3. Exit'
+    $choice = Read-Host 'Select'
+    if ($choice -eq '1') {
+        Connect-Flow
+        [void](Read-Host 'Press Enter to return to menu')
+    } elseif ($choice -eq '2') {
+        Disconnect-Flow
+        [void](Read-Host 'Press Enter to return to menu')
+    } elseif ($choice -eq '3') {
+        break
+    } else {
+        Write-Host 'Choose 1, 2, or 3.'
+        Start-Sleep -Seconds 1
+    }
+}
+::PS-END::
