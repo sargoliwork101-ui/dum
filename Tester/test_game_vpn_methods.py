@@ -57,6 +57,18 @@ class GameVpnMethodMenuTests(unittest.TestCase):
         self.assertIn("UNHANDLED SCRIPT ERROR:", self.text)
         self.assertIn("The tool encountered an error and will remain open:", self.text)
 
+    def test_openvpn_manifest_versions_are_parsed_as_individual_scalars(self):
+        self.assertIn("$_.name -is [string]", self.text)
+        self.assertIn("[version]::Parse($versionName)", self.text)
+        self.assertIn("Sort-Object -Property SortVersion -Descending", self.text)
+        self.assertNotIn("Sort-Object { [version]$_.name }", self.text)
+
+    def test_speed_test_has_hard_short_timeouts_and_small_upload(self):
+        self.assertIn("function Measure-Download([string]$Url, [int]$MaxSeconds = 10)", self.text)
+        self.assertIn("$request.ReadWriteTimeout = 2500", self.text)
+        self.assertIn("$request.Timeout = 15000", self.text)
+        self.assertIn("Measure-Upload 256000", self.text)
+
     def test_windows_line_endings_and_no_trailing_whitespace(self):
         raw = BAT.read_bytes()
         self.assertNotIn(b"\r", raw)

@@ -386,10 +386,17 @@ function Install-OpenVpnOfficialMsi {
     try {
         if (-not [Environment]::Is64BitOperatingSystem) { throw 'The direct-install fallback currently supports 64-bit Windows only.' }
         Write-Host 'Resolving the current OpenVPN Community x64 installer from the official WinGet manifest...' -ForegroundColor Cyan
-        $versionDirs = @(Invoke-RestMethod -Uri $manifestRoot -TimeoutSec 25 -Headers @{ 'User-Agent' = 'Game-VPN-Location' } -ErrorAction Stop | Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(?:\.\d+)+$' })
-        $latest = $versionDirs | Sort-Object { [version]$_.name } -Descending | Select-Object -First 1
+        $manifestEntries = @(Invoke-RestMethod -Uri $manifestRoot -TimeoutSec 25 -Headers @{ 'User-Agent' = 'Game-VPN-Location' } -ErrorAction Stop)
+        $versionNames = @($manifestEntries | Where-Object { $_.type -eq 'dir' -and $_.name -is [string] -and $_.name -match '^\d+(?:\.\d+)+$' } | ForEach-Object { [string]$_.name })
+        $versionRecords = @()
+        foreach ($versionName in $versionNames) {
+            try {
+                $versionRecords += [pscustomobject]@{ Name = $versionName; SortVersion = [version]::Parse($versionName) }
+            } catch { Write-Log ('OPENVPN VERSION SKIP: invalid version string=' + [string]$versionName) }
+        }
+        $latest = $versionRecords | Sort-Object -Property SortVersion -Descending | Select-Object -First 1
         if (-not $latest) { throw 'No valid OpenVPN version directory was returned by GitHub.' }
-        $version = [string]$latest.name
+        $version = [string]$latest.Name
         $manifestUrl = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/o/OpenVPNTechnologies/OpenVPN/' + $version + '/OpenVPNTechnologies.OpenVPN.installer.yaml'
         $manifest = (Invoke-WebRequest -Uri $manifestUrl -UseBasicParsing -TimeoutSec 25 -ErrorAction Stop).Content
         $installerMatch = [regex]::Match($manifest, '(?ms)- Architecture: x64\s+InstallerUrl:\s*(https://\S+)\s+InstallerSha256:\s*([A-Fa-f0-9]{64})')
@@ -696,28 +703,36 @@ function Stop-OpenVpnRelay {
     $script:OpenVpnProcess = $null
 }
 
-function Measure-Download([string]$Url) {
+function Measure-Download([string]$Url, [int]$MaxSeconds = 10) {
     $request = [System.Net.HttpWebRequest]::Create($Url)
-    $request.Timeout = 45000
-    $request.ReadWriteTimeout = 45000
+    $request.Timeout = 12000
+    $request.ReadWriteTimeout = 2500
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $received = 0
     $statusCode = 0
+    $response = $null
+    $stream = $null
     try {
         $response = $request.GetResponse()
         $statusCode = [int]$response.StatusCode
         $stream = $response.GetResponseStream()
         $buffer = New-Object byte[] 65536
-        while (($read = $stream.Read($buffer, 0, $buffer.Length)) -gt 0) { $received += $read }
-        $stream.Close()
-        $response.Close()
+        while ($timer.Elapsed.TotalSeconds -lt $MaxSeconds) {
+            $read = $stream.Read($buffer, 0, $buffer.Length)
+            if ($read -le 0) { break }
+            $received += $read
+        }
     } catch {
         if ($received -le 0) { throw }
+    } finally {
+        if ($stream) { $stream.Close() }
+        if ($response) { $response.Close() }
+        $request.Abort()
     }
     $timer.Stop()
     if ($received -le 0 -or $timer.Elapsed.TotalSeconds -le 0) { throw 'No download bytes received.' }
     $mbps = [math]::Round(($received * 8) / ($timer.Elapsed.TotalSeconds * 1000000), 2)
-    Write-Log ('DOWNLOAD DETAIL: url=' + $Url + ' | http=' + $statusCode + ' | bytes=' + $received + ' | elapsedSeconds=' + [math]::Round($timer.Elapsed.TotalSeconds,3) + ' | Mbps=' + $mbps)
+    Write-Log ('DOWNLOAD DETAIL: url=' + $Url + ' | http=' + $statusCode + ' | bytes=' + $received + ' | elapsedSeconds=' + [math]::Round($timer.Elapsed.TotalSeconds,3) + ' | maxSeconds=' + $MaxSeconds + ' | Mbps=' + $mbps)
     return $mbps
 }
 
@@ -730,8 +745,8 @@ function Measure-Upload([int]$Size) {
     $request.Method = 'POST'
     $request.ContentType = 'application/octet-stream'
     $request.ContentLength = $payload.Length
-    $request.Timeout = 45000
-    $request.ReadWriteTimeout = 45000
+    $request.Timeout = 15000
+    $request.ReadWriteTimeout = 5000
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $stream = $request.GetRequestStream()
     $stream.Write($payload, 0, $payload.Length)
@@ -785,7 +800,7 @@ function Run-SpeedTest($ProfileName, $OpenVpnState) {
     if (-not $downloaded) { Write-Host 'Download speed was not measurable from the available test sites.' -ForegroundColor Yellow }
     $speedUploadTimer = [Diagnostics.Stopwatch]::StartNew()
     try {
-        $up = Measure-Upload 1000000
+        $up = Measure-Upload 256000
         $speedUploadTimer.Stop()
         Write-Host ('Upload: ' + $up + ' Mbps') -ForegroundColor Green
         Write-Log ('SPEED UPLOAD: ' + $up + ' Mbps')
