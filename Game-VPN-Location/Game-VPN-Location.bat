@@ -1,0 +1,46 @@
+@echo off
+setlocal
+title Free Game Location Switcher
+
+rem Free country selection through VPN Gate public relays and Windows built-in L2TP/IPsec.
+rem This is a volunteer-run service; the warning below is intentional.
+
+:menu
+cls
+echo ==============================================
+echo       Free Game Location Switcher
+echo ==============================================
+echo  1. Choose a country and connect
+echo  2. Disconnect this tool's VPN connection
+echo  3. Exit
+echo.
+choice /c 123 /n /m "Select: "
+if errorlevel 3 goto :eof
+if errorlevel 2 goto disconnect
+if errorlevel 1 goto connect
+goto menu
+
+:connect
+cls
+echo Free public VPN Gate relays are operated by volunteers.
+echo Your traffic passes through the selected relay. Operators may see
+echo connection metadata. Do not use this for sensitive activity.
+echo A remote relay can increase game ping; speed is not guaranteed.
+echo.
+choice /c YN /n /m "Continue? [Y/N] "
+if errorlevel 2 goto menu
+
+echo.
+echo Fetching current countries and available relays...
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; try {$r=Invoke-WebRequest -Uri 'https://www.vpngate.net/api/iphone/' -UseBasicParsing; $lines=$r.Content -split '\r?\n' | Where-Object {$_ -and $_ -notmatch '^\*'}; $servers=@($lines | ConvertFrom-Csv | Where-Object {$_.CountryLong -and $_.IP -match '^\d{1,3}(\.\d{1,3}){3}$' -and $_.Ping -match '^\d+$'}); if($servers.Count -eq 0){throw 'No active relays were returned.'}; $servers | Group-Object CountryLong | Sort-Object Name | ForEach-Object {Write-Host ($_.Name + ' (' + $_.Count + ' relays)')}; $country=Read-Host 'Type a country name or part of one'; $relaysForCountry=@($servers | Where-Object {$_.CountryLong -like ('*'+$country+'*')} | Sort-Object {[int]$_.Ping} | Select-Object -First 8); if($relaysForCountry.Count -eq 0){throw 'No matching country or relay found.'}; Write-Host ''; for($i=0;$i -lt $relaysForCountry.Count;$i++){$s=$relaysForCountry[$i]; Write-Host (($i+1).ToString()+'. '+$s.CountryLong+' | '+$s.IP+' | reported ping '+$s.Ping+' ms | sessions '+$s.NumVpnSessions)}; $pick=Read-Host 'Choose relay number'; if($pick -notmatch '^\d+$'){throw 'Invalid selection.'}; $n=[int]$pick; if($n -lt 1 -or $n -gt $relaysForCountry.Count){throw 'Selection is out of range.'}; $s=$relaysForCountry[$n-1]; $name='GameLoc-'+$s.CountryShort+'-'+($s.IP -replace '\.','-'); $others=@(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'GameLoc-*'}); foreach($oldVpn in $others){& rasdial.exe $oldVpn.Name /disconnect | Out-Null}; $old=Get-VpnConnection -Name $name -ErrorAction SilentlyContinue; if($old){Remove-VpnConnection -Name $name -Force -ErrorAction SilentlyContinue}; Add-VpnConnection -Name $name -ServerAddress $s.IP -TunnelType L2tp -L2tpPsk 'vpn' -AuthenticationMethod MSChapv2 -EncryptionLevel Optional -Force; Write-Host ('Connecting to '+$s.CountryLong+'...'); & rasdial.exe $name 'vpn' 'vpn'; if($LASTEXITCODE -ne 0){throw 'Connection failed. The relay may be offline or your network may block L2TP/IPsec.'}; Write-Host ''; Write-Host 'Connected. Check game ping; disconnect if it gets worse.'} catch {Write-Host ('ERROR: '+$_.Exception.Message); exit 1}"
+echo.
+pause
+goto menu
+
+:disconnect
+cls
+echo Disconnecting the connection created by this tool...
+powershell.exe -NoProfile -Command "$p=@(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object {$_.Name -like 'GameLoc-*'}); if($p.Count -eq 0){Write-Host 'No GameLoc connection found.'; exit 0}; $p | ForEach-Object {Write-Host $_.Name}; $name=Read-Host 'Type the connection name to disconnect'; if($name -notin $p.Name){Write-Host 'Name not found.'; exit 1}; & rasdial.exe $name /disconnect; if($LASTEXITCODE -ne 0){Write-Host 'It may already be disconnected.'}"
+echo.
+pause
+goto menu
