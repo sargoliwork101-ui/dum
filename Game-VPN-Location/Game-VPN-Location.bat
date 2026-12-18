@@ -62,7 +62,7 @@ function Get-LiveServerList {
         # particular network can reach; use short per-site timeouts.
         $timeout = 4
         if ($url -eq $urls[$urls.Count - 1]) { $timeout = 3 }
-        Write-Host ('Checking list source: ' + $url)
+        Write-Host ('Checking list source: ' + $url) -ForegroundColor Cyan
         Write-Log ('LIST TRY: ' + $url)
         try {
             $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec $timeout
@@ -83,13 +83,13 @@ function Get-LiveServerList {
         } catch {
             $detail = $_.Exception.GetType().FullName + ': ' + $_.Exception.Message
             if ($_.Exception.InnerException) { $detail += ' | Inner: ' + $_.Exception.InnerException.Message }
-            Write-Host ('List source unavailable: ' + $_.Exception.Message)
+            Write-Host ('List source unavailable: ' + $_.Exception.Message) -ForegroundColor DarkYellow
             Write-Log ('LIST FAIL: ' + $url + ' | ' + $detail)
         }
     }
     if ($merged.Count -gt 0) {
-        Write-Host ('Reachable list sources: ' + $workingSources.Count + ' / ' + $urls.Count)
-        Write-Host ('Unique server IPs combined: ' + $merged.Count)
+        Write-Host ('Reachable list sources: ' + $workingSources.Count + ' / ' + $urls.Count) -ForegroundColor Green
+        Write-Host ('Unique server IPs combined: ' + $merged.Count) -ForegroundColor Cyan
         Write-Log ('LIST SOURCES REACHABLE: ' + $workingSources.Count + '/' + $urls.Count + ' | ' + ($workingSources -join '; '))
         return [pscustomobject]@{ Servers = @($merged.Values); Source = ($workingSources -join '; '); Sources = $workingSources }
     }
@@ -269,73 +269,73 @@ function Run-SpeedTest($ProfileName) {
     $active = (Get-VpnConnection -Name $ProfileName -ErrorAction SilentlyContinue).ConnectionStatus
     if ($active -ne 'Connected') {
         Write-Host '*** VPN DISCONNECTED ***' -ForegroundColor Red
-        Write-Host 'Windows no longer reports an active VPN connection.'
+        Write-Host 'Windows no longer reports an active VPN connection.' -ForegroundColor Red
         Write-Log 'STATUS AFTER TEST: DISCONNECTED'
         return
     }
     Write-Host ''
     Write-Host '*** VPN CONNECTED + INTERNET DATA VERIFIED ***' -ForegroundColor Green
-    Write-Host ('Profile: ' + $ProfileName)
-    Write-Host 'Running a short speed test...'
+    Write-Host ('Profile: ' + $ProfileName) -ForegroundColor Cyan
+    Write-Host 'Running a short speed test...' -ForegroundColor Cyan
     $downloaded = $false
     foreach ($url in @('https://speed.cloudflare.com/__down?bytes=5000000','https://proof.ovh.net/files/1Mb.dat')) {
         try {
             $down = Measure-Download $url
-            Write-Host ('Download: ' + $down + ' Mbps (' + $url + ')')
+            Write-Host ('Download: ' + $down + ' Mbps (' + $url + ')') -ForegroundColor Green
             Write-Log ('SPEED DOWNLOAD: ' + $down + ' Mbps | ' + $url)
             $downloaded = $true
             break
         } catch {
-            Write-Host ('Download source failed: ' + $url + ' | ' + $_.Exception.Message)
+            Write-Host ('Download source failed: ' + $url + ' | ' + $_.Exception.Message) -ForegroundColor DarkYellow
             Write-Log ('SPEED DOWNLOAD FAIL: ' + $url + ' | ' + $_.Exception.Message)
         }
     }
-    if (-not $downloaded) { Write-Host 'Download speed was not measurable from the available test sites.' }
+    if (-not $downloaded) { Write-Host 'Download speed was not measurable from the available test sites.' -ForegroundColor Yellow }
     try {
         $up = Measure-Upload 1000000
-        Write-Host ('Upload: ' + $up + ' Mbps')
+        Write-Host ('Upload: ' + $up + ' Mbps') -ForegroundColor Green
         Write-Log ('SPEED UPLOAD: ' + $up + ' Mbps')
     } catch {
-        Write-Host ('Upload test unavailable: ' + $_.Exception.Message)
+        Write-Host ('Upload test unavailable: ' + $_.Exception.Message) -ForegroundColor Yellow
         Write-Log ('SPEED UPLOAD FAIL: ' + $_.Exception.Message)
     }
     $active = (Get-VpnConnection -Name $ProfileName -ErrorAction SilentlyContinue).ConnectionStatus
     if ($active -eq 'Connected') { Write-Host 'Status after test: CONNECTED' -ForegroundColor Green }
     else { Write-Host 'Status after test: DISCONNECTED' -ForegroundColor Red }
-    Write-Host 'Speed is approximate; game ping/quality can differ.'
+    Write-Host 'Speed is approximate; game ping/quality can differ.' -ForegroundColor DarkGray
 }
 
 function Remove-StaleCacheEntries($Items) {
     $removeIps = @($Items | ForEach-Object { $_.IP } | Sort-Object -Unique)
     if ($removeIps.Count -eq 0) { return }
     Write-Host ''
-    Write-Host 'These saved IPs did not answer ICMP or failed the VPN data check:'
-    foreach ($ip in $removeIps) { Write-Host ('  ' + $ip) }
-    Write-Host 'No ICMP reply does not prove a VPN is dead; relays may block ping.'
-    Write-Host 'Review this list carefully; only confirmed entries are deleted.'
+    Write-Host 'These saved IPs did not answer ICMP or failed the VPN data check:' -ForegroundColor Yellow
+    foreach ($ip in $removeIps) { Write-Host ('  ' + $ip) -ForegroundColor Red }
+    Write-Host 'No ICMP reply does not prove a VPN is dead; relays may block ping.' -ForegroundColor Yellow
+    Write-Host 'Review this list carefully; only confirmed entries are deleted.' -ForegroundColor Cyan
     $answer = Read-Host 'Delete these entries from Game-VPN-Location-ips.txt? (Y/N)'
     if ($answer -match '^(?i:y|yes)$') {
         Remove-CachedIps $removeIps
-        Write-Host 'Unresponsive entries removed from the saved list.'
-    } else { Write-Host 'Saved list kept unchanged.' }
+        Write-Host 'Unresponsive entries removed from the saved list.' -ForegroundColor Green
+    } else { Write-Host 'Saved list kept unchanged.' -ForegroundColor Green }
 }
 
 function Connect-Flow {
     Clear-Host
-    Write-Host 'Refreshing the live server list...'
+    Write-Host 'Refreshing the live server list...' -ForegroundColor Cyan
     $live = Get-LiveServerList
     $usingCache = $false
     if ($live -and $live.Servers.Count -gt 0) {
         $servers = @($live.Servers)
-        Write-Host ('List sites responding on this connection: ' + $live.Sources.Count)
-        foreach ($source in $live.Sources) { Write-Host ('  + ' + ([uri]$source).Host) }
+        Write-Host ('List sites responding on this connection: ' + $live.Sources.Count) -ForegroundColor Green
+        foreach ($source in $live.Sources) { Write-Host ('  + ' + ([uri]$source).Host) -ForegroundColor Green }
         Write-Log ('LIST SOURCES USED: ' + $live.Source)
     } else {
         $servers = @(Read-SavedServers)
         $usingCache = $true
         if ($servers.Count -eq 0) {
             Write-Host 'No list site responded and no IPs are saved in the reusable list.' -ForegroundColor Red
-            Write-Host ('See log: ' + $script:LogPath)
+            Write-Host ('See log: ' + $script:LogPath) -ForegroundColor Cyan
             Write-Log 'STOP: no live server list and no verified IP cache.'
             return
         }
@@ -343,16 +343,16 @@ function Connect-Flow {
         Write-Log ('RECHECKING SAVED IP LIST: ' + $servers.Count + ' entries')
     }
 
-    Write-Host ('Checking reachability for ' + $servers.Count + ' IPs...')
+    Write-Host ('Checking reachability for ' + $servers.Count + ' IPs...') -ForegroundColor Cyan
     $servers = @(Measure-LocalPing $servers)
     $responsive = @($servers | Where-Object { $_.LocalPing -lt 999999 })
     $noPing = @($servers | Where-Object { $_.LocalPing -ge 999999 })
-    Write-Host ('ICMP replied: ' + $responsive.Count + ' / ' + $servers.Count)
+    Write-Host ('ICMP replied: ' + $responsive.Count + ' / ' + $servers.Count) -ForegroundColor Green
     Write-Log ('ICMP REPLIED: ' + $responsive.Count + ' / ' + $servers.Count)
     if (-not $usingCache -and $responsive.Count -gt 0) {
         try {
             Save-IcmpResponders $responsive
-            Write-Host ('Saved ' + $responsive.Count + ' ICMP-responsive IPs to: ' + $script:CachePath)
+            Write-Host ('Saved ' + $responsive.Count + ' ICMP-responsive IPs to: ' + $script:CachePath) -ForegroundColor Green
         } catch {
             Write-Host ('Could not save the reusable IP list: ' + $_.Exception.Message) -ForegroundColor Yellow
             Write-Log ('CACHE ICMP SAVE FAIL: ' + $_.Exception.Message)
@@ -360,22 +360,22 @@ function Connect-Flow {
     }
 
     $countries = @($servers | Group-Object CountryLong | Sort-Object Name)
-    if ($countries.Count -eq 0) { Write-Host 'No countries found in the server list.'; return }
+    if ($countries.Count -eq 0) { Write-Host 'No countries found in the server list.' -ForegroundColor Red; return }
     Write-Host ''
-    Write-Host 'Countries:'
+    Write-Host 'Countries:' -ForegroundColor Cyan
     for ($i = 0; $i -lt $countries.Count; $i++) {
-        Write-Host (($i + 1).ToString() + '. ' + $countries[$i].Name + ' (' + $countries[$i].Count + ' IPs)')
+        Write-Host (($i + 1).ToString() + '. ' + $countries[$i].Name + ' (' + $countries[$i].Count + ' IPs)') -ForegroundColor Cyan
     }
     $countryChoice = Read-Host 'Enter country number'
-    if ($countryChoice -notmatch '^\d+$') { Write-Host 'Enter a number from the list.'; return }
+    if ($countryChoice -notmatch '^\d+$') { Write-Host 'Enter a number from the list.' -ForegroundColor Red; return }
     $countryIndex = [int]$countryChoice - 1
-    if ($countryIndex -lt 0 -or $countryIndex -ge $countries.Count) { Write-Host 'Country number out of range.'; return }
+    if ($countryIndex -lt 0 -or $countryIndex -ge $countries.Count) { Write-Host 'Country number out of range.' -ForegroundColor Red; return }
     $country = $countries[$countryIndex].Name
 
     $allCountryServers = @($servers | Where-Object { $_.CountryLong -eq $country } | Sort-Object { [int]$_.Ping })
     # Include every relay in the selected country; do not silently truncate to 30.
     $countryCandidates = $allCountryServers
-    if ($countryCandidates.Count -eq 0) { Write-Host 'No IPs for this country.'; return }
+    if ($countryCandidates.Count -eq 0) { Write-Host 'No IPs for this country.' -ForegroundColor Red; return }
 
     $ordered = @($countryCandidates | Sort-Object `
         @{ Expression = { if ($_.LocalPing -lt 999999) { [int]$_.LocalPing } else { 999999 } } }, `
@@ -387,13 +387,13 @@ function Connect-Flow {
         $server = $ordered[$i]
         $local = 'no ICMP reply'
         if ($server.LocalPing -lt 999999) { $local = $server.LocalPing.ToString() + ' ms' }
-        Write-Host (($i + 1).ToString() + '. ' + $server.CountryLong + ' | ' + $server.IP + ' | local ping ' + $local + ' | list ping ' + $server.Ping + ' ms | sessions ' + $server.NumVpnSessions)
+        if ($server.LocalPing -lt 999999) { Write-Host (($i + 1).ToString() + '. ' + $server.CountryLong + ' | ' + $server.IP + ' | local ping ' + $local + ' | list ping ' + $server.Ping + ' ms | sessions ' + $server.NumVpnSessions) -ForegroundColor Green } else { Write-Host (($i + 1).ToString() + '. ' + $server.CountryLong + ' | ' + $server.IP + ' | local ping ' + $local + ' | list ping ' + $server.Ping + ' ms | sessions ' + $server.NumVpnSessions) -ForegroundColor DarkYellow }
         Write-Log ('PING: ' + $server.IP + ' | local=' + $local + ' | list=' + $server.Ping)
     }
     $serverChoice = Read-Host 'Enter server number'
-    if ($serverChoice -notmatch '^\d+$') { Write-Host 'Enter a number from the list.'; return }
+    if ($serverChoice -notmatch '^\d+$') { Write-Host 'Enter a number from the list.' -ForegroundColor Red; return }
     $serverIndex = [int]$serverChoice - 1
-    if ($serverIndex -lt 0 -or $serverIndex -ge $ordered.Count) { Write-Host 'Server number out of range.'; return }
+    if ($serverIndex -lt 0 -or $serverIndex -ge $ordered.Count) { Write-Host 'Server number out of range.' -ForegroundColor Red; return }
 
     $selected = $ordered[$serverIndex]
     # Start with the user's selection, then test every remaining IP in ping order.
@@ -408,19 +408,19 @@ function Connect-Flow {
     foreach ($server in $attempts) {
         $attemptIndex++
         Write-Host ''
-        Write-Host ('Relay test ' + $attemptIndex + ' of ' + $attempts.Count + ': ' + $server.IP)
+        Write-Host ('Relay test ' + $attemptIndex + ' of ' + $attempts.Count + ': ' + $server.IP) -ForegroundColor Cyan
         Write-Log ('RELAY TEST ' + $attemptIndex + '/' + $attempts.Count + ': ' + $server.IP)
         $profileName = 'GameLoc-' + $server.CountryShort + '-' + ($server.IP -replace '\.', '-')
         try {
             Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
             Add-VpnConnection -Name $profileName -ServerAddress $server.IP -TunnelType L2tp -L2tpPsk 'vpn' -AuthenticationMethod MSChapv2 -EncryptionLevel Optional -Force | Out-Null
         } catch {
-            Write-Host ('Profile setup failed for ' + $server.IP + ': ' + $_.Exception.Message)
+            Write-Host ('Profile setup failed for ' + $server.IP + ': ' + $_.Exception.Message) -ForegroundColor Red
             Write-Log ('PROFILE FAIL: ' + $server.IP + ' | ' + $_.Exception.Message)
             $failedIps += $server.IP
             continue
         }
-        Write-Host ('Connecting to ' + $server.CountryLong + ' (' + $server.IP + ')...')
+        Write-Host ('Connecting to ' + $server.CountryLong + ' (' + $server.IP + ')...') -ForegroundColor Cyan
         $dialOutput = @(& rasdial.exe $profileName 'vpn' 'vpn' 2>&1)
         $dialCode = $LASTEXITCODE
         foreach ($line in $dialOutput) { Write-Host $line; Write-Log ('RASDIAL: ' + $line) }
@@ -429,7 +429,7 @@ function Connect-Flow {
             $probe = Test-RelayData
             if ($probe.Ok) {
                 $connectedServer = $server
-                Write-Host ('Internet data verified via ' + $probe.Target)
+                Write-Host ('Internet data verified via ' + $probe.Target) -ForegroundColor Green
                 Write-Log ('DATA VERIFIED: ' + $server.IP + ' via ' + $probe.Target)
                 Save-VerifiedServer $server
                 break
@@ -453,7 +453,7 @@ function Connect-Flow {
     } else {
         Write-Host ''
         Write-Host '*** NO WORKING VPN DATA PATH ***' -ForegroundColor Red
-        Write-Host 'The tunnel may handshake, but these relays did not pass internet data.'
+        Write-Host 'The tunnel may handshake, but these relays did not pass internet data.' -ForegroundColor Yellow
         Write-Log ('NO WORKING DATA PATH: ' + ($failedIps -join ', '))
     }
 
@@ -466,24 +466,24 @@ function Connect-Flow {
 
 function Disconnect-Flow {
     $profiles = @(Get-VpnConnection -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'GameLoc-*' })
-    if ($profiles.Count -eq 0) { Write-Host 'No GameLoc VPN profile found.'; return }
+    if ($profiles.Count -eq 0) { Write-Host 'No GameLoc VPN profile found.' -ForegroundColor DarkYellow; return }
     foreach ($profile in $profiles) {
-        Write-Host ('Disconnecting ' + $profile.Name + '...')
+        Write-Host ('Disconnecting ' + $profile.Name + '...') -ForegroundColor Cyan
         & rasdial.exe $profile.Name /disconnect
     }
-    Write-Host 'Disconnect command finished.'
+    Write-Host 'Disconnect command finished.' -ForegroundColor Green
 }
 
 Start-Log
 while ($true) {
     Clear-Host
+    Write-Host '==============================================' -ForegroundColor DarkCyan
+    Write-Host '       Free Game Location Switcher' -ForegroundColor Cyan
+    Write-Host 'Public volunteer VPN relays may be slow, unavailable, or observe metadata.' -ForegroundColor Yellow
     Write-Host '=============================================='
-    Write-Host '       Free Game Location Switcher'
-    Write-Host 'Public volunteer VPN relays may be slow, unavailable, or observe metadata.'
-    Write-Host '=============================================='
-    Write-Host '1. Refresh IP list and connect / switch server'
-    Write-Host '2. Disconnect this tool'
-    Write-Host '3. Exit'
+    Write-Host '1. Refresh IP list and connect / switch server' -ForegroundColor Cyan
+    Write-Host '2. Disconnect this tool' -ForegroundColor Cyan
+    Write-Host '3. Exit' -ForegroundColor Cyan
     $choice = Read-Host 'Select'
     if ($choice -eq '1') {
         Connect-Flow
@@ -494,7 +494,7 @@ while ($true) {
     } elseif ($choice -eq '3') {
         break
     } else {
-        Write-Host 'Choose 1, 2, or 3.'
+        Write-Host 'Choose 1, 2, or 3.' -ForegroundColor Red
         Start-Sleep -Seconds 1
     }
 }
