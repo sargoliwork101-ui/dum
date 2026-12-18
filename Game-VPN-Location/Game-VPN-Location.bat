@@ -71,7 +71,7 @@ function Write-NetworkSnapshot([string]$Stage, [string]$VpnProfileName) {
         }
     } catch { Write-Log ('IPv4 DEFAULT/SPLIT ROUTE READ FAIL: ' + $Stage + ' | ' + $_.Exception.Message) }
     try {
-        $routes6 = @(Get-NetRoute -AddressFamily IPv6 -DestinationPrefix '::/0' -ErrorAction Stop | Sort-Object RouteMetric | Select-Object -First 8)
+        $routes6 = @(Get-NetRoute -AddressFamily IPv6 -ErrorAction Stop | Where-Object { $_.DestinationPrefix -eq '::/0' } | Sort-Object RouteMetric | Select-Object -First 8)
         foreach ($route in $routes6) {
             $iface = Get-NetIPInterface -InterfaceIndex $route.InterfaceIndex -AddressFamily IPv6 -ErrorAction SilentlyContinue | Select-Object -First 1
             $alias = if ($iface) { $iface.InterfaceAlias } else { 'unknown' }
@@ -380,6 +380,50 @@ function Request-OpenVpnElevation {
     }
 }
 
+function Install-OpenVpnOfficialMsi {
+    $manifestRoot = 'https://api.github.com/repos/microsoft/winget-pkgs/contents/manifests/o/OpenVPNTechnologies/OpenVPN'
+    $msiPath = Join-Path $env:TEMP ('GameLoc-OpenVPN-Installer-' + [Guid]::NewGuid().ToString('N') + '.msi')
+    try {
+        if (-not [Environment]::Is64BitOperatingSystem) { throw 'The direct-install fallback currently supports 64-bit Windows only.' }
+        Write-Host 'Resolving the current OpenVPN Community x64 installer from the official WinGet manifest...' -ForegroundColor Cyan
+        $versionDirs = @(Invoke-RestMethod -Uri $manifestRoot -TimeoutSec 25 -Headers @{ 'User-Agent' = 'Game-VPN-Location' } -ErrorAction Stop | Where-Object { $_.type -eq 'dir' -and $_.name -match '^\d+(?:\.\d+)+$' })
+        $latest = $versionDirs | Sort-Object { [version]$_.name } -Descending | Select-Object -First 1
+        if (-not $latest) { throw 'No valid OpenVPN version directory was returned by GitHub.' }
+        $version = [string]$latest.name
+        $manifestUrl = 'https://raw.githubusercontent.com/microsoft/winget-pkgs/master/manifests/o/OpenVPNTechnologies/OpenVPN/' + $version + '/OpenVPNTechnologies.OpenVPN.installer.yaml'
+        $manifest = (Invoke-WebRequest -Uri $manifestUrl -UseBasicParsing -TimeoutSec 25 -ErrorAction Stop).Content
+        $installerMatch = [regex]::Match($manifest, '(?ms)- Architecture: x64\s+InstallerUrl:\s*(https://\S+)\s+InstallerSha256:\s*([A-Fa-f0-9]{64})')
+        if (-not $installerMatch.Success) { throw 'The x64 installer URL/SHA256 entry could not be parsed from the official manifest.' }
+        $installerUrl = [string]$installerMatch.Groups[1].Value
+        $expectedHash = [string]$installerMatch.Groups[2].Value.ToUpperInvariant()
+        $uri = [uri]$installerUrl
+        if ($uri.Scheme -ne 'https' -or $uri.Host -ne 'swupdate.openvpn.org') { throw ('Refusing installer URL outside the official OpenVPN download host: ' + $installerUrl) }
+        Write-Log ('OPENVPN DIRECT INSTALL: version=' + $version + ' | url=' + $installerUrl)
+        Write-Host ('Downloading official OpenVPN Community ' + $version + ' MSI; verifying its manifest SHA256...') -ForegroundColor Cyan
+        Invoke-WebRequest -Uri $installerUrl -UseBasicParsing -OutFile $msiPath -TimeoutSec 120 -ErrorAction Stop
+        $actualHash = (Get-FileHash -LiteralPath $msiPath -Algorithm SHA256 -ErrorAction Stop).Hash.ToUpperInvariant()
+        if ($actualHash -ne $expectedHash) { throw ('Installer SHA256 mismatch. Expected ' + $expectedHash + ', received ' + $actualHash) }
+        Write-Log ('OPENVPN DIRECT INSTALL HASH OK: version=' + $version + ' | sha256=' + $actualHash)
+        $msiexec = Join-Path $env:SystemRoot 'System32\msiexec.exe'
+        $arguments = '/i "' + $msiPath + '" /qn /norestart'
+        $process = Start-Process -FilePath $msiexec -ArgumentList $arguments -Wait -PassThru -WindowStyle Hidden -ErrorAction Stop
+        Write-Log ('OPENVPN DIRECT MSI EXIT: ' + $process.ExitCode)
+        if ($process.ExitCode -notin @(0, 3010)) { throw ('Official MSI returned exit code ' + $process.ExitCode) }
+        Start-Sleep -Seconds 2
+        $exe = Find-OpenVpnExecutable
+        if (-not $exe) { throw 'MSI completed but openvpn.exe was not found in the standard install paths.' }
+        Log-OpenVpnClientInfo $exe
+        Write-Host ('OpenVPN Community installed and verified: ' + $exe) -ForegroundColor Green
+        return $exe
+    } catch {
+        Write-Log ('OPENVPN DIRECT INSTALL FAIL: ' + $_.Exception.Message)
+        Write-Host ('Official direct install failed: ' + $_.Exception.Message) -ForegroundColor Red
+        return $null
+    } finally {
+        Remove-Item -LiteralPath $msiPath -Force -ErrorAction SilentlyContinue
+    }
+}
+
 function Ensure-OpenVpnExecutable {
     $exe = Find-OpenVpnExecutable
     if (-not $exe) {
@@ -398,22 +442,67 @@ function Ensure-OpenVpnExecutable {
     }
     Write-Host 'Installing OpenVPN Community. Windows may request administrator approval...' -ForegroundColor Cyan
     Write-Log 'OPENVPN INSTALL: winget install OpenVPNTechnologies.OpenVPN'
-    & $winget.Source install --id OpenVPNTechnologies.OpenVPN --exact --source winget --accept-source-agreements --accept-package-agreements
+    $installOutput = @(& $winget.Source install --id OpenVPNTechnologies.OpenVPN --exact --source winget --accept-source-agreements --accept-package-agreements 2>&1)
     $installCode = $LASTEXITCODE
+    foreach ($line in $installOutput) { Write-Log ('WINGET: ' + ([string]$line).Trim()) }
     Write-Log ('OPENVPN INSTALL EXIT: ' + $installCode)
     if ($installCode -ne 0) {
-        Write-Host ('OpenVPN installation did not finish (winget exit ' + $installCode + ').') -ForegroundColor Red
+        $hexBytes = [BitConverter]::GetBytes([int]$installCode)
+        $hexUnsigned = [BitConverter]::ToUInt32($hexBytes, 0)
+        $hexCode = '0x' + $hexUnsigned.ToString('X8')
+        Write-Host ('WinGet installation failed (exit ' + $installCode + ', ' + $hexCode + ').') -ForegroundColor Red
+        $directAnswer = Read-Host 'Try the official OpenVPN x64 MSI directly, validating its SHA256 against the WinGet GitHub manifest? (Y/N)'
+        if ($directAnswer -match '^(?i:y|yes)$') { return (Install-OpenVpnOfficialMsi) }
         return $null
     }
     Start-Sleep -Seconds 2
     $exe = Find-OpenVpnExecutable
-    if (-not $exe) { Write-Host 'OpenVPN was installed, but openvpn.exe was not found. Restart this BAT and try again.' -ForegroundColor Red; return $null }
+    if (-not $exe) {
+        Write-Host 'WinGet reported success, but openvpn.exe was not found.' -ForegroundColor Red
+        $directAnswer = Read-Host 'Try the official OpenVPN x64 MSI directly and verify its SHA256? (Y/N)'
+        if ($directAnswer -match '^(?i:y|yes)$') { return (Install-OpenVpnOfficialMsi) }
+        return $null
+    }
     Write-Host ('OpenVPN ready: ' + $exe) -ForegroundColor Green
     Log-OpenVpnClientInfo $exe
     return $exe
 }
 
+function Get-UsableOpenVpnExecutable($Result) {
+    foreach ($candidate in @($Result)) {
+        if ($candidate -is [string] -and -not [string]::IsNullOrWhiteSpace($candidate)) {
+            $candidatePath = $candidate.Trim()
+            if (Test-Path -LiteralPath $candidatePath -PathType Leaf) {
+                return (Resolve-Path -LiteralPath $candidatePath).Path
+            }
+        }
+    }
+    return $null
+}
+
+function Set-L2tpNatTCompatibility {
+    $path = 'HKLM:\SYSTEM\CurrentControlSet\Services\PolicyAgent'
+    $name = 'AssumeUDPEncapsulationContextOnSendRule'
+    try {
+        $existing = Get-ItemProperty -LiteralPath $path -Name $name -ErrorAction SilentlyContinue
+        $oldValue = if ($existing) { [int]$existing.$name } else { 0 }
+        if ($oldValue -eq 2) {
+            Write-Log 'L2TP NAT-T SETTING: already set to 2'
+            return [pscustomobject]@{ Ok = $true; Changed = $false; Error = '' }
+        }
+        New-ItemProperty -LiteralPath $path -Name $name -Value 2 -PropertyType DWord -Force -ErrorAction Stop | Out-Null
+        Write-Log ('L2TP NAT-T SETTING CHANGED: old=' + $oldValue + ' new=2 path=' + $path)
+        return [pscustomobject]@{ Ok = $true; Changed = $true; Error = '' }
+    } catch {
+        Write-Log ('L2TP NAT-T SETTING FAIL: ' + $_.Exception.Message)
+        return [pscustomobject]@{ Ok = $false; Changed = $false; Error = $_.Exception.Message }
+    }
+}
+
 function Start-OpenVpnRelay($Server, [string]$Executable) {
+    if (-not $Executable -or -not (Test-Path -LiteralPath $Executable -PathType Leaf)) {
+        return [pscustomobject]@{ Ok = $false; Error = 'OpenVPN executable was not found after installation/check: ' + $Executable; State = $null }
+    }
     $encoded = [string]$Server.OpenVPN_ConfigData_Base64
     if (-not $encoded) { return [pscustomobject]@{ Ok = $false; Error = 'This saved entry has no OpenVPN profile; refresh the online list first.'; State = $null } }
     try {
@@ -829,7 +918,8 @@ function Connect-Flow {
     $methodPlan = @()
     if ($methodChoice -eq '1') {
         if ($openVpnCount -gt 0) {
-            $openVpnExe = Ensure-OpenVpnExecutable
+            $openVpnResult = @(Ensure-OpenVpnExecutable)
+            $openVpnExe = Get-UsableOpenVpnExecutable $openVpnResult
             if ($openVpnExe) { $methodPlan += 'OpenVPN' }
             else { Write-Host 'OpenVPN is unavailable; automatic mode will try L2TP/IPsec next.' -ForegroundColor Yellow }
         } else {
@@ -839,7 +929,8 @@ function Connect-Flow {
         Write-Host 'Automatic mode recommendation: OpenVPN first, L2TP/IPsec only as fallback.' -ForegroundColor Green
     } elseif ($methodChoice -eq '2') {
         if ($openVpnCount -eq 0) { Write-Host 'OpenVPN profiles are unavailable. Refresh the online list, or select Auto/L2TP.' -ForegroundColor Red; return }
-        $openVpnExe = Ensure-OpenVpnExecutable
+        $openVpnResult = @(Ensure-OpenVpnExecutable)
+        $openVpnExe = Get-UsableOpenVpnExecutable $openVpnResult
         if (-not $openVpnExe) { Write-Host 'OpenVPN is not ready; no connection was attempted.' -ForegroundColor Red; return }
         $methodPlan = @('OpenVPN')
     } elseif ($methodChoice -eq '3') {
@@ -866,6 +957,8 @@ function Connect-Flow {
     Write-NetworkSnapshot 'PRE-CONNECT' ''
     $connectedServer = $null
     $connectedOpenVpnState = $null
+    $consecutiveL2tp789 = 0
+    $l2tp789PromptShown = $false
 
     foreach ($method in $methodPlan) {
         $useOpenVpn = ($method -eq 'OpenVPN')
@@ -947,6 +1040,7 @@ function Connect-Flow {
             foreach ($line in $dialOutput) { Write-Host $line; Write-Log ('RASDIAL: ' + $line) }
             $state = (Get-VpnConnection -Name $profileName -ErrorAction SilentlyContinue).ConnectionStatus
             Write-Log ('RAS RESULT: server=' + $server.IP + ' | exitCode=' + $dialCode + ' | profileState=' + $state)
+            if ($dialCode -eq 789) { $consecutiveL2tp789++ } else { $consecutiveL2tp789 = 0 }
             if ($dialCode -eq 0 -and $state -eq 'Connected') {
                 Write-Host 'Windows reports Connected. Waiting 5 seconds for VPN routes and DNS to settle...' -ForegroundColor Yellow
                 Write-Log ('VPN STABILIZATION WAIT: ' + $server.IP + ' | seconds=5')
@@ -983,6 +1077,38 @@ function Connect-Flow {
             & rasdial.exe $profileName /disconnect | Out-Null
             Remove-VpnConnection -Name $profileName -Force -ErrorAction SilentlyContinue
             Write-Log ('RELAY ATTEMPT END: protocol=L2TP/IPsec | ip=' + $server.IP + ' | result=failed | elapsedMs=' + [math]::Round(((Get-Date) - $attemptStarted).TotalMilliseconds))
+            if ($method -eq 'L2TP/IPsec' -and $consecutiveL2tp789 -ge 3 -and -not $l2tp789PromptShown) {
+                $l2tp789PromptShown = $true
+                Write-Host ''
+                Write-Host 'Three relays in a row returned Windows RAS error 789 during IPsec negotiation.' -ForegroundColor Red
+                Write-Host 'This is not the saved IP cache; common causes are blocked UDP 500/4500, NAT-T, or server-side IPsec negotiation.' -ForegroundColor Yellow
+                Write-Host '1. Stop this scan (recommended)' -ForegroundColor Cyan
+                Write-Host '2. Continue testing all remaining relays (may take a long time)' -ForegroundColor Cyan
+                Write-Host '3. Set optional Windows NAT-T compatibility value to 2 and stop (requires restart)' -ForegroundColor DarkYellow
+                $ras789Choice = Read-Host 'Choose 1, 2, or 3 [1]'
+                if (-not $ras789Choice) { $ras789Choice = '1' }
+                if ($ras789Choice -eq '2') {
+                    Write-Log 'RAS 789 HANDLING: user chose to continue remaining relays'
+                    $consecutiveL2tp789 = 0
+                    continue
+                } elseif ($ras789Choice -eq '3') {
+                    $natResult = Set-L2tpNatTCompatibility
+                    if ($natResult.Ok -and $natResult.Changed) {
+                        Write-Host 'The Windows NAT-T value was set. Restart Windows before another L2TP attempt.' -ForegroundColor Yellow
+                        Write-Log 'RAS 789 HANDLING: NAT-T compatibility value changed; scan stopped for restart'
+                    } elseif ($natResult.Ok) {
+                        Write-Host 'The NAT-T value is already 2; changing it again would not help. Try another network or OpenVPN.' -ForegroundColor Yellow
+                        Write-Log 'RAS 789 HANDLING: NAT-T compatibility already set; scan stopped'
+                    } else {
+                        Write-Host ('Could not change the Windows setting: ' + $natResult.Error) -ForegroundColor Red
+                        Write-Log 'RAS 789 HANDLING: registry setting failed; scan stopped'
+                    }
+                    break
+                } else {
+                    Write-Log 'RAS 789 HANDLING: user stopped repetitive L2TP scan'
+                    break
+                }
+            }
         }
         Write-Log ('METHOD PASS END: ' + $method + ' | result=' + $(if ($connectedServer) { 'connected' } else { 'no verified relay' }))
         if ($connectedServer) { break }
