@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v7.0 (V2Ray + Quick Connect + Deep Scan + Location Changer)
+title Arena.ai - Auto Proxy v7.1 (V2Ray + Quick Connect + Deep Scan + Location Changer)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,10 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v7.0 V2RAY: V2Ray servers (VLESS Reality, Trojan, VMess, Shadowsocks,
+rem  - NEW v7.1 SPEED CHECK: the best working servers are also timed on a real
+rem      download. A server too slow to open a page is not picked (it can take
+rem      minutes even when the small checks pass) - the search just goes on.
+rem  - v7.0 V2RAY: V2Ray servers (VLESS Reality, Trojan, VMess, Shadowsocks,
 rem      Hysteria2) from lists made for users in Iran are tested FIRST, with the
 rem      official Xray-core engine (downloaded once, about 16 MB, SHA-256 checked).
 rem      It listens only on 127.0.0.1 and the browser uses it like a proxy. Some
@@ -333,7 +336,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v7.0%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v7.1%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -607,9 +610,11 @@ start "" "%BROWSER%" -profile "%PROFILE%" -no-remote %FFARGS%
 
 :STARTED_ASK
 set /a SHOWNUM=%IDX%+1
+set "SHOWPX=%PROXY%"
+if /i "%PSRC:~0,7%"=="xray://" set "SHOWPX=V2Ray server - see its details above"
 echo.
 echo ============================================================
-echo  NOW CHECK THE %KY%%BROWSERNAME%%K0% WINDOW  ^(candidate %SHOWNUM%: %KC%%PROXY%%K0%^)
+echo  NOW CHECK THE %KY%%BROWSERNAME%%K0% WINDOW  ^(candidate %SHOWNUM%: %KC%!SHOWPX!%K0%^)
 if defined INFOLINE echo  %KD%Connection:%K0% %KW%%INFOLINE%%K0%
 echo ============================================================
 echo  Give it up to 30 seconds. If Cloudflare shows a checkbox, tick it
@@ -1170,9 +1175,10 @@ function Test-Batch {
         param($curl, $px, $fav, $root, $ua, $titleRx, $chalRx, $ctl, $root2, $titleRx2, $chalRx2, $tm, $geo)
         if ($ctl.Stop) { return 'SKIP' }
         function Check-Root($rootUrl, $tRx, $cRx) {
-            $c = '000'; $clean = '0'; $chal = '0'
+            $c = '000'; $clean = '0'; $chal = '0'; $unfinished = $false
             try {
                 $raw = & $curl -sL --range 0-65535 --connect-timeout $tm[0] --max-time $tm[3] -x $px -A $ua -w "`n__CODE__:%{http_code}|%{url_effective}" $rootUrl 2>$null
+                $unfinished = ($LASTEXITCODE -eq 28)
                 $body = ($raw -join "`n")
                 $mm = [regex]::Match($body, '__CODE__:(\d{3})')
                 if ($mm.Success) { $c = $mm.Groups[1].Value }
@@ -1185,23 +1191,25 @@ function Test-Batch {
                 if (($head + $tail) -match $cRx -or $c -eq '403' -or $c -eq '429') { $chal = '1' }
                 if ($chal -eq '1') { $clean = '0' }
             } catch {}
-            return @($c, $clean, $chal)
+            $slow = '0'; if ($unfinished -and ($c -eq '200' -or $c -eq '206')) { $slow = '1' }
+            return @($c, $clean, $chal, $slow)
         }
         $o1 = & $curl -s -o NUL -w "%{http_code} %{time_total}" --connect-timeout $tm[0] --max-time $tm[1] -x $px -A $ua $fav 2>$null
         $parts = ("$o1" -split ' ')
         $code = $parts[0]
         $t1 = $parts[1]
-        $ok204 = '0'; $rootCode = '000'; $rootClean = '0'; $rootChal = '0'
+        $ok204 = '0'; $rootCode = '000'; $rootClean = '0'; $rootChal = '0'; $slow = '0'
         if ($ctl.Stop) { return 'SKIP' }
         if (@('200','204','301','302','303','307','308','403') -contains $code) {
             $o2 = & $curl -s -o NUL -w "%{http_code}" --connect-timeout $tm[0] --max-time $tm[2] -x $px 'https://www.gstatic.com/generate_204' 2>$null
             if ("$o2" -eq '204') { $ok204 = '1' }
             $r1 = Check-Root $root $titleRx $chalRx
-            $rootCode = $r1[0]; $rootClean = $r1[1]; $rootChal = $r1[2]
+            $rootCode = $r1[0]; $rootClean = $r1[1]; $rootChal = $r1[2]; $slow = $r1[3]
             if ($root2 -and $rootChal -ne '1') {
                 # BOTH sites: the proxy must also deliver the second site's real page
                 $r2 = Check-Root $root2 $titleRx2 $chalRx2
                 if ($r2[2] -eq '1') { $rootChal = '1' }
+                if ($r2[3] -eq '1') { $slow = '1' }
                 if ($r2[1] -ne '1') { $rootClean = '0' }
             }
             if ($rootChal -eq '1') { $rootClean = '0' }
@@ -1213,7 +1221,7 @@ function Test-Batch {
             $gm = [regex]::Match($gj, '"countryCode"\s*:\s*"([A-Z]{2})"'); if ($gm.Success) { $cc = $gm.Groups[1].Value }
             $gm = [regex]::Match($gj, '"country"\s*:\s*"([^"|]*)"'); if ($gm.Success) { $cn = $gm.Groups[1].Value }
         }
-        return "$code|$t1|$ok204|$rootCode|$rootClean|$rootChal|$cc|$cn"
+        return "$code|$t1|$ok204|$rootCode|$rootClean|$rootChal|$cc|$cn|$slow"
     }
     $nThreads = [Math]::Max(1, [Math]::Min($Threads, $candList.Count))
     $pool = [RunspaceFactory]::CreateRunspacePool(1, $nThreads)
@@ -1290,6 +1298,8 @@ function Test-Batch {
         if ($rootClean) { $score -= 2.0 }
         elseif ($rootChal) { $score += 4.0 }
         else { $score += 1.0 }
+        $tooSlow = ($f.Count -ge 9 -and $f[8] -eq '1')
+        if ($tooSlow) { $score += 3.0 }
         $exitCc = ''; $exitCn = ''
         if ($f.Count -ge 8) { $exitCc = $f[6]; $exitCn = $f[7] }
         if ($pair.C.Proto -eq 'xray' -and -not (Test-ExitCountry $exitCc)) { continue }
@@ -1307,6 +1317,7 @@ function Test-Batch {
             RootChallenge = $rootChal
             Score         = $score
             TcpMs         = $pair.C.TcpMs
+            TooSlow       = $tooSlow
         }
     }
     try { $pool.Close() } catch {}
@@ -1453,10 +1464,13 @@ function Test-BrowserCandidate($r) {
 #     user "did it open?" and can jump to the next candidate in one key.
 function Select-Verified {
     param([array]$Pool)
-    $sorted = @($Pool | Sort-Object -Property $V2First, Score)
+    if (@($Pool | Where-Object { $_.RootClean -and (Test-Timed $_) }).Count -eq 0) {
+        Measure-Speed @($Pool | Where-Object { $_.RootClean -and $null -eq (Get-SpeedKB $_) } | Sort-Object -Property $TimeOrder | Select-Object -First 8)
+    }
+    $sorted = @($Pool | Where-Object { -not (Test-Slow $_) } | Sort-Object -Property $Ranking)
     $canBrowserTest = ($Browser -and (Test-Path $Browser))
 
-    $rootCandidate = @($sorted | Where-Object { $_.RootClean } | Select-Object -First 1)
+    $rootCandidate = @($sorted | Where-Object { $_.RootClean -and (Test-Timed $_) } | Select-Object -First 1)
     if ($rootCandidate.Count -gt 0) {
         $r = $rootCandidate[0]
         if ($canBrowserTest -and -not $script:BrowserFailed.ContainsKey($r.Url) -and $script:BrowserTestsDone -lt $script:BrowserTestCap) {
@@ -1478,7 +1492,10 @@ function Select-Verified {
         $script:BrowserTestsDone++
         Info ("[*] Real-Chrome test " + $script:BrowserTestsDone + "/" + $script:BrowserTestCap + ": " + (Get-ShowName $r) + " (up to ~30s)...")
         $ok = Test-BrowserCandidate $r
-        if ($ok) { return New-Object PSObject -Property @{ Pick = $r; Grade = 'BROWSER_VERIFIED' } }
+        if ($ok) {
+            Measure-Speed @($r)
+            if (-not (Test-Slow $r)) { return New-Object PSObject -Property @{ Pick = $r; Grade = 'BROWSER_VERIFIED' } }
+        }
         $script:BrowserFailed[$r.Url] = $true
     }
     return $null
@@ -1486,7 +1503,7 @@ function Select-Verified {
 
 function Finish-With {
     param($Pick, [array]$Pool, [string]$Grade)
-    $sorted = @($Pool | Sort-Object -Property $V2First, Score)
+    $sorted = @($Pool | Sort-Object -Property $Ranking)
     Write-Host ''
     Info '=== Candidate proxies (best first) ===' 'Green'
     $n = 0
@@ -1496,6 +1513,8 @@ function Finish-With {
         if ($r.RootClean) { $rs = 'real-page OK' }
         elseif ($r.RootChallenge) { $rs = 'Cloudflare challenge' }
         else { $rs = 'page unknown' }
+        $k = Get-SpeedKB $r
+        if ($null -ne $k -and $k -ge 0) { $rs = $rs + ', ' + (Format-Speed $k) }
         Write-Host ("  {0}  {1}s  page: {2} (HTTP {3})" -f (Get-ShowName $r), $r.TimeSec.ToString('0.00', $Invariant), $rs, $r.RootCode)
     }
     if ($Grade -eq 'BROWSER_VERIFIED') { $gtxt = ('PASSED the real-Chrome ' + $SiteHost + ' test') }
@@ -1503,6 +1522,7 @@ function Finish-With {
     else { $gtxt = 'BEST EFFORT only (not fully verified - see note in launcher)' }
     Info ("[*] Selected: " + (Get-ShowName $Pick)) 'Green'
     Info ("[*] Verification: " + $gtxt) 'Green'
+    if (Test-Slow $Pick) { Info '[!] This one is SLOW - pages may not open. Press N in the launcher to try the next one.' 'Yellow' }
 
     $newLines = @($Pick.Url) + @($sorted | ForEach-Object { $_.Url })
     $oldLines = @()
@@ -1526,7 +1546,7 @@ function Finish-With {
     Info ("[*] " + $candUrls.Count + " candidate(s) ready - if the site does not open, the launcher can try the next one instantly.")
     # v1 failover files are no longer used (IP must stay stable for Cloudflare)
     try { Remove-Item (Join-Path $dir1 'proxy.pac'), (Join-Path $dir1 'proxy_pac_url.txt') -Force -ErrorAction SilentlyContinue } catch {}
-    Update-SavedFile -Good @($Pool | Where-Object { (Is-Proven $_) -and ($_.Tier -eq $null -or $_.Tier -ge 1) -and $_.BrowserOK -ne $false })
+    Update-SavedFile -Good @($Pool | Where-Object { (Is-Proven $_) -and ($_.Tier -eq $null -or $_.Tier -ge 1) -and $_.BrowserOK -ne $false -and -not (Test-Slow $_) })
     Exit-Search 0
 }
 
@@ -2037,6 +2057,7 @@ function Finish-TopList {
             elseif ($rootChal) { $tier = 0; $status = 'Blocked / challenge page' }
             else { $tier = 0; $status = ('Answers, but ' + $SiteName + ' is NOT reachable through it') }
         }
+        $unfinished = [bool]($r -and $r.TooSlow)
         $cat = 'DEAD'; $catRank = 5
         if ($rootChal) { $cat = 'BLOCKED'; $catRank = 4 }
         elseif ($tier -eq 3 -and $pingItem.TcpMs -le 250 -and $secs -le 1.5) { $cat = 'EXCELLENT'; $catRank = 1 }
@@ -2047,14 +2068,26 @@ function Finish-TopList {
             Code = $code; TimeSec = $secs; Verified = $ver; RootCode = $rootCode
             RootClean = $rootClean; RootChallenge = $rootChal; Score = $score
             Country = $country; CountryCode = $ccode; Tier = $tier
-            IsSuggested = $suggested; Status = $status; Cat = $cat; CatRank = $catRank; BrowserOK = $null; BrowserNote = ''
+            IsSuggested = $suggested; Status = $status; Cat = $cat; CatRank = $catRank; BrowserOK = $null; BrowserNote = ''; TooSlow = $unfinished
         })
+    }
+
+    # ---- time a real download on the best working ones ----
+    Measure-Speed @($display | Where-Object { $_.CatRank -le 2 } | Sort-Object -Property $TimeOrder | Select-Object -First 16)
+    foreach ($it in $display) {
+        $k = Get-SpeedKB $it
+        if ($null -eq $k -or $k -lt 0) {
+            if ($it.TooSlow -and $it.CatRank -le 2) { $it.Cat = 'USABLE'; $it.CatRank = 3; $it.Tier = 1; $it.IsSuggested = $false; $it.Status = 'Slow - the page did not finish loading in the test' }
+            continue
+        }
+        if ($k -lt $MinKBs) { $it.Cat = 'USABLE'; $it.CatRank = 3; $it.Tier = 1; $it.IsSuggested = $false; $it.Status = 'Too slow - only ' + (Format-Speed $k) }
+        else { $it.Status = $it.Status + ', ' + (Format-Speed $k) }
     }
 
     # ---- real-browser check of the best candidates (curl success does not always mean a browser works) ----
     if ($Browser -and (Test-Path $Browser)) {
         $nCheck = 12; if ($Grouped) { $nCheck = 60 }
-        $cands = @($display | Where-Object { $_.CatRank -le 3 } | Sort-Object -Property $V2First, @{ Expression = { $_.Tier }; Descending = $true }, @{ Expression = { $_.Score }; Descending = $false } | Select-Object -First $nCheck)
+        $cands = @($display | Where-Object { $_.CatRank -le 3 -and -not (Test-Slow $_) } | Sort-Object -Property $V2First, @{ Expression = { $_.Tier }; Descending = $true }, @{ Expression = { $_.Score }; Descending = $false } | Select-Object -First $nCheck)
         if ($cands.Count -gt 0) {
             $estMin = [int][Math]::Ceiling($cands.Count * $Sites.Count * 30 / 4 / 60)
             Write-Host ''
@@ -2068,6 +2101,7 @@ function Finish-TopList {
                     if ($it.BrowserOK) {
                         $it.Cat = 'VERIFIED'; $it.CatRank = 0
                         $it.Status = ('VERIFIED - ' + $SiteName + ' really opened in a browser')
+                        if (Test-Timed $it) { $k = Get-SpeedKB $it; if ($k -ge 0) { $it.Status = ('VERIFIED in a browser, ' + (Format-Speed $k)) } }
                     } else {
                         $it.Cat = 'USABLE'; $it.CatRank = 3
                         $it.Status = ('Browser test failed - ' + $it.BrowserNote)
@@ -2086,12 +2120,12 @@ function Finish-TopList {
         Info '    (real-browser check skipped: no Chromium browser was found)' 'DarkGray'
     }
 
-    if ($Grouped) { $display = @($display | Sort-Object -Property CatRank, $V2First, TcpMs) }
+    if ($Grouped) { $display = @($display | Sort-Object -Property CatRank, $V2First, $SpeedBand, TcpMs) }
     else {
-        $display = @(@($display | Where-Object { $_.Proto -eq 'xray' } | Sort-Object -Property $V2First, CatRank, TcpMs) +
+        $display = @(@($display | Where-Object { $_.Proto -eq 'xray' } | Sort-Object -Property $V2First, CatRank, $SpeedBand, TcpMs) +
             @($display | Where-Object { $_.Proto -ne 'xray' }))
     }
-    Update-SavedFile -Good @($display | Where-Object { (Is-Proven $_) -and $_.BrowserOK -ne $false })
+    Update-SavedFile -Good @($display | Where-Object { (Is-Proven $_) -and $_.BrowserOK -ne $false -and -not (Test-Slow $_) })
     if ($SaveFile -and ($script:LastAdded + $script:LastUpdated) -gt 0) {
         Info ('[*] Registered as OK in your saved list: ' + ($script:LastAdded + $script:LastUpdated) + ' proxies (' + $script:LastAdded + ' new) - ' + $SiteHost + ' really opened through them.') 'Green'
     }
@@ -2113,12 +2147,12 @@ function Finish-TopList {
 
     # My suggestion: best score among the strongest tier available
     $defaultItem = $null
-    $verOnes = @($display | Where-Object { $_.Proto -eq 'xray' -and (Get-OwnServers).ContainsKey([string]$_.Addr) -and $_.Tier -ge 2 -and $_.BrowserOK -ne $false } | Sort-Object Score | Select-Object -First 1)
-    if ($verOnes.Count -eq 0) { $verOnes = @($display | Where-Object { $_.BrowserOK -eq $true } | Sort-Object -Property $V2First, Score | Select-Object -First 1) }
+    $verOnes = @($display | Where-Object { $_.Proto -eq 'xray' -and (Get-OwnServers).ContainsKey([string]$_.Addr) -and $_.Tier -ge 2 -and $_.BrowserOK -ne $false } | Sort-Object -Property $Ranking | Select-Object -First 1)
+    if ($verOnes.Count -eq 0) { $verOnes = @($display | Where-Object { $_.BrowserOK -eq $true } | Sort-Object -Property $Ranking | Select-Object -First 1) }
     if ($verOnes.Count -gt 0) { $defaultItem = $verOnes[0] }
     if (-not $defaultItem) {
         foreach ($wantTier in @(3, 2, 1, 0)) {
-            $cand = @($display | Where-Object { $_.Tier -eq $wantTier -and $_.BrowserOK -ne $false } | Sort-Object -Property $V2First, Score | Select-Object -First 1)
+            $cand = @($display | Where-Object { $_.Tier -eq $wantTier -and $_.BrowserOK -ne $false } | Sort-Object -Property $Ranking | Select-Object -First 1)
             if ($cand.Count -gt 0) { $defaultItem = $cand[0]; break }
         }
     }
@@ -2629,12 +2663,21 @@ function Run-Quick {
     # failures are not deleted here: they move to the end of the saved list
     Update-SavedFile -Good $good -BadUrls $bad -DeleteBad $false
     if ($good.Count -eq 0) { Info '[!] No saved proxy works right now.' 'Yellow'; Exit-Search 1 }
-    $ranked = @($good | Sort-Object -Property $V2First, Score)
+    $order = @($good | Sort-Object -Property $TimeOrder)
+    for ($k = 0; $k -lt $order.Count -and $k -lt 16; $k += 8) {
+        Measure-Speed @($order[$k..([Math]::Min($k + 8, $order.Count) - 1)])
+        if (@($good | Where-Object { Test-Timed $_ }).Count -gt 0) { break }
+    }
+    if (@($good | Where-Object { Test-Timed $_ }).Count -eq 0) {
+        Info '[!] The saved proxies answer, but all are too slow right now.' 'Yellow'
+        Exit-Search 1
+    }
+    $ranked = @(@($good | Where-Object { Test-Timed $_ } | Sort-Object -Property $Ranking) + @($good | Where-Object { -not (Test-Timed $_) } | Sort-Object -Property $Ranking))
     $pick = $ranked[0]
     $grade = 'FALLBACK'
     if ($pick.RootClean) { $grade = 'ROOT_VERIFIED' }
     if ($Browser -and (Test-Path $Browser)) {
-        $first = @($ranked | Select-Object -First ([Math]::Min(4, $ranked.Count)))
+        $first = @($ranked | Where-Object { -not (Test-Slow $_) } | Select-Object -First 4)
         Info ('[*] Checking the best ' + $first.Count + ' in a real browser (' + $SiteHost + ')...') 'White'
         $bv = Verify-InBrowser $first 4 50
         $vOk = @($first | Where-Object { $bv.ContainsKey($_.Url) -and $bv[$_.Url].Ok })
@@ -2651,8 +2694,8 @@ function Diag-Fetch([string]$url, [string]$px) {
     $cargs = @('-sL', '-o', $tmp, '-w', '%{http_code}|%{time_total}|%{url_effective}', '--connect-timeout', '7', '--max-time', '18', '--range', '0-65535', '-A', $UA)
     if ($px) { $cargs += @('-x', $px) }
     $cargs += $url
-    $out = ''
-    try { $out = [string](& $CurlExe @cargs 2>$null) } catch {}
+    $out = ''; $unfinished = $false
+    try { $out = [string](& $CurlExe @cargs 2>$null); $unfinished = ($LASTEXITCODE -eq 28) } catch {}
     $f = $out.Split('|')
     $code = '000'; $secs = ''; $eff = ''
     if ($f.Count -ge 2) { $code = $f[0]; $secs = $f[1] }
@@ -2674,6 +2717,7 @@ function Diag-Fetch([string]$url, [string]$px) {
         $sec = ''
         try { $sec = ([double]::Parse($secs, $Invariant)).ToString('0.0', $Invariant) + 's' } catch {}
         $text = ('OK ' + $sec).Trim(); $color = 'Green'; $kind = 'ok'
+        if ($unfinished) { $text = 'TOO SLOW (not done)'; $color = 'Red'; $kind = 'slow' }
     }
     return @{ Text = $text; Color = $color; Kind = $kind }
 }
@@ -2704,7 +2748,8 @@ function Run-Diag {
         Write-Host $p.Text -ForegroundColor $p.Color
     }
     $brOk = $null; $brReason = ''
-    if ($Browser -and (Test-Path $Browser)) {
+    $slowSeen = (@($via.Values | Where-Object { $_.Kind -eq 'slow' }).Count -gt 0)
+    if (-not $slowSeen -and $Browser -and (Test-Path $Browser)) {
         Write-Host ''
         Info ('[*] Opening ' + $SiteHost + ' in a hidden browser through this proxy (up to about a minute)...') 'White'
         $item = New-Object PSObject -Property @{ Url = $Proxy }
@@ -2721,6 +2766,9 @@ function Run-Diag {
         Info '  * This proxy cannot reach normal HTTPS sites at all (dead, or HTTP-only). Press N for the next one.' 'Red'
     } elseif ($via['YouTube home page'].Kind -eq 'blocked' -or $via['YouTube quick check'].Kind -eq 'blocked') {
         Info '  * YouTube / Google blocks this proxy IP (very common for free proxies). Press N for the next one.' 'Red'
+    } elseif ($slowSeen) {
+        Info '  * This server is TOO SLOW: the page did not finish loading in 18 seconds, so a browser' 'Red'
+        Info '    cannot open it. Press N for the next one.' 'Red'
     } elseif ($via['Arena home page'].Kind -eq 'blocked') {
         Info '  * Arena (Cloudflare) blocks this proxy IP. Press N for the next one.' 'Red'
     } elseif ($brOk -eq $false) {
@@ -2775,12 +2823,13 @@ function Run-Info {
 
     # does it carry HTTPS traffic at all?
     $net = Diag-Fetch 'https://www.gstatic.com/generate_204' $px
-    $alive = $true
+    $alive = $true; $tooSlow = $false
     foreach ($st in $Sites) {
         $sr = Diag-Fetch $st.Root $px
         Write-Host ('Opens      : ' + (Fit-Text $st.Name 10)) -NoNewline
         Write-Host $sr.Text -ForegroundColor $sr.Color
         if ($sr.Kind -ne 'ok') { $alive = $false }
+        if ($sr.Kind -eq 'slow') { $tooSlow = $true }
     }
     Write-Host ('Internet   : ' + (Fit-Text 'Google' 10)) -NoNewline
     Write-Host $net.Text -ForegroundColor $net.Color
@@ -2814,17 +2863,18 @@ function Run-Info {
 
     # download speed (bit rate) through the proxy
     $mbit = $null; $kbs = 0; $ttfb = ''
-    if ($alive) {
+    if ($alive -or $tooSlow) {
         Write-Host 'Speed test : measuring the download speed (up to ~15 seconds)...' -ForegroundColor DarkGray
         foreach ($u in @('https://speed.cloudflare.com/__down?bytes=3000000', 'https://proof.ovh.net/files/1Mb.dat')) {
             $o = ''
-            try { $o = [string](& $CurlExe -s -o NUL -w '%{speed_download}|%{size_download}|%{time_starttransfer}|%{http_code}' --connect-timeout 6 --max-time 9 -x $px -A $UA $u 2>$null) } catch {}
+            $rc = 0
+            try { $o = [string](& $CurlExe -s -o NUL -w '%{speed_download}|%{size_download}|%{time_starttransfer}|%{http_code}' --connect-timeout 6 --max-time 9 -x $px -A $UA $u 2>$null); $rc = $LASTEXITCODE } catch {}
             $f = $o.Split('|')
             if ($f.Count -ge 4 -and $f[3] -eq '200') {
                 try {
                     $bytes = [double]::Parse($f[1], $Invariant)
                     $bps = [double]::Parse($f[0], $Invariant)
-                    if ($bytes -gt 50000 -and $bps -gt 0) {
+                    if ($bps -gt 0 -and ($bytes -gt 50000 -or $rc -eq 28)) {
                         $mbit = $bps * 8 / 1000000
                         $kbs = $bps / 1024
                         $ttfb = ([double]::Parse($f[2], $Invariant)).ToString('0.00', $Invariant)
@@ -2858,6 +2908,10 @@ function Run-Info {
     } catch {}
 
     Write-Host ''
+    if ($tooSlow -or ($mbit -ne $null -and $mbit -lt 0.25)) {
+        Info '[X] RESULT: TOO SLOW - the page would not open in your browser. Try the next one (N).' 'Red'
+        exit 1
+    }
     if (-not $alive) {
         if ($net.Kind -eq 'ok') { Info ('[X] RESULT: this proxy reaches the internet but NOT ' + $SiteHost + ' (filtered or blocked through it) - useless for you.') 'Red' }
         else { Info '[X] RESULT: this proxy did not carry an HTTPS request (it cannot even reach Google). Dead or blocked.' 'Red' }
@@ -2867,7 +2921,7 @@ function Run-Info {
         Info ('[X] RESULT: this proxy is located in ' + $g.Country + ' - the sites are filtered there too, it will not help.') 'Red'
         exit 1
     }
-    if ($mbit -ne $null -and $mbit -lt 0.3) { Info '[!] RESULT: it works but is very slow - pages may take a long time to load.' 'Yellow' }
+    if ($mbit -ne $null -and $mbit -lt 0.5) { Info '[!] RESULT: it works but is very slow - pages may take a long time to load.' 'Yellow' }
     else { Info '[OK] RESULT: the proxy carries HTTPS traffic.' 'Green' }
     exit 0
 }
@@ -2908,6 +2962,93 @@ $script:XrayMap = @{}; $script:XrayPorts = @{}; $script:XrayProc = $null
 $script:Own = $null
 # sort key: your own V2Ray servers, then other V2Ray servers, then classic proxies
 $V2First = @{ Expression = { if ($_.Proto -ne 'xray') { 2 } elseif ((Get-OwnServers).ContainsKey([string]$_.Addr)) { 0 } else { 1 } } }
+
+# ---------------- Download speed ----------------
+# A server can answer small requests and still be far too slow to open a page,
+# so the best working ones (V2Ray and classic) are also timed on a real download.
+$MinKBs = 50                # KB/s - slower than this, a page takes minutes
+$script:SpeedKB = @{}       # url -> KB/s (-1 = could not be measured)
+
+function Get-SpeedKB($r) { if (-not $r) { return $null }; return $script:SpeedKB[[string]$r.Url] }
+
+function Test-Slow($r) {
+    $k = Get-SpeedKB $r
+    return ($null -ne $k -and $k -ge 0 -and $k -lt $MinKBs)
+}
+
+# timed, and not too slow
+function Test-Timed($r) { return ($null -ne (Get-SpeedKB $r) -and -not (Test-Slow $r)) }
+
+function Format-Speed([double]$kb) {
+    if ($kb -ge 1024) { return (($kb / 1024).ToString('0.0', $Invariant) + ' MB/s') }
+    return (([int]$kb).ToString() + ' KB/s')
+}
+
+# ranking: too slow ones last (fastest of those first), V2Ray first, then speed
+# band (400+, 150+, 50+ KB/s, not timed yet), then the test score
+$SlowLast = @{ Expression = { if (Test-Slow $_) { 1 } else { 0 } } }
+$SlowFastest = @{ Expression = { if (Test-Slow $_) { -1 * (Get-SpeedKB $_) } else { 0 } } }
+$SpeedBand = @{ Expression = { $k = Get-SpeedKB $_; if ($null -eq $k -or $k -lt 0) { if ($_.TooSlow) { 4 } else { 3 } } elseif ($k -ge 400) { 0 } elseif ($k -ge 150) { 1 } else { 2 } } }
+$Ranking = @($SlowLast, $SlowFastest, $V2First, $SpeedBand, 'Score')
+# which ones to time first: your own, then those whose page finished, V2Ray first
+$TimeOrder = @(@{ Expression = { if ($_.Proto -eq 'xray' -and (Get-OwnServers).ContainsKey([string]$_.Addr)) { 0 } elseif ($_.TooSlow) { 2 } else { 1 } } }, $V2First, 'Score')
+
+# times a 400 KB download through each proxy, two at a time (results are kept)
+function Measure-Speed([array]$Items) {
+    $todo = @($Items | Where-Object { $_ -and -not $script:SpeedKB.ContainsKey([string]$_.Url) })
+    if ($todo.Count -eq 0) { return }
+    $xids = @($todo | Where-Object { [string]$_.Url -like 'xray://*' } | ForEach-Object { ([string]$_.Url).Substring(7) })
+    if ($xids.Count -gt 0) { Confirm-XrayPool $xids }
+    Info ('[*] Timing a real download through the best ' + $todo.Count + '...') 'White'
+    $job = {
+        param($curl, $px, $ua)
+        $timedOut = $false
+        foreach ($u in @('https://speed.cloudflare.com/__down?bytes=400000', 'https://proof.ovh.net/files/1Mb.dat')) {
+            $o = [string](& $curl -s -o NUL -w "%{http_code} %{size_download} %{time_starttransfer} %{time_total}" --connect-timeout 6 --max-time 8 -x $px -A $ua $u 2>$null)
+            $rc = $LASTEXITCODE
+            $f = $o.Split(' ')
+            if ($f.Count -lt 4) { continue }
+            if ($rc -eq 28) { if ([double]$f[1] -gt 0) { return ($f[1] + ' 0 8') }; $timedOut = $true; continue }
+            if ($f[0] -eq '200' -and [double]$f[1] -ge 100000) { return ($f[1] + ' ' + $f[2] + ' ' + $f[3]) }
+        }
+        if ($timedOut) { return '0 0 8' }
+        return ''
+    }
+    $pool = [RunspaceFactory]::CreateRunspacePool(1, 2)
+    $pool.Open()
+    $runs = @()
+    foreach ($it in $todo) {
+        $url = [string]$it.Url
+        if ($url -like 'xray://*') {
+            $id = $url.Substring(7)
+            if (-not $script:XrayPorts.ContainsKey($id)) { continue }
+            $px = 'socks5h://127.0.0.1:' + $script:XrayPorts[$id]
+        } else { $px = $url -replace '^socks5://', 'socks5h://' }
+        $ps = [PowerShell]::Create()
+        $ps.RunspacePool = $pool
+        [void]$ps.AddScript($job.ToString()).AddArgument($CurlExe).AddArgument($px).AddArgument($UA)
+        $runs += New-Object PSObject -Property @{ PS = $ps; Async = $ps.BeginInvoke(); Item = $it }
+    }
+    foreach ($run in $runs) {
+        $out = ''
+        try { $out = [string](@($run.PS.EndInvoke($run.Async)) | Select-Object -First 1) } catch {}
+        try { $run.PS.Dispose() } catch {}
+        $kb = -1
+        $f = $out.Split(' ')
+        if ($f.Count -ge 3) {
+            try {
+                $secs = [Math]::Max(0.2, [double]::Parse($f[2], $Invariant) - [double]::Parse($f[1], $Invariant))
+                $kb = [int]([double]::Parse($f[0], $Invariant) / 1024 / $secs)
+            } catch {}
+        }
+        $script:SpeedKB[[string]$run.Item.Url] = $kb
+        $txt = 'speed unknown'; $col = 'Gray'
+        if ($kb -ge 0) { $txt = Format-Speed $kb; $col = 'Green' }
+        if ($kb -ge 0 -and $kb -lt $MinKBs) { $txt = $txt + '  - too slow'; $col = 'DarkYellow' }
+        Write-Host ('    ' + (Get-ShowName $run.Item) + '  ->  ' + $txt) -ForegroundColor $col
+    }
+    try { $pool.Close() } catch {}
+}
 
 # V2Ray share-link lists. Tier 1 = published for users inside Iran (MahsaNet for
 # Hamrah-e Aval and Irancell, KoBaBi). Tier 2 = big lists that are checked from
@@ -3750,6 +3891,10 @@ function Find-V2Ray {
             $script:FallbackPool += $res
             $sel = Select-Verified $pool
             if ($sel) { Finish-With $sel.Pick $pool $sel.Grade }
+            if (@($script:SpeedKB.Keys | Where-Object { $_ -like 'xray://*' }).Count -ge 24) {
+                Info '[!] Only slow V2Ray servers so far - trying the classic lists too.' 'Yellow'
+                break
+            }
         }
         if ($script:StopRequested) { Info '    V2Ray test stopped by you.' 'Yellow'; break }
     }
@@ -3848,7 +3993,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v7.0: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v7.1: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
@@ -3937,7 +4082,7 @@ if ($Mode -eq 'fast' -and -not $WantCountry -and (Test-Path $CacheFile)) {
             $script:FallbackPool += $res
             $sel = Select-Verified $res
             if ($sel) { Finish-With $sel.Pick $res $sel.Grade }
-            Info ('[!] Saved proxies are reachable but did NOT pass the strict ' + $SiteName + ' page test.') 'Yellow'
+            Info ('[!] Saved proxies are reachable, but none passed the ' + $SiteName + ' page and speed test.') 'Yellow'
         }
         Info '[*] Searching fresh lists...' 'Yellow'
     }
@@ -3951,7 +4096,13 @@ Info '[*] Now the classic HTTP/SOCKS proxy lists...' 'White'
 Info '[*] Downloading all proxy lists in parallel...'
 Prefetch-Lists $sources
 $seen = @{}
+$srcN = 0
 foreach ($src in $sources) {
+    $srcN++
+    if ($srcN -gt 5 -and @($script:FallbackPool | Where-Object { $_.RootClean -and (Test-Slow $_) }).Count -gt 0) {
+        Info '[!] Nothing faster found - using the best of the slow ones.' 'Yellow'
+        break
+    }
     Info ("[*] Downloading fresh " + $src.Proto.ToUpper() + " list...")
     Write-Host ("    " + $src.Url)
     $txt = Download-List $src.Url
@@ -4008,7 +4159,8 @@ foreach ($src in $sources) {
 if ($script:FallbackPool.Count -gt 0) {
     $unique = @()
     $seenU = @{}
-    foreach ($r in @($script:FallbackPool | Sort-Object -Property $V2First, Score)) {
+    $byPage = @{ Expression = { if ($_.RootChallenge) { 2 } elseif ($_.RootClean) { 0 } else { 1 } } }
+    foreach ($r in @($script:FallbackPool | Sort-Object -Property (@($byPage) + $Ranking))) {
         if (-not $seenU.ContainsKey($r.Url)) { $seenU[$r.Url] = $true; $unique += $r }
     }
     Write-Host ''
