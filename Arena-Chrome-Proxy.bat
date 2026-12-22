@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v6.5 (Quick Connect + Deep Scan + Location Changer)
+title Arena.ai - Auto Proxy v7.0 (V2Ray + Quick Connect + Deep Scan + Location Changer)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,14 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v6.5: fresher validated proxy lists are tested FIRST (ProxyScrape, VPSLab,
+rem  - NEW v7.0 V2RAY: V2Ray servers (VLESS Reality, Trojan, VMess, Shadowsocks,
+rem      Hysteria2) from lists made for users in Iran are tested FIRST, with the
+rem      official Xray-core engine (downloaded once, about 16 MB, SHA-256 checked).
+rem      It listens only on 127.0.0.1 and the browser uses it like a proxy. Some
+rem      servers get TLS fragmentation. Classic HTTP/SOCKS proxies are still
+rem      tested afterwards. Your own V2Ray links put in Arena-My-Configs.txt next
+rem      to this file are tested before everything else and preferred if they work.
+rem  - v6.5: fresher validated proxy lists are tested FIRST (ProxyScrape, VPSLab,
 rem      Proxifly, IPLocate); mixed-protocol lists are read correctly; lists fall back to
 rem      jsDelivr mirrors if raw.githubusercontent.com is slow/blocked; a chosen country
 rem      loads its own ready-made lists first
@@ -66,6 +73,7 @@ rem  - NEW v4.0 speed: proxy lists download in parallel and proxies are
 rem      tested 30 at a time (no more slow one-process-per-proxy jobs)
 rem
 rem  SAFETY: Free proxies are NOT private. Use this window ONLY for arena.ai.
+rem  (The same is true for free public V2Ray servers: strangers run them.)
 rem  Never enter banking / important passwords through a free proxy, and if
 rem  Chrome ever shows a certificate warning, close the window immediately
 rem  and choose another proxy.
@@ -323,14 +331,16 @@ if defined WANTCC set "CCTXT=%WANTCC%"
 set "SCTXT=BROWSER"
 if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
-for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
+for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v5.0%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v7.0%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
 echo  %KD%Location:%K0% match %KY%%LOCTXT%%K0%  scope %KY%%SCTXT%%K0%  country %KY%%CCTXT%%K0%
 echo %KD%------------------------------------------------------------%K0%
+echo  %KM%V2Ray%K0% %KD%servers from Iran lists are tested first, then HTTP/SOCKS%K0%
+echo.
 echo  %KG%CONNECT NOW%K0%
 echo   %KY%[1]%K0% %KW%QUICK CONNECT%K0%  best saved proxy in seconds
 echo        %KD%no saved one works? it searches fresh by itself%K0%
@@ -418,16 +428,17 @@ if /i "%MODE%"=="saved" echo %KC%[*]%K0% Testing your saved proxies, best ping f
 if /i "%MODE%"=="deep" (
     echo [*] DEEP SCAN - no limits: reads every list COMPLETELY, pings EVERY proxy,
     echo     then tests ALL reachable ones on %TSTXT%. This can take 20 to 60+ minutes.
+    echo     All V2Ray servers are tested first, then the classic proxies.
     echo     Working proxies are saved to your list while it runs, so nothing is
     echo     lost if you stop it. Do not close this window.
     echo     %KY%Press S at any time%K0% to stop and use what was found so far.
 )
 if /i "%MODE%"=="top100" (
-    echo %KC%[*]%K0% SCAN: downloads all lists at once, measures the ping of hundreds of
-    echo     proxies and tests the best 100 in parallel. About 1 to 4 minutes.
+    echo %KC%[*]%K0% SCAN: V2Ray servers first, then all proxy lists at once. Measures the
+    echo     ping of hundreds and tests the best in parallel. About 2 to 6 minutes.
 )
 if /i "%MODE%"=="fast" (
-    echo %KC%[*]%K0% AUTO PICK: re-tests the last working proxies, then searches fresh.
+    echo %KC%[*]%K0% AUTO PICK: re-tests the last working ones, then V2Ray, then proxies.
 )
 if /i "%MODE%"=="full" (
     echo %KC%[*]%K0% AUTO PICK ^(fresh^): searching fresh proxies.
@@ -455,7 +466,9 @@ goto LAUNCH
 if defined BROWSER_CHOSEN goto BROWSER_READY
 echo.
 echo ============================================================
-echo  A proxy is ready: %PROXY%
+set "SHOWPX=%PROXY%"
+if /i "%PROXY:~0,7%"=="xray://" set "SHOWPX=V2Ray server - details above"
+echo  A proxy is ready: !SHOWPX!
 echo  Which browser / app should open %TSTXT%?
 echo ============================================================
 for /L %%I in (1,1,%BCOUNT%) do call echo   [%%I] %%BNAME_%%I%%
@@ -478,7 +491,9 @@ set "BROWSER_CHOSEN=1"
 :BROWSER_READY
 echo.
 echo ============================================================
-echo  Starting %BROWSERNAME% with proxy: %PROXY%
+set "SHOWPX=%PROXY%"
+if /i "%PROXY:~0,7%"=="xray://" set "SHOWPX=V2Ray engine - Xray"
+echo  Starting %BROWSERNAME% with proxy: !SHOWPX!
 echo ============================================================
 if "%GRADE%"=="BROWSER_VERIFIED" echo  Verification: PASSED - your browser really loaded the page
 if "%GRADE%"=="BROWSER_VERIFIED" echo  through this proxy during the test. This is the best result.
@@ -503,10 +518,29 @@ rem exit IP, so switching proxy mid-session (v1 behavior) caused endless
 rem "Just a moment" loops. One stable proxy per launch.
 
 :START_BROWSER
+rem ---- V2Ray server: start the local Xray engine, the browser uses 127.0.0.1 ----
+set "PSRC=%PROXY%"
+if /i "%PROXY:~0,7%"=="xray://" goto V2_CONNECT
+if exist "%WORKDIR%\xray_session.pid" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode stopv2 -WorkDir "%WORKDIR%"
+goto PROXY_READY
+:V2_CONNECT
+if exist "%WORKDIR%\connect.txt" del "%WORKDIR%\connect.txt" >nul 2>&1
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode connect -Proxy "%PSRC%" -ResultFile "%WORKDIR%\connect.txt" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -SaveFile "%SAVEFILE%"
+set "PROXY="
+if exist "%WORKDIR%\connect.txt" for /f "usebackq delims=" %%L in ("%WORKDIR%\connect.txt") do if not defined PROXY set "PROXY=%%L"
+if defined PROXY goto PROXY_READY
+set "PROXY=%PSRC%"
+echo.
+echo %KR%[X]%K0% This V2Ray server could not be started ^(see above^).
+echo     %KY%N%K0% = try the NEXT one now    %KD%Q%K0% = quit
+choice /c NQ /n /m "Your choice [N/Q]: "
+if errorlevel 2 exit /b 0
+goto NEXTPROXY
+:PROXY_READY
 rem ---- connection info + "dead on arrival" check for every proxy ----
 set "INFOLINE="
 if exist "%WORKDIR%\proxy_info.txt" del "%WORKDIR%\proxy_info.txt" >nul 2>&1
-"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode info -Proxy "%PROXY%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -Exclude "%EXCLIST%"
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode info -Proxy "%PROXY%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -Exclude "%EXCLIST%" -Source "%PSRC%" -SaveFile "%SAVEFILE%"
 set "INFORC=%errorlevel%"
 if exist "%WORKDIR%\proxy_info.txt" for /f "usebackq delims=" %%L in ("%WORKDIR%\proxy_info.txt") do set "INFOLINE=%%L"
 if "%INFORC%"=="0" goto START_BROWSER_GO
@@ -589,12 +623,12 @@ if errorlevel 4 goto DIAG_NOW
 if errorlevel 3 exit /b 0
 if errorlevel 2 goto NEXTPROXY
 rem User confirmed it works: remember THIS proxy at the top of the cache
-"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -Command "$p=$env:PROXY; $rest=@(); if(Test-Path $env:CACHE){$rest=@(Get-Content $env:CACHE | Where-Object { $_ -and $_ -ne $p })}; Set-Content -Path $env:CACHE -Value (@($p)+$rest) -Encoding ASCII; Set-Content -Path $env:RESULT -Value $p -Encoding ASCII"
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -Command "$p=$env:PSRC; $rest=@(); if(Test-Path $env:CACHE){$rest=@(Get-Content $env:CACHE | Where-Object { $_ -and $_ -ne $p })}; Set-Content -Path $env:CACHE -Value (@($p)+$rest) -Encoding ASCII; Set-Content -Path $env:RESULT -Value $p -Encoding ASCII"
 echo.
 echo %KG%[Saved]%K0% Great - this working proxy is now remembered for next time.
 echo  - This %BROWSERNAME% window has its OWN profile: your arena.ai login
 echo    in it is saved for the next runs.
-echo  - Closing that %BROWSERNAME% window = proxy OFF. Nothing else changed.
+echo  - Closing that %BROWSERNAME% window = proxy OFF ^(V2Ray stops too^).
 echo.
 timeout /t 6 /nobreak >nul
 exit /b 0
@@ -904,8 +938,11 @@ param(
     [string]$Scope = 'BROWSER',
     [string]$SaveFile = '',
     [string]$TestSite = 'YOUTUBE',
-    [string]$Exclude = ''
+    [string]$Exclude = '',
+    [string]$Source = '',
+    [int]$XrayPid = 0
 )
+$ScriptPath = $MyInvocation.MyCommand.Path
 
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference = 'SilentlyContinue'
@@ -1077,15 +1114,22 @@ function Test-StopKey {
 function Tcp-Filter {
     param([array]$Candidates, [int]$TimeoutMs = 2600)
     $pending = New-Object System.Collections.ArrayList
+    $alive = @()
     foreach ($c in $Candidates) {
-        $parts = $c.Addr.Split(':')
-        $client = New-Object System.Net.Sockets.TcpClient
+        if ($c.Proto -eq 'xray') {
+            # V2Ray: ping the real server (Hysteria2 uses UDP: no TCP ping possible)
+            $vi = $script:XrayMap[$c.Addr]
+            if (-not $vi) { continue }
+            if ($vi.Udp) { $alive += New-Object PSObject -Property @{ Proto = $c.Proto; Addr = $c.Addr; TcpMs = 999 }; continue }
+            $parts = @($vi.Host, $vi.Port)
+        } else { $parts = $c.Addr.Split(':') }
+        if (([string]$parts[0]).Contains(':')) { $client = New-Object System.Net.Sockets.TcpClient([System.Net.Sockets.AddressFamily]::InterNetworkV6) }
+        else { $client = New-Object System.Net.Sockets.TcpClient }
         $sw = [System.Diagnostics.Stopwatch]::StartNew()
         try { $async = $client.BeginConnect($parts[0], [int]$parts[1], $null, $null) }
         catch { try { $client.Close() } catch {}; continue }
         [void]$pending.Add((New-Object PSObject -Property @{ C = $c; Client = $client; Async = $async; SW = $sw }))
     }
-    $alive = @()
     $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
     while ($pending.Count -gt 0 -and [DateTime]::UtcNow -lt $deadline) {
         Start-Sleep -Milliseconds 10
@@ -1116,16 +1160,19 @@ function Test-Batch {
     $candList = @($Candidates)
     $script:LastBatchDone = @{}
     if ($candList.Count -eq 0) { return @() }
+    # V2Ray entries: one xray.exe gives each of them its own local SOCKS5 port
+    $xids = @($candList | Where-Object { $_.Proto -eq 'xray' } | ForEach-Object { $_.Addr })
+    if ($xids.Count -gt 0) { Confirm-XrayPool $xids }
     # Runs inside a runspace-pool thread (much lighter and faster than one
     # PowerShell process per proxy, so many proxies can be tested at once).
     $ctl = [hashtable]::Synchronized(@{ Stop = $false })
     $testScript = {
-        param($curl, $px, $fav, $root, $ua, $titleRx, $chalRx, $ctl, $root2, $titleRx2, $chalRx2)
+        param($curl, $px, $fav, $root, $ua, $titleRx, $chalRx, $ctl, $root2, $titleRx2, $chalRx2, $tm, $geo)
         if ($ctl.Stop) { return 'SKIP' }
         function Check-Root($rootUrl, $tRx, $cRx) {
             $c = '000'; $clean = '0'; $chal = '0'
             try {
-                $raw = & $curl -sL --range 0-65535 --connect-timeout 4 --max-time 12 -x $px -A $ua -w "`n__CODE__:%{http_code}|%{url_effective}" $rootUrl 2>$null
+                $raw = & $curl -sL --range 0-65535 --connect-timeout $tm[0] --max-time $tm[3] -x $px -A $ua -w "`n__CODE__:%{http_code}|%{url_effective}" $rootUrl 2>$null
                 $body = ($raw -join "`n")
                 $mm = [regex]::Match($body, '__CODE__:(\d{3})')
                 if ($mm.Success) { $c = $mm.Groups[1].Value }
@@ -1140,14 +1187,14 @@ function Test-Batch {
             } catch {}
             return @($c, $clean, $chal)
         }
-        $o1 = & $curl -s -o NUL -w "%{http_code} %{time_total}" --connect-timeout 4 --max-time 8 -x $px -A $ua $fav 2>$null
+        $o1 = & $curl -s -o NUL -w "%{http_code} %{time_total}" --connect-timeout $tm[0] --max-time $tm[1] -x $px -A $ua $fav 2>$null
         $parts = ("$o1" -split ' ')
         $code = $parts[0]
         $t1 = $parts[1]
         $ok204 = '0'; $rootCode = '000'; $rootClean = '0'; $rootChal = '0'
         if ($ctl.Stop) { return 'SKIP' }
         if (@('200','204','301','302','303','307','308','403') -contains $code) {
-            $o2 = & $curl -s -o NUL -w "%{http_code}" --connect-timeout 4 --max-time 7 -x $px 'https://www.gstatic.com/generate_204' 2>$null
+            $o2 = & $curl -s -o NUL -w "%{http_code}" --connect-timeout $tm[0] --max-time $tm[2] -x $px 'https://www.gstatic.com/generate_204' 2>$null
             if ("$o2" -eq '204') { $ok204 = '1' }
             $r1 = Check-Root $root $titleRx $chalRx
             $rootCode = $r1[0]; $rootClean = $r1[1]; $rootChal = $r1[2]
@@ -1159,18 +1206,33 @@ function Test-Batch {
             }
             if ($rootChal -eq '1') { $rootClean = '0' }
         }
-        return "$code|$t1|$ok204|$rootCode|$rootClean|$rootChal"
+        # V2Ray: the exit country can only be asked through the server itself
+        $cc = ''; $cn = ''
+        if ($geo -eq '1' -and ($rootCode -eq '200' -or $rootCode -eq '206')) {
+            $gj = [string](& $curl -s --connect-timeout $tm[0] --max-time 10 -x $px 'http://ip-api.com/json/?fields=status,country,countryCode' 2>$null)
+            $gm = [regex]::Match($gj, '"countryCode"\s*:\s*"([A-Z]{2})"'); if ($gm.Success) { $cc = $gm.Groups[1].Value }
+            $gm = [regex]::Match($gj, '"country"\s*:\s*"([^"|]*)"'); if ($gm.Success) { $cn = $gm.Groups[1].Value }
+        }
+        return "$code|$t1|$ok204|$rootCode|$rootClean|$rootChal|$cc|$cn"
     }
     $nThreads = [Math]::Max(1, [Math]::Min($Threads, $candList.Count))
     $pool = [RunspaceFactory]::CreateRunspacePool(1, $nThreads)
     $pool.Open()
     $pairs = New-Object System.Collections.ArrayList
     foreach ($c in $candList) {
-        if ($c.Proto -eq 'socks5') { $scheme = 'socks5h' } else { $scheme = 'http' }
-        $proxyArg = $scheme + '://' + $c.Addr
+        # seconds: connect, quick URL, Google check, home page
+        $tm = @(4, 8, 7, 12); $geo = '0'
+        if ($c.Proto -eq 'xray') {
+            if (-not $script:XrayPorts.ContainsKey($c.Addr)) { continue }
+            $proxyArg = 'socks5h://127.0.0.1:' + $script:XrayPorts[$c.Addr]
+            $tm = @(9, 14, 12, 20); $geo = '1'
+        } else {
+            if ($c.Proto -eq 'socks5') { $scheme = 'socks5h' } else { $scheme = 'http' }
+            $proxyArg = $scheme + '://' + $c.Addr
+        }
         $ps = [PowerShell]::Create()
         $ps.RunspacePool = $pool
-        [void]$ps.AddScript($testScript.ToString()).AddArgument($CurlExe).AddArgument($proxyArg).AddArgument($TestUrl).AddArgument($TestRoot).AddArgument($UA).AddArgument($TitleRx).AddArgument($ChalRx).AddArgument($ctl).AddArgument($Root2).AddArgument($TitleRx2).AddArgument($ChalRx2)
+        [void]$ps.AddScript($testScript.ToString()).AddArgument($CurlExe).AddArgument($proxyArg).AddArgument($TestUrl).AddArgument($TestRoot).AddArgument($UA).AddArgument($TitleRx).AddArgument($ChalRx).AddArgument($ctl).AddArgument($Root2).AddArgument($TitleRx2).AddArgument($ChalRx2).AddArgument($tm).AddArgument($geo)
         $async = $ps.BeginInvoke()
         [void]$pairs.Add((New-Object PSObject -Property @{ PS = $ps; Async = $async; C = $c }))
     }
@@ -1214,6 +1276,10 @@ function Test-Batch {
         if (-not (@('200','204','301','302','303','307','308','403') -contains $code)) { continue }
         $secs = 99.0
         try { $secs = [double]::Parse($f[1], $Invariant) } catch {}
+        if ($pair.C.Proto -eq 'xray' -and $secs -lt 99) {
+            $vi = Get-XrayItem ([string]$pair.C.Addr)
+            if ($vi -and $vi.Udp) { $pair.C.TcpMs = [Math]::Max(1, [int]($secs * 1000)) }
+        }
         $isVerified = ($f[2] -eq '1')
         $rootClean = ($f[4] -eq '1')
         $rootChal = ($f[5] -eq '1')
@@ -1224,7 +1290,12 @@ function Test-Batch {
         if ($rootClean) { $score -= 2.0 }
         elseif ($rootChal) { $score += 4.0 }
         else { $score += 1.0 }
+        $exitCc = ''; $exitCn = ''
+        if ($f.Count -ge 8) { $exitCc = $f[6]; $exitCn = $f[7] }
+        if ($pair.C.Proto -eq 'xray' -and -not (Test-ExitCountry $exitCc)) { continue }
         $results += New-Object PSObject -Property @{
+            ExitCc        = $exitCc
+            ExitCountry   = $exitCn
             Proto         = $pair.C.Proto
             Addr          = $pair.C.Addr
             Url           = ($pair.C.Proto + '://' + $pair.C.Addr)
@@ -1281,6 +1352,8 @@ function Verify-InBrowser {
     param([array]$Items, [int]$Parallel = 4, [int]$TimeoutSec = 55)
     $verdict = @{}
     if (-not $Browser -or -not (Test-Path $Browser) -or $Items.Count -eq 0) { return $verdict }
+    $xids = @($Items | Where-Object { [string]$_.Url -like 'xray://*' } | ForEach-Object { ([string]$_.Url).Substring(7) })
+    if ($xids.Count -gt 0) { Confirm-XrayPool $xids }
     $queue = New-Object System.Collections.Queue
     foreach ($it in $Items) { foreach ($site in $Sites) { $queue.Enqueue((New-Object PSObject -Property @{ Item = $it; Site = $site })) } }
     $running = New-Object System.Collections.ArrayList
@@ -1305,7 +1378,7 @@ function Verify-InBrowser {
             $domFile = Join-Path $WorkDir ('dom_' + $id + '.html')
             $errFile = Join-Path $WorkDir ('dom_' + $id + '.err')
             try { New-Item -ItemType Directory -Path $tp -Force | Out-Null } catch {}
-            $argsStr = '--headless --disable-gpu --no-first-run --disable-quic --hide-scrollbars --mute-audio --window-size=1280,900 --user-data-dir="' + $tp + '" --proxy-server="' + $job.Item.Url + '" --virtual-time-budget=20000 --timeout=25000 --dump-dom "' + $job.Site.Root + '"'
+            $argsStr = '--headless --disable-gpu --no-first-run --disable-quic --hide-scrollbars --mute-audio --window-size=1280,900 --user-data-dir="' + $tp + '" --proxy-server="' + (Get-BrowserProxy $job.Item) + '" --virtual-time-budget=20000 --timeout=25000 --dump-dom "' + $job.Site.Root + '"'
             $proc = $null
             try { $proc = Start-Process -FilePath $Browser -ArgumentList $argsStr -PassThru -NoNewWindow -RedirectStandardOutput $domFile -RedirectStandardError $errFile } catch {}
             [void]$running.Add((New-Object PSObject -Property @{ Job = $job; Proc = $proc; Tp = $tp; Dom = $domFile; Err = $errFile; Started = (Get-Date) }))
@@ -1365,8 +1438,8 @@ function Test-BrowserCandidate($r) {
     $v = Verify-InBrowser @($r) 1 45
     $ok = $false; $reason = 'no result'
     if ($v.ContainsKey($r.Url)) { $ok = [bool]$v[$r.Url].Ok; $reason = [string]$v[$r.Url].Reason }
-    if ($ok) { Info ("    [PASS] " + $r.Url + " -> " + $reason) 'Green' }
-    else { Write-Host ("    [fail] " + $r.Url + " -> " + $reason) -ForegroundColor DarkYellow }
+    if ($ok) { Info ("    [PASS] " + (Get-ShowName $r) + " -> " + $reason) 'Green' }
+    else { Write-Host ("    [fail] " + (Get-ShowName $r) + " -> " + $reason) -ForegroundColor DarkYellow }
     return $ok
 }
 
@@ -1380,7 +1453,7 @@ function Test-BrowserCandidate($r) {
 #     user "did it open?" and can jump to the next candidate in one key.
 function Select-Verified {
     param([array]$Pool)
-    $sorted = @($Pool | Sort-Object Score)
+    $sorted = @($Pool | Sort-Object -Property $V2First, Score)
     $canBrowserTest = ($Browser -and (Test-Path $Browser))
 
     $rootCandidate = @($sorted | Where-Object { $_.RootClean } | Select-Object -First 1)
@@ -1388,7 +1461,7 @@ function Select-Verified {
         $r = $rootCandidate[0]
         if ($canBrowserTest -and -not $script:BrowserFailed.ContainsKey($r.Url) -and $script:BrowserTestsDone -lt $script:BrowserTestCap) {
             $script:BrowserTestsDone++
-            Info ("[*] Real-Chrome test " + $script:BrowserTestsDone + "/" + $script:BrowserTestCap + ": " + $r.Url + " (up to ~30s)...")
+            Info ("[*] Real-Chrome test " + $script:BrowserTestsDone + "/" + $script:BrowserTestCap + ": " + (Get-ShowName $r) + " (up to ~30s)...")
             $ok = Test-BrowserCandidate $r
             if ($ok) { return New-Object PSObject -Property @{ Pick = $r; Grade = 'BROWSER_VERIFIED' } }
             $script:BrowserFailed[$r.Url] = $true
@@ -1403,7 +1476,7 @@ function Select-Verified {
         if ($script:BrowserTestsDone -ge $script:BrowserTestCap) { break }
         if ($script:BrowserFailed.ContainsKey($r.Url)) { continue }
         $script:BrowserTestsDone++
-        Info ("[*] Real-Chrome test " + $script:BrowserTestsDone + "/" + $script:BrowserTestCap + ": " + $r.Url + " (up to ~30s)...")
+        Info ("[*] Real-Chrome test " + $script:BrowserTestsDone + "/" + $script:BrowserTestCap + ": " + (Get-ShowName $r) + " (up to ~30s)...")
         $ok = Test-BrowserCandidate $r
         if ($ok) { return New-Object PSObject -Property @{ Pick = $r; Grade = 'BROWSER_VERIFIED' } }
         $script:BrowserFailed[$r.Url] = $true
@@ -1413,7 +1486,7 @@ function Select-Verified {
 
 function Finish-With {
     param($Pick, [array]$Pool, [string]$Grade)
-    $sorted = @($Pool | Sort-Object Score)
+    $sorted = @($Pool | Sort-Object -Property $V2First, Score)
     Write-Host ''
     Info '=== Candidate proxies (best first) ===' 'Green'
     $n = 0
@@ -1423,17 +1496,17 @@ function Finish-With {
         if ($r.RootClean) { $rs = 'real-page OK' }
         elseif ($r.RootChallenge) { $rs = 'Cloudflare challenge' }
         else { $rs = 'page unknown' }
-        Write-Host ("  {0}  {1}s  page: {2} (HTTP {3})" -f $r.Url, $r.TimeSec.ToString('0.00', $Invariant), $rs, $r.RootCode)
+        Write-Host ("  {0}  {1}s  page: {2} (HTTP {3})" -f (Get-ShowName $r), $r.TimeSec.ToString('0.00', $Invariant), $rs, $r.RootCode)
     }
     if ($Grade -eq 'BROWSER_VERIFIED') { $gtxt = ('PASSED the real-Chrome ' + $SiteHost + ' test') }
     elseif ($Grade -eq 'ROOT_VERIFIED') { $gtxt = ('real ' + $SiteHost + ' home-page HTML received through it') }
     else { $gtxt = 'BEST EFFORT only (not fully verified - see note in launcher)' }
-    Info ("[*] Selected: " + $Pick.Url) 'Green'
+    Info ("[*] Selected: " + (Get-ShowName $Pick)) 'Green'
     Info ("[*] Verification: " + $gtxt) 'Green'
 
     $newLines = @($Pick.Url) + @($sorted | ForEach-Object { $_.Url })
     $oldLines = @()
-    if (Test-Path $CacheFile) { $oldLines = @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*(http|socks5)://' } | ForEach-Object { $_.Trim() }) }
+    if (Test-Path $CacheFile) { $oldLines = @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*(http|socks5|xray)://' } | ForEach-Object { $_.Trim() }) }
     $merged = @(@($newLines + $oldLines) | Select-Object -Unique | Select-Object -First 15)
     $dir1 = Split-Path $CacheFile -Parent
     if ($dir1 -and -not (Test-Path $dir1)) { New-Item -ItemType Directory -Path $dir1 -Force | Out-Null }
@@ -1449,11 +1522,12 @@ function Finish-With {
     $candGroups += @($sorted | Where-Object { $_.Url -ne $Pick.Url -and $_.RootChallenge })
     $candUrls = @(@($candGroups | ForEach-Object { $_.Url }) | Select-Object -Unique | Select-Object -First 8)
     Set-Content -Path (Join-Path $dir1 'candidates.txt') -Value $candUrls -Encoding ASCII
+    Save-XrayRegistry @(@($Pick.Url) + $merged + $candUrls)
     Info ("[*] " + $candUrls.Count + " candidate(s) ready - if the site does not open, the launcher can try the next one instantly.")
     # v1 failover files are no longer used (IP must stay stable for Cloudflare)
     try { Remove-Item (Join-Path $dir1 'proxy.pac'), (Join-Path $dir1 'proxy_pac_url.txt') -Force -ErrorAction SilentlyContinue } catch {}
     Update-SavedFile -Good @($Pool | Where-Object { (Is-Proven $_) -and ($_.Tier -eq $null -or $_.Tier -ge 1) -and $_.BrowserOK -ne $false })
-    exit 0
+    Exit-Search 0
 }
 
 
@@ -1664,7 +1738,12 @@ function Format-TopLine {
     if (-not $ct) { $ct = 'Unknown' }
     if ($Item.CountryCode) { $ct = $ct + ' (' + $Item.CountryCode + ')' }
     $pingTxt = ([string]$Item.TcpMs) + ' ms'
-    return ("{0,3}. {1} {2} {3} {4} {5}" -f $Number, (Fit-Text $Item.Cat 9), (Fit-Text $pingTxt 8), (Fit-Text $ct 22), (Fit-Text $Item.Url 30), $Item.Status)
+    $nm = [string]$Item.Url
+    if ($Item.Proto -eq 'xray') { $nm = (Get-ShowName $Item) -replace '^V2Ray ', 'V2 '
+        $vi = Get-XrayItem ([string]$Item.Url).Substring(7)
+        if ($vi -and $vi.Udp) { $pingTxt = 'UDP' }
+    }
+    return ("{0,3}. {1} {2} {3} {4} {5}" -f $Number, (Fit-Text $Item.Cat 9), (Fit-Text $pingTxt 8), (Fit-Text $ct 22), (Fit-Text $nm 38), $Item.Status)
 }
 
 # With ~1500 connections in flight the first ping is inflated, so the working
@@ -1724,7 +1803,8 @@ function Show-Summary {
     $h = @($good | Where-Object { $_.Proto -eq 'http' }).Count
     $s5 = @($good | Where-Object { $_.Proto -eq 'socks5' }).Count
     $top = @($good | Where-Object { $_.CountryCode } | Group-Object CountryCode | Sort-Object Count -Descending | Select-Object -First 6 | ForEach-Object { $_.Name + ' ' + $_.Count })
-    Write-Host ('  Working: HTTP ' + $h + '   SOCKS5 ' + $s5 + '   Top countries: ' + ($top -join ', ')) -ForegroundColor White
+    $v2 = @($good | Where-Object { $_.Proto -eq 'xray' }).Count
+    Write-Host ('  Working: V2Ray ' + $v2 + '   HTTP ' + $h + '   SOCKS5 ' + $s5 + '   Top countries: ' + ($top -join ', ')) -ForegroundColor White
 }
 
 function Pick-FromTopList {
@@ -1734,6 +1814,7 @@ function Pick-FromTopList {
     if ($Grouped) { $page = 0 }
     $titleTxt = 'TOP ' + $Items.Count + ' BY PING'
     if ($Grouped) { $titleTxt = [string]$Items.Count + ' PROXIES BY CATEGORY' }
+    elseif (@($Items | Where-Object { $_.Proto -eq 'xray' }).Count -gt 0) { $titleTxt = [string]$Items.Count + ' SERVERS - V2Ray first' }
     while ($true) {
         $pages = [int][Math]::Ceiling($Items.Count / $pageSize)
         if ($pages -lt 1) { $pages = 1 }
@@ -1751,7 +1832,7 @@ function Pick-FromTopList {
         Write-Host 'BLOCKED' -NoNewline -ForegroundColor Red;      Write-Host ' challenge page   ' -NoNewline -ForegroundColor DarkGray
         Write-Host 'DEAD' -NoNewline -ForegroundColor DarkGray;    Write-Host ' no HTTPS' -ForegroundColor DarkGray
         if ($Grouped) { Write-Host ('  BEST PICK: ' + (Format-TopLine $Items[$DefaultNumber - 1] $DefaultNumber)) -ForegroundColor Black -BackgroundColor Green }
-        Write-Host ("{0,3}  {1} {2} {3} {4} {5}" -f 'No.', (Fit-Text 'CLASS' 9), (Fit-Text 'PING' 8), (Fit-Text 'COUNTRY' 22), (Fit-Text 'PROXY' 30), 'STATUS') -ForegroundColor White
+        Write-Host ("{0,3}  {1} {2} {3} {4} {5}" -f 'No.', (Fit-Text 'CLASS' 9), (Fit-Text 'PING' 8), (Fit-Text 'COUNTRY' 22), (Fit-Text 'PROXY' 38), 'STATUS') -ForegroundColor White
         $start = $page * $pageSize
         $end = [Math]::Min($start + $pageSize - 1, $Items.Count - 1)
         for ($i = $start; $i -le $end; $i++) {
@@ -1814,6 +1895,21 @@ function Run-Top100 {
     }
     else { Info '[*] TOP-100 mode: collecting proxies and measuring ping...' 'White' }
     if ($WantCountry) { Info ('[*] Location filter: only proxies located in ' + $WantCountry + ' are kept.') 'White' }
+    # V2Ray servers (Iran lists first) are tested before the classic lists
+    $resultsByUrl = @{}
+    if ($Deep) { $v2Top = @(Find-V2Ray -Results $resultsByUrl -ListCap 0 -PingCap 0 -TestCap 0 -Batch 60 -save $true) }
+    else { $v2Top = @(Find-V2Ray -Results $resultsByUrl -ListCap 600 -PingCap 600 -TestCap 90 -Batch 30) }
+    $v2Top = @($v2Top | Where-Object { $resultsByUrl.ContainsKey('xray://' + $_.Addr) })
+    $v2Ok = @($resultsByUrl.Values | Where-Object { Is-Proven $_ }).Count
+    $script:StopRequested = $false
+    Write-Host ''
+    Info ('[*] V2Ray: ' + $v2Ok + ' working servers. Now the classic HTTP/SOCKS proxy lists...') 'White'
+    if ($v2Ok -gt 0 -and -not $Deep) {
+        $script:StopEnabled = $true
+        Info '    Press S to skip them and use the V2Ray servers right away.' 'Yellow'
+    }
+    Info '[*] Downloading all proxy lists in parallel...'
+    Prefetch-Lists $Sources $Deep
     $seen = @{}
     $aliveAll = @()
     $aliveAny = @()
@@ -1858,20 +1954,20 @@ function Run-Top100 {
         Info ('[!] No reachable proxy located in ' + $WantCountry + ' right now - showing the nearest ones from any country instead.') 'Yellow'
         $aliveAll = $aliveAny
     }
-    if ($aliveAll.Count -eq 0) {
+    if ($aliveAll.Count -eq 0 -and $v2Top.Count -eq 0) {
         Write-Host ''
         Info '[X] No reachable proxy found this time.' 'Red'
-        exit 1
+        Exit-Search 1
     }
 
+    if (-not $Deep -and $v2Ok -gt 0 -and $script:StopRequested) { $aliveAll = @(); Info '    Classic proxy lists skipped.' 'Yellow' }
     $script:StopRequested = $false
     $top = @($aliveAll | Sort-Object TcpMs)
     if ($topN -gt 0) { $top = @($top | Select-Object -First $topN) }
     if ($Deep) { Info '    (press S to skip the ping check)' 'DarkGray' }
     $top = @(Refine-Ping $top)
     $script:StopRequested = $false
-    $resultsByUrl = @{}
-    if ($Deep) {
+    if ($Deep -and $top.Count -gt 0) {
         Info ("[*] DEEP TEST: " + $top.Count + " reachable proxies, tested on " + $SiteHost + " " + $threads + " at a time (this can take a long time)...") 'White'
         Info '    Press S at any time to stop testing and show the results found so far.' 'Yellow'
         $testedSet = @{}
@@ -1892,14 +1988,15 @@ function Run-Top100 {
         if ($script:StopRequested) {
             $top = @($top | Where-Object { $testedSet.ContainsKey(($_.Proto + '://' + $_.Addr).ToLower()) })
             Info ('[!] Stopped by you: ' + $top.Count + ' proxies were tested - showing the results so far.') 'Yellow'
-            if ($top.Count -eq 0) { Info '[X] Stopped before any proxy was tested.' 'Red'; exit 1 }
+            if ($top.Count -eq 0 -and $v2Top.Count -eq 0) { Info '[X] Stopped before any proxy was tested.' 'Red'; Exit-Search 1 }
         }
-    } else {
+    } elseif ($top.Count -gt 0) {
         Info ("[*] Testing the TOP " + $top.Count + " (lowest ping) against " + $SiteHost + " - " + $threads + " at a time...") 'White'
         foreach ($r in @(Test-Batch $top $threads $maxSec $true)) { $resultsByUrl[$r.Url] = $r }
     }
     $script:StopEnabled = $false
     $script:StopRequested = $false
+    $top = @($v2Top) + @($top)
     Finish-TopList $top $resultsByUrl $Deep
 }
 
@@ -1913,7 +2010,7 @@ function Finish-TopList {
         # deep scan: thousands were tested - only look up the working ones
         $geoTop = @($top | Where-Object { $k = $_.Proto + '://' + $_.Addr; $resultsByUrl.ContainsKey($k) -and -not $resultsByUrl[$k].RootChallenge })
     }
-    $ips = @($geoTop | ForEach-Object { $_.Addr.Split(':')[0] })
+    $ips = @($geoTop | Where-Object { $_.Proto -ne 'xray' } | ForEach-Object { $_.Addr.Split(':')[0] })
     Ensure-Geo $ips
     $geo = $script:GeoCache
 
@@ -1923,6 +2020,9 @@ function Finish-TopList {
         $ip = $pingItem.Addr.Split(':')[0]
         $country = 'Unknown'; $ccode = ''
         if ($geo.ContainsKey($ip)) { $country = $geo[$ip].Country; $ccode = $geo[$ip].Code }
+        if ($pingItem.Proto -eq 'xray' -and $resultsByUrl.ContainsKey($url) -and $resultsByUrl[$url].ExitCc) {
+            $country = $resultsByUrl[$url].ExitCountry; $ccode = $resultsByUrl[$url].ExitCc
+        }
         $r = $null
         if ($resultsByUrl.ContainsKey($url)) { $r = $resultsByUrl[$url] }
         $code = '000'; $secs = ($pingItem.TcpMs / 1000.0); $ver = $false
@@ -1954,7 +2054,7 @@ function Finish-TopList {
     # ---- real-browser check of the best candidates (curl success does not always mean a browser works) ----
     if ($Browser -and (Test-Path $Browser)) {
         $nCheck = 12; if ($Grouped) { $nCheck = 60 }
-        $cands = @($display | Where-Object { $_.CatRank -le 3 } | Sort-Object -Property @{ Expression = { $_.Tier }; Descending = $true }, @{ Expression = { $_.Score }; Descending = $false } | Select-Object -First $nCheck)
+        $cands = @($display | Where-Object { $_.CatRank -le 3 } | Sort-Object -Property $V2First, @{ Expression = { $_.Tier }; Descending = $true }, @{ Expression = { $_.Score }; Descending = $false } | Select-Object -First $nCheck)
         if ($cands.Count -gt 0) {
             $estMin = [int][Math]::Ceiling($cands.Count * $Sites.Count * 30 / 4 / 60)
             Write-Host ''
@@ -1986,7 +2086,11 @@ function Finish-TopList {
         Info '    (real-browser check skipped: no Chromium browser was found)' 'DarkGray'
     }
 
-    if ($Grouped) { $display = @($display | Sort-Object CatRank, TcpMs) }
+    if ($Grouped) { $display = @($display | Sort-Object -Property CatRank, $V2First, TcpMs) }
+    else {
+        $display = @(@($display | Where-Object { $_.Proto -eq 'xray' } | Sort-Object -Property $V2First, CatRank, TcpMs) +
+            @($display | Where-Object { $_.Proto -ne 'xray' }))
+    }
     Update-SavedFile -Good @($display | Where-Object { (Is-Proven $_) -and $_.BrowserOK -ne $false })
     if ($SaveFile -and ($script:LastAdded + $script:LastUpdated) -gt 0) {
         Info ('[*] Registered as OK in your saved list: ' + ($script:LastAdded + $script:LastUpdated) + ' proxies (' + $script:LastAdded + ' new) - ' + $SiteHost + ' really opened through them.') 'Green'
@@ -1995,7 +2099,7 @@ function Finish-TopList {
     if (@($display | Where-Object { $_.Tier -ge 1 }).Count -eq 0) {
         Show-Summary $allDisplay
         Info ('[X] No proxy in this list could open ' + $SiteHost + ' - not offering any of them.') 'Red'
-        exit 1
+        Exit-Search 1
     }
     if ($Grouped) {
         # deep scan: the list shows the working proxies; the summary counts everything
@@ -2003,17 +2107,18 @@ function Finish-TopList {
         if ($display.Count -eq 0) {
             Show-Summary $allDisplay
             Info '[X] No working proxy was found in this deep scan.' 'Red'
-            exit 1
+            Exit-Search 1
         }
     }
 
     # My suggestion: best score among the strongest tier available
     $defaultItem = $null
-    $verOnes = @($display | Where-Object { $_.BrowserOK -eq $true } | Sort-Object Score | Select-Object -First 1)
+    $verOnes = @($display | Where-Object { $_.Proto -eq 'xray' -and (Get-OwnServers).ContainsKey([string]$_.Addr) -and $_.Tier -ge 2 -and $_.BrowserOK -ne $false } | Sort-Object Score | Select-Object -First 1)
+    if ($verOnes.Count -eq 0) { $verOnes = @($display | Where-Object { $_.BrowserOK -eq $true } | Sort-Object -Property $V2First, Score | Select-Object -First 1) }
     if ($verOnes.Count -gt 0) { $defaultItem = $verOnes[0] }
     if (-not $defaultItem) {
         foreach ($wantTier in @(3, 2, 1, 0)) {
-            $cand = @($display | Where-Object { $_.Tier -eq $wantTier -and $_.BrowserOK -ne $false } | Sort-Object Score | Select-Object -First 1)
+            $cand = @($display | Where-Object { $_.Tier -eq $wantTier -and $_.BrowserOK -ne $false } | Sort-Object -Property $V2First, Score | Select-Object -First 1)
             if ($cand.Count -gt 0) { $defaultItem = $cand[0]; break }
         }
     }
@@ -2027,7 +2132,7 @@ function Finish-TopList {
     try {
         $lines = @()
         $lines += ("TOP " + $display.Count + " proxies by ping - " + (Get-Date))
-        $lines += ("No.  " + (Fit-Text 'CLASS' 9) + " " + (Fit-Text 'PING' 8) + " " + (Fit-Text 'COUNTRY' 22) + " " + (Fit-Text 'PROXY' 30) + " STATUS")
+        $lines += ("No.  " + (Fit-Text 'CLASS' 9) + " " + (Fit-Text 'PING' 8) + " " + (Fit-Text 'COUNTRY' 22) + " " + (Fit-Text 'PROXY' 38) + " STATUS")
         for ($i = 0; $i -lt $display.Count; $i++) { $lines += (Format-TopLine $display[$i] ($i + 1)) }
         Set-Content -Path (Join-Path $WorkDir 'top100.txt') -Value $lines -Encoding UTF8
     } catch {}
@@ -2038,7 +2143,7 @@ function Finish-TopList {
     for ($i = 0; $i -lt $display.Count; $i++) {
         if ($display[$i].Url -eq $pick.Url) { $pickNumber = $i + 1; break }
     }
-    Info ("[*] You selected #" + $pickNumber + ": " + $pick.Url + "  (" + $pick.Country + ", ping " + $pick.TcpMs + " ms)") 'Green'
+    Info ("[*] You selected #" + $pickNumber + ": " + (Get-ShowName $pick) + "  (" + $pick.Country + ", ping " + $pick.TcpMs + " ms)") 'Green'
     $script:FallbackPool = @($display | Where-Object { $_.Tier -gt 0 })
 
     $grade = 'FALLBACK'
@@ -2369,14 +2474,16 @@ function Read-SavedMap {
     if (-not $SaveFile -or -not (Test-Path $SaveFile)) { return $map }
     foreach ($ln in @(Get-Content $SaveFile)) {
         $t = ([string]$ln).Trim()
-        if ($t -notmatch '^(http|socks5)://') { continue }
+        if ($t -notmatch '^(http|socks5|xray)://') { continue }
         $f = $t.Split('|')
         $url = $f[0].Trim().ToLower()
         $ping = 99999
         if ($f.Count -ge 2 -and $f[1].Trim() -match '^\d+$') { $ping = [int]$f[1].Trim() }
         $cc = '-'; if ($f.Count -ge 3 -and $f[2].Trim()) { $cc = $f[2].Trim() }
         $dt = '-'; if ($f.Count -ge 4 -and $f[3].Trim()) { $dt = $f[3].Trim() }
-        $map[$url] = New-Object PSObject -Property @{ Url = $url; Ping = $ping; Cc = $cc; Date = $dt }
+        $link = ''; if ($f.Count -ge 5) { $link = $f[4].Trim() }
+        if ($url.StartsWith('xray:') -and -not $link) { continue }
+        $map[$url] = New-Object PSObject -Property @{ Url = $url; Ping = $ping; Cc = $cc; Date = $dt; Link = $link }
     }
     return $map
 }
@@ -2384,8 +2491,12 @@ function Read-SavedMap {
 function Write-SavedMap($map) {
     $items = @($map.Values | Sort-Object Ping, Url | Select-Object -First 3000)
     $lines = @('# Arena proxy list - saved by Arena-Chrome-Proxy.bat, best ping first',
-               '# proxy | ping in ms (99999 = did not work at the last check) | country | last time it worked')
-    foreach ($i in $items) { $lines += ($i.Url + '|' + $i.Ping + '|' + $i.Cc + '|' + $i.Date) }
+               '# proxy | ping in ms (99999 = did not work at the last check) | country | last time it worked | V2Ray link')
+    foreach ($i in $items) {
+        $ln = $i.Url + '|' + $i.Ping + '|' + $i.Cc + '|' + $i.Date
+        if ($i.Link) { $ln = $ln + '|' + $i.Link }
+        $lines += $ln
+    }
     Set-Content -Path $SaveFile -Value $lines -Encoding ASCII
 }
 
@@ -2405,11 +2516,18 @@ function Update-SavedFile {
             if ($map.ContainsKey($url)) { $cc = $map[$url].Cc }
             $ip = ([string]$g.Addr).Split(':')[0]
             if ($g.CountryCode) { $cc = [string]$g.CountryCode }
+            elseif ($g.ExitCc) { $cc = [string]$g.ExitCc }
             elseif ($script:GeoCache.ContainsKey($ip) -and $script:GeoCache[$ip].Code) { $cc = $script:GeoCache[$ip].Code }
+            $link = ''
+            if ($url.StartsWith('xray:')) {
+                $vi = Get-XrayItem $url.Substring(7)
+                if ($vi) { $link = $vi.Link } elseif ($map.ContainsKey($url)) { $link = $map[$url].Link }
+                if (-not $link) { continue }
+            }
             $ping = 99998
             try { $ping = [Math]::Max(1, [int][Math]::Round([double]$g.TcpMs)) } catch {}
             if ($map.ContainsKey($url)) { $upd++ } else { $add++ }
-            $map[$url] = New-Object PSObject -Property @{ Url = $url; Ping = $ping; Cc = $cc; Date = $now }
+            $map[$url] = New-Object PSObject -Property @{ Url = $url; Ping = $ping; Cc = $cc; Date = $now; Link = $link }
         }
         foreach ($u in $BadUrls) {
             $k = ([string]$u).ToLower()
@@ -2430,13 +2548,12 @@ function Run-Saved {
     if ($ExcludeList.Count -gt 0) { $entries = @($entries | Where-Object { $ExcludeList -notcontains $_.Cc }) }
     if ($entries.Count -eq 0) {
         Info '[X] No saved proxies to test yet (a normal search saves the working ones).' 'Yellow'
-        exit 3
+        Exit-Search 3
     }
     Info ('[*] Testing ' + $entries.Count + ' saved proxies (best ping first)...') 'White'
     $cands = @()
-    foreach ($e in $entries) {
-        if ($e.Url -match '^(http|socks5)://(.+)$') { $cands += (New-Object PSObject -Property @{ Proto = $matches[1]; Addr = $matches[2] }) }
-    }
+    Import-SavedXray $entries
+    foreach ($e in $entries) { $c = New-Cand $e.Url; if ($c) { $cands += $c } }
     $alive = @()
     for ($start = 0; $start -lt $cands.Count; $start += 500) {
         $end = [Math]::Min($start + 499, $cands.Count - 1)
@@ -2471,7 +2588,7 @@ function Run-Saved {
     else { Info '    The saved list is updated and sorted by ping.' 'Green' }
     if ($goodItems.Count -eq 0) {
         Info '[X] None of the saved proxies works right now.' 'Red'
-        exit 1
+        Exit-Search 1
     }
     Finish-TopList @($goodItems | Sort-Object TcpMs) $resultsByUrl
 }
@@ -2482,27 +2599,25 @@ function Run-Quick {
     $map = Read-SavedMap
     $entries = @($map.Values | Where-Object { $_.Ping -lt 99999 } | Sort-Object Ping)
     if ($WantCountry) { $entries = @($entries | Where-Object { $_.Cc -eq $WantCountry }) }
-    $urls = @()
+    $urls = @((Get-OwnServers).get_Keys() | Select-Object -First 12 | ForEach-Object { 'xray://' + $_ })
     if (-not $WantCountry -and (Test-Path $CacheFile)) {
-        $urls += @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*(http|socks5)://' } | ForEach-Object { $_.Trim().ToLower() } | Select-Object -First 4)
+        $urls += @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*(http|socks5|xray)://' } | ForEach-Object { $_.Trim().ToLower() } | Select-Object -First 4)
     }
     $urls += @($entries | ForEach-Object { $_.Url })
     $urls = @($urls | Select-Object -Unique | Select-Object -First 24)
-    if ($urls.Count -eq 0) { Info '[!] Nothing saved yet.' 'Yellow'; exit 3 }
+    if ($urls.Count -eq 0) { Info '[!] Nothing saved yet.' 'Yellow'; Exit-Search 3 }
     Info ('[*] QUICK CONNECT: testing ' + $urls.Count + ' saved proxies at once...') 'White'
     $cands = @()
-    foreach ($u in $urls) {
-        if ($u -match '^(http|socks5)://(.+)$') { $cands += (New-Object PSObject -Property @{ Proto = $matches[1]; Addr = $matches[2] }) }
-    }
+    foreach ($u in $urls) { $c = New-Cand $u; if ($c) { $cands += $c } }
     if ($ExcludeList.Count -gt 0 -and $cands.Count -gt 0) {
-        Ensure-Geo @($cands | ForEach-Object { $_.Addr.Split(':')[0] })
+        Ensure-Geo @($cands | Where-Object { $_.Proto -ne 'xray' } | ForEach-Object { $_.Addr.Split(':')[0] })
         $cands = @($cands | Where-Object { $g = $script:GeoCache[$_.Addr.Split(':')[0]]; -not ($g -and ($ExcludeList -contains $g.Code)) })
-        if ($cands.Count -eq 0) { Info '[!] All saved proxies are in skipped countries.' 'Yellow'; exit 3 }
+        if ($cands.Count -eq 0) { Info '[!] All saved proxies are in skipped countries.' 'Yellow'; Exit-Search 3 }
     }
     $alive = @(Tcp-Filter $cands 2500)
     Info ('    Reachable: ' + $alive.Count + ' of ' + $cands.Count)
     $res = @()
-    if ($alive.Count -gt 0) { $res = @(Test-Batch $alive 24 45 $false) }
+    if ($alive.Count -gt 0) { $res = @(Test-Batch $alive 24 60 $false) }
     $good = @($res | Where-Object { Is-Proven $_ })
     $goodUrls = @{}
     foreach ($g in $good) { $goodUrls[([string]$g.Url).ToLower()] = $true }
@@ -2513,8 +2628,8 @@ function Run-Quick {
     }
     # failures are not deleted here: they move to the end of the saved list
     Update-SavedFile -Good $good -BadUrls $bad -DeleteBad $false
-    if ($good.Count -eq 0) { Info '[!] No saved proxy works right now.' 'Yellow'; exit 1 }
-    $ranked = @($good | Sort-Object Score)
+    if ($good.Count -eq 0) { Info '[!] No saved proxy works right now.' 'Yellow'; Exit-Search 1 }
+    $ranked = @($good | Sort-Object -Property $V2First, Score)
     $pick = $ranked[0]
     $grade = 'FALLBACK'
     if ($pick.RootClean) { $grade = 'ROOT_VERIFIED' }
@@ -2526,7 +2641,7 @@ function Run-Quick {
         if ($vOk.Count -gt 0) { $pick = $vOk[0]; $grade = 'BROWSER_VERIFIED' }
         else { Info ('[!] None of the best saved proxies opened ' + $SiteHost + ' in a real browser - using the best one anyway.') 'Yellow' }
     }
-    Info ('[*] Connecting through ' + $pick.Url + '   (ping ' + $pick.TcpMs + ' ms, ' + $good.Count + ' saved proxies work)') 'Green'
+    Info ('[*] Connecting through ' + (Get-ShowName $pick) + '   (ping ' + $pick.TcpMs + ' ms, ' + $good.Count + ' saved proxies work)') 'Green'
     Finish-With $pick $good $grade
 }
 
@@ -2651,9 +2766,12 @@ function Run-Info {
     if ($isSocks) { $protoName = 'SOCKS5 proxy'; $proto = 'socks5' }
     $px = $Proxy -replace '^socks5://', 'socks5h://'
     $addr = $Proxy -replace '^[A-Za-z0-9]+://', ''
+    $v2 = $null
+    if ($Source -match '^xray://(.+)$') { $v2 = Get-XrayItem $matches[1] }
     Write-Host ''
     Info '==================== PROXY CONNECTION INFO ====================' 'White'
-    Info ('Proxy      : ' + $Proxy + '   (' + $protoName + ')') 'Cyan'
+    if ($v2) { Info ('Proxy      : V2Ray ' + $v2.Label + '   (local ' + $addr + ')') 'Cyan' }
+    else { Info ('Proxy      : ' + $Proxy + '   (' + $protoName + ')') 'Cyan' }
 
     # does it carry HTTPS traffic at all?
     $net = Diag-Fetch 'https://www.gstatic.com/generate_204' $px
@@ -2680,10 +2798,13 @@ function Run-Info {
         Info 'Location   : unknown (could not be detected)' 'Yellow'
     }
 
-    # latency to the proxy
-    $pm = Measure-TcpPing $proto $addr
+    # latency to the proxy (V2Ray: to the real server, not to 127.0.0.1)
+    $pm = $null
+    if (-not $v2) { $pm = Measure-TcpPing $proto $addr }
+    elseif (-not $v2.Udp) { $pm = Measure-TcpPing 'xray' $v2.Id }
     $pmTxt = 'no answer'
-    if ($pm -ne $null) {
+    if ($v2 -and $v2.Udp) { $pmTxt = 'n/a (UDP)'; Info ('Ping       : ' + $pmTxt) 'Gray' }
+    elseif ($pm -ne $null) {
         $pmTxt = ([int][Math]::Round($pm)).ToString() + ' ms'
         $pc = 'Green'; if ($pm -gt 400) { $pc = 'Red' } elseif ($pm -gt 150) { $pc = 'Yellow' }
         Write-Host 'Ping       : ' -NoNewline; Write-Host $pmTxt -ForegroundColor $pc
@@ -2763,6 +2884,943 @@ function Show-DirectCheck {
     }
 }
 
+# ================================================================================
+# V2RAY ENGINE (Xray-core). Free V2Ray share links (VLESS Reality, Trojan, VMess,
+# Shadowsocks, Hysteria2) from lists made for users in Iran are tested BEFORE the
+# classic HTTP/SOCKS proxies. The official xray.exe (downloaded once, SHA-256
+# checked) listens only on 127.0.0.1 and gives every server its own local SOCKS5
+# port, so the same tests and the same browser work for them.
+# Public links are untrusted: every setting is rebuilt from a checked whitelist.
+# Raw JSON from a link is never copied into the Xray config (it can carry scripts).
+# ================================================================================
+$XrayVersion = '26.11.9'
+# SHA-256 of the official release files (github.com/XTLS/Xray-core)
+$XrayZips = @{
+    'windows-64'        = '1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d'
+    'windows-32'        = 'a5b6d456688612b678d2d528626d192972c96e645ae4e1e7fbb2566421f60bce'
+    'windows-arm64-v8a' = '9fdd48ff890e54ffdc37f92df9037c940fe4d4f914755b70cc644b97e9678a83'
+    'win7-64'           = 'df87ef380c58d3e2286b4e49834f4b6a4819a8155ebf9124b4610b0d8148af7e'
+    'win7-32'           = '48a8b160a0f45d21bd56aa81d74c2420758fa72abac75b4b6faf45767c5ef48f'
+}
+$XrayDir = Join-Path $WorkDir 'xray'
+$script:XrayExe = ''; $script:XrayFailed = $false
+$script:XrayMap = @{}; $script:XrayPorts = @{}; $script:XrayProc = $null
+$script:Own = $null
+# sort key: your own V2Ray servers, then other V2Ray servers, then classic proxies
+$V2First = @{ Expression = { if ($_.Proto -ne 'xray') { 2 } elseif ((Get-OwnServers).ContainsKey([string]$_.Addr)) { 0 } else { 1 } } }
+
+# V2Ray share-link lists. Tier 1 = published for users inside Iran (MahsaNet for
+# Hamrah-e Aval and Irancell, KoBaBi). Tier 2 = big lists that are checked from
+# OUTSIDE Iran. Tier 1 is tested first. All are refreshed by their owners.
+$V2Sources = @(
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_1.txt' },
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mtn/sub_1.txt' },
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_2.txt' },
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mtn/sub_2.txt' },
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_3.txt' },
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mtn/sub_3.txt' },
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mci/sub_4.txt' },
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/mahsanet/MahsaFreeConfig/main/mtn/sub_4.txt' },
+    @{ Tier = 1; Url = 'https://raw.githubusercontent.com/liketolivefree/kobabi/main/sub.txt' },
+    @{ Tier = 2; Url = 'https://raw.githubusercontent.com/0xRadikal/Free-v2ray-Configs/main/verified/configs.txt' },
+    @{ Tier = 2; Url = 'https://raw.githubusercontent.com/morpheusadam/v2ray-config/main/subs/bundles/iran.txt' }
+)
+
+function ConvertFrom-B64Text([string]$s) {
+    $t = ($s -replace '\s', '').Replace('-', '+').Replace('_', '/').TrimEnd('=')
+    $m = $t.Length % 4
+    if ($t.Length -eq 0 -or $m -eq 1) { return '' }
+    if ($m -gt 0) { $t = $t + ('=' * (4 - $m)) }
+    try { return [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($t)) } catch { return '' }
+}
+
+# All share links in a list file (plain text or one base64 block)
+function Get-ShareLinks([string]$text) {
+    if (-not $text) { return @() }
+    if ($text -notmatch '(vless|vmess|trojan|ss|hysteria2|hy2)://') { $text = ConvertFrom-B64Text $text }
+    $text = $text.Replace('&amp;', '&').Replace('\u0026', '&')
+    $out = New-Object System.Collections.ArrayList
+    foreach ($line in ($text -split '[\r\n]+')) {
+        $l = $line.Trim()
+        if ($l -match '^(vless|vmess|trojan|ss|hysteria2|hy2)://') { [void]$out.Add($l) }
+    }
+    return $out.ToArray()
+}
+
+# Same link without its name (#...), with odd characters encoded: safe to save
+function Get-CleanLink([string]$link) {
+    $i = $link.IndexOf('#'); if ($i -ge 0) { $link = $link.Substring(0, $i) }
+    return [regex]::Replace($link.Trim(), '[^\x21-\x7B\x7D\x7E]+', [Text.RegularExpressions.MatchEvaluator] { param($e) [uri]::EscapeDataString($e.Value) })
+}
+
+function Get-ShortHash([string]$s) {
+    $sha = [Security.Cryptography.SHA1]::Create()
+    return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($s))).Replace('-', '').Substring(0, 16).ToLower()
+}
+
+# Public servers only: a public list must never point this PC at itself or the LAN
+function Test-V2Host([string]$h) {
+    if (-not $h -or $h.Length -gt 253) { return $false }
+    if ($h.Contains(':')) { return ($h -match '^[0-9A-Fa-f:.]+$' -and $h -notmatch '^(::|f[cd]|fe[89ab])') }
+    if ($h -notmatch '^[A-Za-z0-9_][A-Za-z0-9._-]*$') { return $false }
+    return ($h -notmatch '^(localhost|127\.|10\.|0\.|192\.168\.|169\.254\.|172\.(1[6-9]|2[0-9]|3[01])\.)')
+}
+
+function Get-LinkQuery([string]$query) {
+    $h = @{}
+    foreach ($kv in $query.Split('&')) {
+        $i = $kv.IndexOf('=')
+        if ($i -lt 1) { continue }
+        $k = $kv.Substring(0, $i).ToLower()
+        $v = $kv.Substring($i + 1)
+        try { $v = [uri]::UnescapeDataString($v) } catch {}
+        if (-not $h.ContainsKey($k)) { $h[$k] = $v }
+    }
+    return $h
+}
+
+# one value out of the small JSON of a vmess:// link
+function Get-JsonText([string]$json, [string]$name) {
+    $m = [regex]::Match($json, '"' + $name + '"\s*:\s*(?:"((?:[^"\\]|\\.)*)"|([A-Za-z0-9._+-]+))')
+    if (-not $m.Success) { return '' }
+    if ($m.Groups[2].Success) { if ($m.Groups[2].Value -eq 'null') { return '' }; return $m.Groups[2].Value }
+    return [regex]::Replace($m.Groups[1].Value, '\\(u([0-9a-fA-F]{4})|.)', [Text.RegularExpressions.MatchEvaluator] {
+            param($e)
+            if ($e.Groups[2].Success) { return [string][char][Convert]::ToInt32($e.Groups[2].Value, 16) }
+            return $e.Groups[1].Value
+        })
+}
+
+function Get-JsonValue([string]$json, [string]$name) {
+    $m = [regex]::Match($json, '"' + $name + '"\s*:\s*(?:"([^"\\\r\n]*)"|(-?\d{1,12}|true|false)(?![\w.]))')
+    if (-not $m.Success) { return $null }
+    if ($m.Groups[1].Success) { return $m.Groups[1].Value }
+    if ($m.Groups[2].Value -eq 'true') { return $true }
+    if ($m.Groups[2].Value -eq 'false') { return $false }
+    return [long]$m.Groups[2].Value
+}
+
+# Copies only known XHTTP options out of the link's "extra" JSON
+function Add-XhttpExtra([hashtable]$x, [string]$extra) {
+    if (-not $extra.Trim()) { return $true }
+    if ($extra -notmatch '(?s)^\s*\{.*\}\s*$' -or $extra -match '"downloadSettings"') { return $false }
+    $xm = [regex]::Match($extra, '"xmux"\s*:\s*\{([^{}]*)\}')
+    if ($xm.Success) {
+        $mux = @{}
+        foreach ($k in @('maxConcurrency', 'maxConnections', 'cMaxReuseTimes', 'hMaxRequestTimes', 'hMaxReusableSecs', 'hKeepAlivePeriod')) {
+            $v = Get-JsonValue $xm.Groups[1].Value $k
+            if ($null -ne $v) { $mux[$k] = $v }
+        }
+        if ($mux.Count -gt 0) { $x['xmux'] = $mux }
+        $extra = $extra.Remove($xm.Index, $xm.Length)
+    }
+    $hm = [regex]::Match($extra, '"headers"\s*:\s*\{([^{}]*)\}')
+    if ($hm.Success) {
+        $hd = @{}
+        foreach ($p in [regex]::Matches($hm.Groups[1].Value, '"([A-Za-z0-9-]+)"\s*:\s*"([^"\\\r\n]*)"')) {
+            if ($p.Groups[1].Value -ne 'host') { $hd[$p.Groups[1].Value] = $p.Groups[2].Value }
+        }
+        if ($hd.Count -gt 0) { $x['headers'] = $hd }
+        $extra = $extra.Remove($hm.Index, $hm.Length)
+    }
+    foreach ($k in @('xPaddingBytes', 'xPaddingObfsMode', 'xPaddingKey', 'xPaddingHeader', 'xPaddingPlacement', 'xPaddingMethod',
+            'uplinkHTTPMethod', 'sessionIDPlacement', 'sessionIDKey', 'sessionIDTable', 'sessionIDLength', 'seqPlacement', 'seqKey',
+            'uplinkDataPlacement', 'uplinkDataKey', 'uplinkChunkSize', 'noGRPCHeader', 'noSSEHeader', 'scMaxEachPostBytes',
+            'scMinPostsIntervalMs', 'scStreamUpServerSecs', 'scMaxBufferedPosts', 'serverMaxHeaderBytes')) {
+        $v = Get-JsonValue $extra $k
+        if ($null -ne $v) { $x[$k] = $v }
+    }
+    return $true
+}
+
+function Get-V2Fingerprint([string]$fp, [bool]$reality) {
+    $f = $fp.Trim().ToLower()
+    if (@('chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq', 'random', 'randomized', 'randomizednoalpn') -contains $f) { return $f }
+    if ($f -eq 'unsafe' -and -not $reality) { return 'unsafe' }
+    return 'chrome'
+}
+
+# ClientHello fragmentation: it hides the server name from the filter.
+# Two-stage preset used by Iranian V2Ray users for servers behind Cloudflare. It
+# begins with an empty TLS record: Cloudflare accepts that, many servers do not.
+$IranCiphers = 'TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256:TLS_AES_128_GCM_SHA256:TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384:TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256:TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256:TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256:TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA:TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA:TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA256:TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA256'
+function New-IranFragment {
+    return @{ tcp = @(
+            @{ type = 'fragment'; settings = @{ packets = 'tlshello'; lengths = @('0', '104', '1'); delays = @('0'); maxSplit = '0' } },
+            @{ type = 'fragment'; settings = @{ packets = '1-1'; lengths = @('114', '1'); delays = @('1'); maxSplit = '11' } }
+        ) }
+}
+function New-SimpleFragment {
+    return @{ tcp = @( @{ type = 'fragment'; settings = @{ packets = 'tlshello'; length = '100-200'; delay = '10-20' } } ) }
+}
+
+# The TCP fragment layers of a link's own "fm" value, rebuilt number by number
+# (nothing else of the link's JSON is used). $null when there is nothing usable.
+function Get-LinkFragment([string]$fm) {
+    $tcp = [regex]::Match($fm, '"tcp"\s*:\s*\[((?:[^\[\]]|\[[^\[\]]*\])*)\]')
+    if (-not $tcp.Success -or $tcp.Groups[1].Value -notmatch '"fragment"') { return $null }
+    $num = '^\d{1,4}(-\d{1,4})?$'
+    $layers = @()
+    foreach ($m in [regex]::Matches($tcp.Groups[1].Value, '"settings"\s*:\s*\{([^{}]*)\}')) {
+        $body = $m.Groups[1].Value
+        $set = @{ packets = 'tlshello' }
+        $p = [regex]::Match($body, '"packets"\s*:\s*"(tlshello|[1-9]\d{0,2}(-\d{1,3})?)"')
+        if ($p.Success) { $set['packets'] = $p.Groups[1].Value }
+        foreach ($k in @('lengths', 'delays')) {
+            $a = [regex]::Match($body, '"' + $k + '"\s*:\s*\[([^\[\]]*)\]')
+            if (-not $a.Success) { continue }
+            $v = @($a.Groups[1].Value.Split(',') | ForEach-Object { $_.Trim().Trim('"') })
+            if (@($v | Where-Object { $_ -notmatch $num }).Count -gt 0) { return $null }
+            $set[$k] = $v
+        }
+        foreach ($k in @('length', 'delay', 'interval', 'maxSplit')) {
+            $o = [regex]::Match($body, '"' + $k + '"\s*:\s*"?(\d{1,4}(-\d{1,4})?)(?![\w-])')
+            if ($o.Success) { $n = $k; if ($k -eq 'interval') { $n = 'delay' }; $set[$n] = $o.Groups[1].Value }
+        }
+        # Xray refuses a split whose last length can be zero
+        if ($set['lengths']) { $last = $set['lengths'][-1] } else { $last = $set['length'] }
+        if (-not $last -or $last -match '^0') { return $null }
+        $layers += @{ type = 'fragment'; settings = $set }
+    }
+    if ($layers.Count -eq 0 -or $layers.Count -gt 3) { return $null }
+    return @{ tcp = $layers }
+}
+
+# Cloudflare edge addresses (cloudflare.com/ips) and the host names it serves
+function Test-Cloudflare([string]$addr, [string]$names) {
+    if ($names -match '\.(workers\.dev|pages\.dev|trycloudflare\.com)\b') { return $true }
+    if ($addr -match '^(2606:4700|2803:f800|2405:b500|2405:8100|2a06:98c[0-7]|2c0f:f248|2400:cb00):') { return $true }
+    return ($addr -match '^(104\.(1[6-9]|2[0-7])|172\.(6[4-9]|7[01])|162\.15[89]|188\.114\.(9[6-9]|10\d|11[01])|141\.101\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])|108\.162\.(19[2-9]|2\d\d)|190\.93\.(24\d|25[0-5])|198\.41\.(12[89]|1[3-9]\d|2\d\d)|197\.234\.24[0-3]|173\.245\.(4[89]|5\d|6[0-3])|103\.21\.24[4-7]|103\.22\.20[0-3]|103\.31\.[4-7]|131\.0\.7[2-5])\.')
+}
+
+# "streamSettings" from the link parameters; $null when Xray cannot run it
+function New-V2Stream([hashtable]$q, [string]$addr, [bool]$frag) {
+    $net = ([string]$q['type']).Trim().ToLower()
+    if (@('', 'tcp', 'raw', 'none') -contains $net) { $net = 'raw' } elseif ($net -eq 'splithttp') { $net = 'xhttp' }
+    if (@('raw', 'ws', 'grpc', 'xhttp', 'httpupgrade') -notcontains $net) { return $null }
+    $sec = ([string]$q['security']).Trim().ToLower()
+    if (@('', 'none', 'false') -contains $sec) { $sec = 'none' }
+    if (@('none', 'tls', 'reality') -notcontains $sec) { return $null }
+    $s = @{ network = $net; security = $sec }
+    $path = [string]$q['path']
+    $hostHdr = ([string]$q['host']).Split(',')[0].Trim()
+    if ($hostHdr -notmatch '^[A-Za-z0-9._:\[\]-]*$') { $hostHdr = '' }
+
+    if ($net -eq 'raw' -and ([string]$q['headertype']) -eq 'http') {
+        $hl = @(([string]$q['host']).Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ -match '^[A-Za-z0-9._:-]+$' })
+        $pl = @($path.Split(',') | Where-Object { $_ })
+        if ($pl.Count -eq 0) { $pl = @('/') }
+        $req = @{ version = '1.1'; method = 'GET'; path = $pl }
+        if ($hl.Count -gt 0) { $req['headers'] = @{ Host = $hl } }
+        $s['rawSettings'] = @{ header = @{ type = 'http'; request = $req } }
+    }
+    elseif ($net -eq 'ws') { $s['wsSettings'] = @{ path = $path; host = $hostHdr } }
+    elseif ($net -eq 'httpupgrade') { $s['httpupgradeSettings'] = @{ path = $path; host = $hostHdr } }
+    elseif ($net -eq 'grpc') {
+        $s['grpcSettings'] = @{ serviceName = [string]$q['servicename']; authority = [string]$q['authority']; multiMode = (([string]$q['mode']) -like '*multi*') }
+    }
+    elseif ($net -eq 'xhttp') {
+        $mode = ([string]$q['mode']).ToLower()
+        if (@('auto', 'packet-up', 'stream-up', 'stream-one') -notcontains $mode) { $mode = 'auto' }
+        $x = @{ path = $path; host = $hostHdr; mode = $mode }
+        if (-not (Add-XhttpExtra $x ([string]$q['extra']))) { return $null }
+        $s['xhttpSettings'] = $x
+    }
+
+    if ($sec -eq 'none') { return $s }
+    $sni = ([string]$q['sni']).Trim()
+    if (-not $sni) { $sni = ([string]$q['peer']).Trim() }
+    if (-not $sni) { $sni = $hostHdr -replace ':\d+$', '' }
+    if ($sni -notmatch '^[A-Za-z0-9._-]*$') { $sni = '' }
+    if (-not $sni -and $addr -match '[A-Za-z]' -and -not $addr.Contains(':')) { $sni = $addr }
+
+    if ($sec -eq 'reality') {
+        if (@('raw', 'xhttp', 'grpc') -notcontains $net) { return $null }
+        $pbk = ([string]$q['pbk']).Trim().Replace('+', '-').Replace('/', '_').TrimEnd('=')
+        $sid = ([string]$q['sid']).Trim()
+        if (-not $sni -or $pbk -notmatch '^[A-Za-z0-9_-]{43}$' -or $sid -notmatch '^([0-9A-Fa-f]{2}){0,8}$') { return $null }
+        $r = @{ serverName = $sni; publicKey = $pbk; shortId = $sid; fingerprint = (Get-V2Fingerprint ([string]$q['fp']) $true) }
+        $spx = [string]$q['spx']
+        if ($spx) { if (-not $spx.StartsWith('/')) { $spx = '/' + $spx }; $r['spiderX'] = $spx }
+        if (([string]$q['pqv']) -match '^[A-Za-z0-9_-]{2603}$') { $r['mldsa65Verify'] = [string]$q['pqv'] }
+        $s['realitySettings'] = $r
+        return $s
+    }
+
+    $t = @{ serverName = $sni }
+    $fp = Get-V2Fingerprint ([string]$q['fp']) $false
+    $alpn = @(([string]$q['alpn']).Split(',') | ForEach-Object { $_.Trim() } | Where-Object { @('h3', 'h2', 'http/1.1') -contains $_ })
+    $pins = @((([string]$q['pcs']) + ',' + ([string]$q['pinsha256'])).Split(',') | ForEach-Object { $_.Replace(':', '').Trim() } | Where-Object { $_ -match '^[0-9A-Fa-f]{64}$' })
+    if ($pins.Count -gt 0) { $t['pinnedPeerCertSha256'] = ($pins -join ',') }
+    $vcn = ([string]$q['vcn']).Trim()
+    if ($vcn -match '^[A-Za-z0-9._,*-]+$') { $t['verifyPeerCertByName'] = $vcn }
+    $cs = ([string]$q['cs']).Trim()
+    if ($cs -notmatch '^[A-Z0-9_:]+$') { $cs = '' }
+    $fm = [string]$q['fm']
+    $own = $null
+    if ($fm) { $own = Get-LinkFragment $fm }
+    if ($own) { $s['finalmask'] = $own }
+    elseif ($frag -and @('ws', 'httpupgrade') -contains $net -and (Test-Cloudflare $addr ($sni + ' ' + $hostHdr))) {
+        $fp = 'unsafe'
+        if (-not $cs) { $cs = $IranCiphers }
+        if ($alpn.Count -eq 0) { $alpn = @('http/1.1') }
+        $s['finalmask'] = New-IranFragment
+    }
+    elseif ($frag -or $fm -match '"fragment"') { $s['finalmask'] = New-SimpleFragment }
+    if ($fp -eq 'unsafe' -and $cs) { $t['cipherSuites'] = $cs }
+    $t['fingerprint'] = $fp
+    if ($alpn.Count -gt 0) { $t['alpn'] = $alpn }
+    $s['tlsSettings'] = $t
+    return $s
+}
+
+function Test-V2Id([string]$id) {
+    if ($id.Length -ge 1 -and $id.Length -le 30) { return $true }
+    return ($id -match '^[0-9A-Fa-f]{8}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{4}-?[0-9A-Fa-f]{12}$')
+}
+
+# One share link -> a server entry, or $null when Xray cannot use it.
+# $frag = the variant of a TLS server with a split ClientHello.
+function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
+    $clean = Get-CleanLink $link
+    $i = $clean.IndexOf('://')
+    if ($i -lt 2 -or $clean.Length -gt 6000) { return $null }
+    $proto = $clean.Substring(0, $i).ToLower()
+    if ($proto -eq 'hy2') { $proto = 'hysteria2' }
+    $addr = ''; $port = 0; $user = ''; $method = ''; $q = @{}
+    $m = [regex]::Match($clean, '^(vless|vmess|trojan|hysteria2|hy2)://([^/?#]*)@(\[[^\]]*\]|[^:/?#@\[\]]+):(\d{1,5})(?:[,-]\d+)*(?:/[^?#]*)?(?:\?(.*))?$', 'IgnoreCase')
+
+    if ($proto -eq 'ss') {
+        $b = $clean.Substring($i + 3)
+        if ($b -match '[?&]plugin=') { return $null }
+        $b = $b.Split('?')[0].TrimEnd('/')
+        if ($b.LastIndexOf('@') -lt 1) {
+            $b = ConvertFrom-B64Text $b
+            $at = $b.LastIndexOf('@')
+            if ($at -lt 1) { return $null }
+            $info = $b.Substring(0, $at)
+        } else {
+            $at = $b.LastIndexOf('@')
+            $info = $b.Substring(0, $at)
+            try { $info = [uri]::UnescapeDataString($info) } catch {}
+            if (-not $info.Contains(':')) { $info = ConvertFrom-B64Text $info }
+        }
+        $hp = [regex]::Match($b.Substring($at + 1), '^(\[[^\]]*\]|[^:\[\]/]+):(\d{1,5})')
+        $c = $info.IndexOf(':')
+        if (-not $hp.Success -or $c -lt 1) { return $null }
+        $addr = $hp.Groups[1].Value.Trim('[', ']'); $port = [int]$hp.Groups[2].Value
+        $method = $info.Substring(0, $c).ToLower(); $user = $info.Substring($c + 1)
+    }
+    elseif ($proto -eq 'vmess' -and -not $m.Success) {
+        $j = ConvertFrom-B64Text ($clean.Substring($i + 3).Split('?')[0])
+        if (-not $j.TrimStart().StartsWith('{')) { return $null }
+        $addr = (Get-JsonText $j 'add').Trim().Trim('[', ']')
+        $pt = Get-JsonText $j 'port'
+        if ($pt -notmatch '^\d{1,5}$') { return $null }
+        $port = [int]$pt
+        $user = (Get-JsonText $j 'id').Trim()
+        $net = (Get-JsonText $j 'net').ToLower(); $type = (Get-JsonText $j 'type').ToLower()
+        $q = @{ type = $net; security = (Get-JsonText $j 'tls'); host = (Get-JsonText $j 'host'); path = (Get-JsonText $j 'path')
+            sni = (Get-JsonText $j 'sni'); alpn = (Get-JsonText $j 'alpn'); fp = (Get-JsonText $j 'fp'); scy = (Get-JsonText $j 'scy') }
+        if (($net -eq '' -or $net -eq 'tcp') -and $type -eq 'http') { $q['headertype'] = 'http' }
+        elseif ($net -eq 'grpc') { $q['servicename'] = $q['path']; $q['authority'] = $q['host']; $q['mode'] = $type }
+        elseif ($net -eq 'xhttp' -or $net -eq 'splithttp') { $q['mode'] = $type }
+    }
+    else {
+        if (-not $m.Success) { return $null }
+        $user = $m.Groups[2].Value
+        try { $user = [uri]::UnescapeDataString($user) } catch {}
+        $addr = $m.Groups[3].Value.Trim('[', ']')
+        $port = [int]$m.Groups[4].Value
+        $q = Get-LinkQuery $m.Groups[5].Value
+    }
+    if (-not (Test-V2Host $addr) -or $port -lt 1 -or $port -gt 65535 -or -not $user) { return $null }
+
+    $udp = $false
+    if ($proto -eq 'vless') {
+        $enc = ([string]$q['encryption']).Trim()
+        if (-not $enc) { $enc = 'none' }
+        $flow = ([string]$q['flow']).Trim().ToLower()
+        if (-not (Test-V2Id $user) -or ($enc -ne 'none' -and $enc -notmatch '^mlkem768x25519plus\.[A-Za-z0-9._-]+$')) { return $null }
+        if (@('', 'xtls-rprx-vision', 'xtls-rprx-vision-udp443') -notcontains $flow) { return $null }
+        $s = New-V2Stream $q $addr $frag
+        if (-not $s -or ($s['security'] -eq 'none' -and $enc -eq 'none')) { return $null }
+        if ($s['network'] -ne 'raw' -and $enc -eq 'none') { $flow = '' }
+        $ob = @{ protocol = 'vless'; settings = @{ address = $addr; port = $port; id = $user; encryption = $enc; flow = $flow }; streamSettings = $s }
+    }
+    elseif ($proto -eq 'trojan') {
+        if (-not $q['security']) { $q['security'] = 'tls' }
+        $s = New-V2Stream $q $addr $frag
+        if (-not $s -or $s['security'] -eq 'none') { return $null }
+        $ob = @{ protocol = 'trojan'; settings = @{ address = $addr; port = $port; password = $user }; streamSettings = $s }
+    }
+    elseif ($proto -eq 'vmess') {
+        $scy = ([string]$q['scy']).ToLower()
+        if (@('aes-128-gcm', 'chacha20-poly1305', 'auto', 'none', 'zero') -notcontains $scy) { $scy = 'auto' }
+        $s = New-V2Stream $q $addr $frag
+        if (-not $s -or -not (Test-V2Id $user)) { return $null }
+        $ob = @{ protocol = 'vmess'; settings = @{ address = $addr; port = $port; id = $user; security = $scy }; streamSettings = $s }
+    }
+    elseif ($proto -eq 'ss') {
+        if (@('aes-128-gcm', 'aes-256-gcm', 'chacha20-poly1305', 'chacha20-ietf-poly1305', 'xchacha20-poly1305', 'xchacha20-ietf-poly1305') -notcontains $method) {
+            if ($method -notmatch '^2022-blake3-(aes-128-gcm|aes-256-gcm|chacha20-poly1305)$') { return $null }
+            $len = 32; if ($method -eq '2022-blake3-aes-128-gcm') { $len = 16 }
+            $keys = $user.Split(':')
+            if ($method -eq '2022-blake3-chacha20-poly1305' -and $keys.Count -gt 1) { return $null }
+            foreach ($k in $keys) {
+                $kb = $null; try { $kb = [Convert]::FromBase64String($k) } catch {}
+                if ($null -eq $kb -or $kb.Length -ne $len) { return $null }
+            }
+        }
+        $ob = @{ protocol = 'shadowsocks'; settings = @{ address = $addr; port = $port; method = $method; password = $user } }
+    }
+    elseif ($proto -eq 'hysteria2') {
+        $sni = ([string]$q['sni']).Trim()
+        if (-not $sni) { $sni = ([string]$q['peer']).Trim() }
+        if ($sni -notmatch '^[A-Za-z0-9._-]*$') { $sni = '' }
+        $t = @{ serverName = $sni; alpn = @('h3') }
+        $pin = ([string]$q['pinsha256']).Replace(':', '').Trim()
+        if ($pin -match '^[0-9A-Fa-f]{64}$') { $t['pinnedPeerCertSha256'] = $pin }
+        $s = @{ network = 'hysteria'; security = 'tls'; tlsSettings = $t; hysteriaSettings = @{ version = 2; auth = $user } }
+        $obfs = ([string]$q['obfs']).ToLower()
+        if ($obfs -and $obfs -ne 'none') {
+            if ($obfs -ne 'salamander' -or -not $q['obfs-password']) { return $null }
+            $s['finalmask'] = @{ udp = @( @{ type = 'salamander'; settings = @{ password = [string]$q['obfs-password'] } } ) }
+        }
+        $ob = @{ protocol = 'hysteria'; settings = @{ version = 2; address = $addr; port = $port }; streamSettings = $s }
+        $udp = $true
+    }
+    else { return $null }
+
+    # class: 1 = best technology against the Iranian filter ... 6 = weakest
+    $sec = 'none'; $net = 'raw'; $sni = ''
+    if ($ob['streamSettings']) {
+        $sec = $ob['streamSettings']['security']; $net = $ob['streamSettings']['network']
+        if ($ob['streamSettings']['realitySettings']) { $sni = $ob['streamSettings']['realitySettings']['serverName'] }
+        elseif ($ob['streamSettings']['tlsSettings']) { $sni = $ob['streamSettings']['tlsSettings']['serverName'] }
+    }
+    $netName = $net; if ($net -eq 'raw') { $netName = 'tcp' }
+    if ($proto -eq 'vless' -and $sec -eq 'reality') { $class = 2; $kind = 'reality-' + $netName; if ($ob['settings']['flow']) { $class = 1; $kind = 'reality' } }
+    elseif ($sec -eq 'reality') { $class = 2; $kind = $proto + '-reality' }
+    elseif ($proto -eq 'vless' -and $sec -eq 'none') { $class = 2; $kind = 'vless-pq' }
+    elseif ($proto -eq 'vless') { $class = 4; if ($net -ne 'raw') { $class = 3 }; $kind = $netName + '-tls' }
+    elseif ($proto -eq 'trojan') { $class = 4; if ($net -ne 'raw') { $class = 3 }; $kind = 'trojan-' + $netName }
+    elseif ($proto -eq 'hysteria2') { $class = 3; $kind = 'hy2' }
+    elseif ($proto -eq 'vmess') { $class = 6; if ($sec -eq 'tls') { $class = 4 }; $kind = 'vmess-' + $netName }
+    else { $class = 5; $kind = 'ss' }
+    # Xray always checks certificates, so "insecure" servers often fail
+    if ($sec -eq 'tls' -and (([string]$q['insecure']) -eq '1' -or ([string]$q['allowinsecure']) -eq '1')) { $class = 6 }
+    $show = $kind -replace '^httpupgrade', 'upgrade'
+    if ($frag) { $show = $show + '+frag' }
+    $label = $show + ' ' + $addr + ':' + $port
+    $id = Get-ShortHash $clean
+    if ($frag) { $id = $id + '-f' }
+    $key = [string]::Join('|', [string[]]@($proto, $addr, [string]$port, $user, $method, $net, [string]$q['path'], $sni, [string]$q['host'], [string]$q['pbk'], [string]$q['servicename']))
+    return (New-Object PSObject -Property @{ Id = $id; Link = $clean; Host = $addr; Port = $port; Udp = $udp; Class = $class; Label = $label
+            CanFrag = ($sec -eq 'tls' -and $proto -ne 'hysteria2' -and -not $q['fm']); Key = $key.ToLower(); Server = ($addr + ':' + $port + '|' + $sni).ToLower()
+            Outbound = $ob; Order = 0; Rand = 0 })
+}
+
+# Your own links (Arena-My-Configs.txt next to the .bat), read once: id -> entry.
+# They are tested first and used whenever they work.
+function Get-OwnServers {
+    if ($null -ne $script:Own) { return $script:Own }
+    $script:Own = @{}
+    $dir = ''
+    if ($env:ARENA_SELF) { $dir = Split-Path $env:ARENA_SELF -Parent } elseif ($SaveFile) { $dir = Split-Path $SaveFile -Parent }
+    if (-not $dir) { return $script:Own }
+    $file = Join-Path $dir 'Arena-My-Configs.txt'
+    if (-not (Test-Path $file)) { return $script:Own }
+    foreach ($l in @(Get-ShareLinks ([IO.File]::ReadAllText($file)))) {
+        foreach ($frag in @($false, $true)) {
+            $it = ConvertFrom-ShareLink $l $frag
+            if (-not $it -or ($frag -and -not $it.CanFrag)) { continue }
+            $script:Own[$it.Id] = $it
+            $script:XrayMap[$it.Id] = $it
+        }
+    }
+    return $script:Own
+}
+
+# All links of the V2Ray lists (and your own Arena-My-Configs.txt), parsed, without
+# duplicates, ordered: your own first, then Iran lists and best protocols first.
+function Get-V2Candidates([int]$cap) {
+    $oldCache = $script:ListCache; $oldOk = $script:PrefetchOk
+    $script:ListCache = @{}; $script:PrefetchOk = $false
+    Info '[*] Downloading the V2Ray lists (Iran lists first)...' 'White'
+    Prefetch-Lists $V2Sources
+    $texts = @()
+    foreach ($src in $V2Sources) {
+        if ($script:ListCache.ContainsKey($src.Url)) { $texts += New-Object PSObject -Property @{ Tier = $src.Tier; Text = $script:ListCache[$src.Url] } }
+    }
+    $script:ListCache = $oldCache; $script:PrefetchOk = $oldOk
+    $seen = @{}; $perServer = @{}
+    $items = New-Object System.Collections.ArrayList
+    $own = Get-OwnServers
+    if ($own.Count -gt 0) {
+        Info '    Using your own configs from Arena-My-Configs.txt first.' 'Green'
+        foreach ($it in $own.Values) { $it.Order = 0; $seen[$it.Key] = $true; [void]$items.Add($it) }
+    }
+    foreach ($t in $texts) {
+        $links = @(Get-ShareLinks $t.Text)
+        if ($cap -gt 0 -and $t.Tier -gt 1 -and $links.Count -gt $cap) {
+            # very big list: a random sample, mostly REALITY servers
+            $re = @($links | Where-Object { $_ -match 'security=reality' })
+            $other = @($links | Where-Object { $_ -notmatch 'security=reality' })
+            $links = @(Sample-Shuffle $re ([int]($cap * 2 / 3))) + @(Sample-Shuffle $other ([int]($cap / 3)))
+        }
+        foreach ($l in $links) {
+            $it = ConvertFrom-ShareLink $l $false
+            if (-not $it -or $seen.ContainsKey($it.Key)) { continue }
+            $seen[$it.Key] = $true
+            if ($perServer[$it.Server] -ge 3) { continue }
+            $perServer[$it.Server]++
+            $it.Order = $it.Class + 2 * ($t.Tier - 1)
+            [void]$items.Add($it)
+            if ($it.CanFrag) {
+                $f = ConvertFrom-ShareLink $l $true
+                if ($f) { $f.Order = $it.Order; [void]$items.Add($f) }
+            }
+        }
+    }
+    $rnd = New-Object System.Random
+    foreach ($it in $items) { $it.Rand = $rnd.Next(); $script:XrayMap[$it.Id] = $it }
+    return @($items.ToArray() | Sort-Object Order, Rand)
+}
+
+# ---------------- Xray download / check ----------------
+function Get-XrayAsset {
+    $ver = ''
+    try { $ver = [string](Get-WmiObject Win32_OperatingSystem).Version } catch {}
+    if (-not $ver) { $ver = [Environment]::OSVersion.Version.ToString() }
+    $arch = $env:PROCESSOR_ARCHITEW6432
+    if (-not $arch) { $arch = $env:PROCESSOR_ARCHITECTURE }
+    $bits = '32'; if ($arch -eq 'AMD64') { $bits = '64' }
+    # Windows 7 / 8 need the special win7 builds
+    if ([int]($ver.Split('.')[0]) -lt 10) { return ('win7-' + $bits) }
+    if ($arch -eq 'ARM64') { return 'windows-arm64-v8a' }
+    return ('windows-' + $bits)
+}
+
+function Get-Sha256Hex([string]$path) {
+    try {
+        $fs = [IO.File]::OpenRead($path)
+        try { return [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($fs)).Replace('-', '').ToLower() }
+        finally { $fs.Close() }
+    } catch { return '' }
+}
+
+function Test-XrayExe([string]$exe) {
+    if (-not (Test-Path $exe)) { return $false }
+    $o = ''
+    try { $o = [string](& $exe version 2>$null) } catch {}
+    return ($o -match ('Xray ' + [regex]::Escape($XrayVersion) + ' '))
+}
+
+function Expand-XrayZip([string]$zip, [string]$dir) {
+    try {
+        Add-Type -AssemblyName System.IO.Compression.FileSystem -ErrorAction Stop
+        $z = [IO.Compression.ZipFile]::OpenRead($zip)
+        try {
+            foreach ($e in $z.Entries) {
+                if ($e.FullName -eq 'xray.exe') { [IO.Compression.ZipFileExtensions]::ExtractToFile($e, (Join-Path $dir 'xray.exe'), $true) }
+            }
+        } finally { $z.Dispose() }
+    } catch {
+        # Windows 7 without .NET 4.5: use the zip support of Explorer
+        try {
+            $sh = New-Object -ComObject Shell.Application
+            $item = $sh.NameSpace($zip).ParseName('xray.exe')
+            if ($item) { $sh.NameSpace($dir).CopyHere($item, 20) }
+            for ($i = 0; $i -lt 120 -and -not (Test-Path (Join-Path $dir 'xray.exe')); $i++) { Start-Sleep -Milliseconds 500 }
+            Start-Sleep -Seconds 3
+        } catch {}
+    }
+}
+
+function Get-SavedProxyUrls([int]$max) {
+    $u = @()
+    foreach ($f in @($CacheFile, $SaveFile)) {
+        if ($f -and (Test-Path $f)) { $u += @(Get-Content $f | ForEach-Object { ([string]$_).Split('|')[0].Trim() } | Where-Object { $_ -match '^(http|socks5)://' }) }
+    }
+    return @($u | Select-Object -Unique | Select-Object -First $max)
+}
+
+# $true when the official xray.exe is ready (downloaded once and verified)
+function Install-Xray {
+    if ($script:XrayExe) { return $true }
+    if ($script:XrayFailed) { return $false }
+    $exe = Join-Path $XrayDir 'xray.exe'
+    if (Test-XrayExe $exe) { $script:XrayExe = $exe; return $true }
+    $asset = Get-XrayAsset
+    $sha = $XrayZips[$asset]
+    $name = 'Xray-' + $asset + '.zip'
+    if (-not (Test-Path $XrayDir)) { New-Item -ItemType Directory -Path $XrayDir -Force | Out-Null }
+    $zip = Join-Path $XrayDir $name
+    # a copy downloaded by hand can be put next to the .bat file
+    $byHand = ''
+    if ($env:ARENA_SELF) { $byHand = Join-Path (Split-Path $env:ARENA_SELF -Parent) $name }
+    if ($byHand -and (Test-Path $byHand)) { Copy-Item $byHand $zip -Force }
+    if ((Get-Sha256Hex $zip) -ne $sha) {
+        Info ('[*] One-time download of the V2Ray engine (Xray ' + $XrayVersion + ', about 16 MB)...') 'White'
+        $url = 'https://github.com/XTLS/Xray-core/releases/download/v' + $XrayVersion + '/' + $name
+        Remove-Item $zip -Force -ErrorAction SilentlyContinue
+        & $CurlExe -fL -# --connect-timeout 20 --max-time 900 -o $zip $url
+        if ((Get-Sha256Hex $zip) -ne $sha) {
+            # GitHub blocked? try through proxies that worked before (the SHA-256 check protects the file)
+            foreach ($px in @(Get-SavedProxyUrls 4)) {
+                Info ('    Direct download failed - trying through ' + $px + '...') 'Yellow'
+                Remove-Item $zip -Force -ErrorAction SilentlyContinue
+                & $CurlExe -fL -# --connect-timeout 10 --max-time 600 -x ($px -replace '^socks5://', 'socks5h://') -o $zip $url
+                if ((Get-Sha256Hex $zip) -eq $sha) { break }
+            }
+        }
+    }
+    if ((Get-Sha256Hex $zip) -ne $sha) {
+        $script:XrayFailed = $true
+        Remove-Item $zip -Force -ErrorAction SilentlyContinue
+        Info '[!] Could not download the V2Ray engine - using the classic proxies only.' 'Yellow'
+        Info ('    You can download it yourself (any way you like) and put ' + $name + ' next to this .bat file.') 'Yellow'
+        Info ('    https://github.com/XTLS/Xray-core/releases/tag/v' + $XrayVersion) 'Yellow'
+        return $false
+    }
+    Info '    Download verified (SHA-256). Extracting...' 'Gray'
+    Expand-XrayZip $zip $XrayDir
+    if (Test-XrayExe $exe) { $script:XrayExe = $exe; Remove-Item $zip -Force -ErrorAction SilentlyContinue; return $true }
+    $script:XrayFailed = $true
+    Info '[!] xray.exe does not run (an antivirus may have blocked or removed it). Using classic proxies only.' 'Yellow'
+    return $false
+}
+
+# ---------------- Xray config files and processes ----------------
+function ConvertTo-XJson($v) {
+    if ($null -eq $v) { return 'null' }
+    if ($v -is [string]) {
+        $sb = New-Object Text.StringBuilder
+        [void]$sb.Append('"')
+        foreach ($ch in $v.ToCharArray()) {
+            $n = [int]$ch
+            if ($n -eq 34) { [void]$sb.Append('\"') }
+            elseif ($n -eq 92) { [void]$sb.Append('\\') }
+            elseif ($n -lt 32 -or $n -gt 126) { [void]$sb.Append(('\u{0:x4}' -f $n)) }
+            else { [void]$sb.Append($ch) }
+        }
+        [void]$sb.Append('"')
+        return $sb.ToString()
+    }
+    if ($v -is [bool]) { if ($v) { return 'true' } else { return 'false' } }
+    if ($v -is [int] -or $v -is [long]) { return $v.ToString($Invariant) }
+    if ($v -is [System.Collections.IDictionary]) {
+        $parts = @()
+        foreach ($k in $v.get_Keys()) { $parts += ((ConvertTo-XJson ([string]$k)) + ':' + (ConvertTo-XJson $v[$k])) }
+        return ('{' + ($parts -join ',') + '}')
+    }
+    if ($v -is [System.Collections.IEnumerable]) {
+        $parts = @()
+        foreach ($x in $v) { $parts += (ConvertTo-XJson $x) }
+        return ('[' + ($parts -join ',') + ']')
+    }
+    return (ConvertTo-XJson ([string]$v))
+}
+
+# one local SOCKS5 port per server, routed to that server only
+function New-XrayConfigText([array]$Items, [array]$Ports) {
+    $ins = @(); $outs = @(); $rules = @()
+    for ($i = 0; $i -lt $Items.Count; $i++) {
+        $ins += @{ tag = ('in' + $i); listen = '127.0.0.1'; port = [int]$Ports[$i]; protocol = 'socks'; settings = @{ auth = 'noauth'; udp = $false } }
+        $ob = @{ tag = ('out' + $i) }
+        foreach ($k in $Items[$i].Outbound.get_Keys()) { $ob[$k] = $Items[$i].Outbound[$k] }
+        $outs += $ob
+        $rules += @{ type = 'field'; inboundTag = @('in' + $i); outboundTag = ('out' + $i) }
+    }
+    return (ConvertTo-XJson @{ log = @{ loglevel = 'warning'; access = 'none' }; inbounds = $ins; outbounds = $outs; routing = @{ domainStrategy = 'AsIs'; rules = $rules } })
+}
+
+function Test-XrayItems([array]$Items) {
+    $ports = @(0..($Items.Count - 1) | ForEach-Object { 30000 + $_ })
+    $f = Join-Path $WorkDir 'xray_check.json'
+    [IO.File]::WriteAllText($f, (New-XrayConfigText $Items $ports))
+    $null = & $script:XrayExe run -test -c $f 2>&1
+    return ($LASTEXITCODE -eq 0)
+}
+
+# Xray refuses the whole config when one entry is bad: split to find the bad ones
+function Select-XrayGood([array]$Items) {
+    if ($Items.Count -eq 0) { return @() }
+    if (Test-XrayItems $Items) { return $Items }
+    if ($Items.Count -eq 1) { return @() }
+    $mid = [int][Math]::Floor($Items.Count / 2)
+    return @(@(Select-XrayGood @($Items[0..($mid - 1)])) + @(Select-XrayGood @($Items[$mid..($Items.Count - 1)])))
+}
+
+function Get-FreePorts([int]$n) {
+    $ls = New-Object System.Collections.ArrayList
+    $ports = @()
+    for ($i = 0; $i -lt $n; $i++) {
+        $l = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 0)
+        $l.Start()
+        [void]$ls.Add($l)
+        $ports += [int]$l.LocalEndpoint.Port
+    }
+    foreach ($l in $ls) { $l.Stop() }
+    return $ports
+}
+
+function Get-ListenPorts {
+    $h = @{}
+    foreach ($e in [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) { $h[[int]$e.Port] = $true }
+    return $h
+}
+
+function Wait-XrayPorts([array]$Ports, $Proc) {
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.Elapsed.TotalSeconds -lt 15) {
+        if ($Proc -and $Proc.HasExited) { return $false }
+        $l = Get-ListenPorts
+        if (@($Ports | Where-Object { -not $l.ContainsKey([int]$_) }).Count -eq 0) { return $true }
+        Start-Sleep -Milliseconds 150
+    }
+    return $false
+}
+
+function Stop-XrayByConfig([string]$name) {
+    try {
+        Get-WmiObject Win32_Process -Filter "Name='xray.exe'" | Where-Object { $_.CommandLine -like ('*' + $name + '*') } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    } catch {}
+}
+
+function Stop-XrayPool {
+    if ($script:XrayProc) {
+        try { if (-not $script:XrayProc.HasExited) { $script:XrayProc.Kill(); [void]$script:XrayProc.WaitForExit(3000) } } catch {}
+        $script:XrayProc = $null
+    }
+    $script:XrayPorts = @{}
+}
+
+# end of a search: stop the test engine, then exit
+function Exit-Search([int]$code) {
+    Stop-XrayPool
+    exit $code
+}
+
+# one xray.exe for the current test batch (runs inside this window)
+function Start-XrayPool([array]$Ids) {
+    Stop-XrayPool
+    if (-not (Install-Xray)) { return }
+    $items = @()
+    foreach ($id in $Ids) { $it = Get-XrayItem $id; if ($it) { $items += $it } }
+    for ($try = 1; $try -le 2 -and $items.Count -gt 0; $try++) {
+        $ports = @(Get-FreePorts $items.Count)
+        $cfg = Join-Path $WorkDir 'xray_test.json'
+        [IO.File]::WriteAllText($cfg, (New-XrayConfigText $items $ports))
+        try {
+            $script:XrayProc = Start-Process -FilePath $script:XrayExe -ArgumentList ('run -c "' + $cfg + '"') -PassThru -NoNewWindow -RedirectStandardOutput (Join-Path $WorkDir 'xray_test.log') -RedirectStandardError (Join-Path $WorkDir 'xray_test.err')
+        } catch { $script:XrayProc = $null }
+        if ($script:XrayProc -and (Wait-XrayPorts $ports $script:XrayProc)) {
+            for ($i = 0; $i -lt $items.Count; $i++) { $script:XrayPorts[$items[$i].Id] = [int]$ports[$i] }
+            return
+        }
+        Stop-XrayPool
+        if ($try -eq 1) { $items = @(Select-XrayGood $items) }
+    }
+    if ($items.Count -gt 0) { Info '[!] The V2Ray engine did not start.' 'Yellow' }
+}
+
+function Confirm-XrayPool([array]$Ids) {
+    $ok = ($script:XrayProc -and -not $script:XrayProc.HasExited)
+    foreach ($id in $Ids) { if (-not $script:XrayPorts.ContainsKey($id)) { $ok = $false } }
+    if (-not $ok) { Start-XrayPool $Ids }
+}
+
+# ---------------- V2Ray servers by id (xray://<id> in all files) ----------------
+function Get-XrayItem([string]$id) {
+    if ($script:XrayMap.ContainsKey($id)) { return $script:XrayMap[$id] }
+    foreach ($file in @((Join-Path $WorkDir 'xray_registry.txt'), $SaveFile)) {
+        if (-not $file -or -not (Test-Path $file)) { continue }
+        foreach ($ln in @(Get-Content $file)) {
+            $f = ([string]$ln).Split('|')
+            $link = ''
+            if ($f.Count -eq 2 -and $f[0] -eq $id) { $link = $f[1] }
+            elseif ($f.Count -ge 5 -and $f[0] -eq ('xray://' + $id)) { $link = $f[4] }
+            if (-not $link) { continue }
+            $it = ConvertFrom-ShareLink $link ($id.EndsWith('-f'))
+            if ($it) { $it.Id = $id; $script:XrayMap[$id] = $it; return $it }
+        }
+    }
+    return $null
+}
+
+function Save-XrayRegistry([array]$Urls) {
+    $file = Join-Path $WorkDir 'xray_registry.txt'
+    $lines = New-Object System.Collections.ArrayList
+    $seen = @{}
+    foreach ($u in $Urls) {
+        if ($u -notmatch '^xray://(.+)$') { continue }
+        $id = $matches[1]
+        $it = Get-XrayItem $id
+        if ($it -and -not $seen.ContainsKey($id)) { [void]$lines.Add($id + '|' + $it.Link); $seen[$id] = $true }
+    }
+    if (Test-Path $file) {
+        foreach ($ln in @(Get-Content $file)) {
+            $k = ([string]$ln).Split('|')[0]
+            if ($k -and -not $seen.ContainsKey($k)) { [void]$lines.Add($ln); $seen[$k] = $true }
+        }
+    }
+    if ($lines.Count -gt 0) { Set-Content -Path $file -Value @($lines.ToArray() | Select-Object -First 500) -Encoding ASCII }
+}
+
+# the address the browser uses for a tested entry
+function Get-BrowserProxy($item) {
+    if ($item.Proto -eq 'xray') { return ('socks5://127.0.0.1:' + $script:XrayPorts[$item.Addr]) }
+    return $item.Url
+}
+
+function Get-ShowName($item) {
+    if ([string]$item.Url -match '^xray://(.+)$') { $it = Get-XrayItem $matches[1]; if ($it) { return ('V2Ray ' + $it.Label) } }
+    return [string]$item.Url
+}
+
+# exit country of a V2Ray result against the country settings
+function Test-ExitCountry([string]$cc) {
+    if ($cc -and ($ExcludeList -contains $cc)) { return $false }
+    if ($WantCountry -and $cc -ne $WantCountry) { return $false }
+    return $true
+}
+
+# a saved/cached url -> ping-scan entry ($null if unknown)
+function New-Cand([string]$url) {
+    if ($url -match '^(http|socks5)://(.+)$') { return (New-Object PSObject -Property @{ Proto = $matches[1]; Addr = $matches[2] }) }
+    if ($url -match '^xray://(.+)$') {
+        $id = $matches[1]
+        if (Get-XrayItem $id) { return (New-Object PSObject -Property @{ Proto = 'xray'; Addr = $id }) }
+    }
+    return $null
+}
+
+# load many saved V2Ray entries at once (the list can be long)
+function Import-SavedXray([array]$Entries) {
+    foreach ($e in $Entries) {
+        if ([string]$e.Url -like 'xray://*' -and $e.Link) {
+            $id = ([string]$e.Url).Substring(7)
+            if (-not $script:XrayMap.ContainsKey($id)) {
+                $it = ConvertFrom-ShareLink $e.Link ($id.EndsWith('-f'))
+                if ($it) { $it.Id = $id; $script:XrayMap[$id] = $it }
+            }
+        }
+    }
+}
+
+# ---------------- V2Ray search (runs before the classic lists) ----------------
+# Tests V2Ray servers, best first; results go into $Results (url -> result).
+# Returns the tested servers as ping entries (Proto = xray, Addr = id).
+# $auto: connect to the first verified one at once (AUTO PICK).
+function Find-V2Ray {
+    param([hashtable]$Results, [int]$ListCap, [int]$PingCap, [int]$TestCap, [int]$Batch, [bool]$auto = $false, [bool]$save = $false)
+    if (-not (Install-Xray)) { return @() }
+    Stop-XrayByConfig 'xray_test.json'
+    $cands = @(Get-V2Candidates $ListCap)
+    if ($cands.Count -eq 0) { Info '[!] No V2Ray server could be read (the lists may be unreachable right now).' 'Yellow'; return @() }
+    Info ('    ' + $cands.Count + ' usable V2Ray configs.') 'Gray'
+    if ($PingCap -gt 0) { $cands = @($cands | Select-Object -First $PingCap) }
+    $ping = @($cands | ForEach-Object { New-Object PSObject -Property @{ Proto = 'xray'; Addr = $_.Id } })
+    Info ('[*] Ping scan of ' + $ping.Count + ' V2Ray servers...') 'White'
+    $alive = @()
+    for ($start = 0; $start -lt $ping.Count; $start += 400) {
+        $end = [Math]::Min($start + 399, $ping.Count - 1)
+        $alive += @(Tcp-Filter @($ping[$start..$end]) 3000)
+        if ($script:StopRequested) { break }
+    }
+    $ordered = @($alive | Sort-Object @{ Expression = { $script:XrayMap[$_.Addr].Order } }, TcpMs)
+    $limit = $ordered.Count
+    if ($TestCap -gt 0) { $limit = [Math]::Min($limit, $TestCap) }
+    if ($limit -eq 0) { Info '[!] No V2Ray server is reachable right now.' 'Yellow'; return @() }
+    Info ('[*] Testing ' + $limit + ' reachable V2Ray servers on ' + $SiteHost + ', ' + $Batch + ' at a time...') 'White'
+    $tested = @(); $pool = @()
+    for ($b = 0; $b -lt $limit; $b += $Batch) {
+        $part = @($ordered[$b..([Math]::Min($b + $Batch, $limit) - 1)])
+        $res = @(Test-Batch $part $Batch 90 $false)
+        $tested += $part
+        foreach ($r in $res) { $Results[$r.Url] = $r }
+        if ($save) { Update-SavedFile -Good @($res | Where-Object { Is-Proven $_ }) }
+        $n = @($Results.Values | Where-Object { Is-Proven $_ }).Count
+        Info ('    Tested ' + ($b + $part.Count) + ' of ' + $limit + ' - working V2Ray servers: ' + $n) 'Gray'
+        if ($auto -and $res.Count -gt 0) {
+            $pool += $res
+            $script:FallbackPool += $res
+            $sel = Select-Verified $pool
+            if ($sel) { Finish-With $sel.Pick $pool $sel.Grade }
+        }
+        if ($script:StopRequested) { Info '    V2Ray test stopped by you.' 'Yellow'; break }
+    }
+    return $tested
+}
+
+# ---------------- Session engine for the browser (keeps running) ----------------
+function Stop-XraySession {
+    $pidFile = Join-Path $WorkDir 'xray_session.pid'
+    if (Test-Path $pidFile) {
+        $old = 0
+        try { $old = [int](@(Get-Content $pidFile)[0]) } catch {}
+        if ($old -gt 0) {
+            $p = Get-Process -Id $old -ErrorAction SilentlyContinue
+            if ($p -and $p.ProcessName -eq 'xray') { try { $p.Kill(); [void]$p.WaitForExit(3000) } catch {} }
+        }
+        Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
+    }
+    Stop-XrayByConfig 'xray_session.json'
+}
+
+# -Mode connect: start xray.exe for one server, write the local proxy to $ResultFile
+function Start-XraySession([string]$url) {
+    $it = Get-XrayItem ($url -replace '^xray://', '')
+    if (-not $it) { Info '[X] This V2Ray server is not saved any more - run a new search.' 'Red'; exit 1 }
+    if (-not (Install-Xray)) { exit 1 }
+    Stop-XraySession
+    $port = 10911
+    if ((Get-ListenPorts).ContainsKey($port)) { $port = @(Get-FreePorts 1)[0] }
+    $cfg = Join-Path $WorkDir 'xray_session.json'
+    [IO.File]::WriteAllText($cfg, (New-XrayConfigText @($it) @($port)))
+    $null = & $script:XrayExe run -test -c $cfg 2>&1
+    if ($LASTEXITCODE -ne 0) { Info '[X] Xray does not accept this server.' 'Red'; exit 1 }
+    # started through the shell with its own hidden console, so it keeps running
+    # after this black window is closed
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $script:XrayExe
+    $psi.Arguments = 'run -c "' + $cfg + '"'
+    $psi.UseShellExecute = $true
+    $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
+    $p = $null
+    try { $p = [System.Diagnostics.Process]::Start($psi) } catch {}
+    if (-not $p -or -not (Wait-XrayPorts @($port) $p)) { Info '[X] The V2Ray engine did not start (check your antivirus).' 'Red'; exit 1 }
+    Set-Content -Path (Join-Path $WorkDir 'xray_session.pid') -Value $p.Id -Encoding ASCII
+    Set-Content -Path $ResultFile -Value ('socks5://127.0.0.1:' + $port) -Encoding ASCII
+    Info ('[*] V2Ray started: ' + $it.Label + '   (local proxy 127.0.0.1:' + $port + ')') 'Green'
+    # hidden helper: stops xray.exe after the Arena browser window is closed
+    $watch = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $ScriptPath + '" -Mode xraywatch -XrayPid ' + $p.Id + ' -WorkDir "' + $WorkDir + '"'
+    try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $watch -WindowStyle Hidden } catch {}
+    exit 0
+}
+
+function Watch-XraySession {
+    $seen = $false; $gone = 0
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        $p = Get-Process -Id $XrayPid -ErrorAction SilentlyContinue
+        if (-not $p -or $p.ProcessName -ne 'xray') { return }
+        $open = $false
+        try {
+            $open = (@(Get-WmiObject Win32_Process | Where-Object {
+                        @('chrome.exe', 'msedge.exe', 'brave.exe', 'firefox.exe', 'opera.exe', 'vivaldi.exe') -contains $_.Name -and
+                        $_.CommandLine -like '*ArenaProxyChrome*' -and $_.CommandLine -notlike '*TestProfile_*' }).Count -gt 0)
+        } catch {}
+        if ($open) { $seen = $true; $gone = 0 } elseif ($seen) { $gone++ }
+        if ($gone -ge 5 -or (-not $seen -and $sw.Elapsed.TotalMinutes -ge 30)) { break }
+        Start-Sleep -Seconds 3
+    }
+    try { $p.Kill() } catch {}
+}
+
 # ---------------- Main ----------------
 if ($Mode -eq 'loc') { Run-LocSpoof; Restore-WindowsLocation; exit 0 }
 if ($Mode -eq 'winrestore') {
@@ -2786,8 +3844,11 @@ if ($Mode -eq 'winwatch') {
 if ($Mode -eq 'ffgeo') { Run-FirefoxGeo }
 if ($Mode -eq 'diag') { Run-Diag; exit 0 }
 if ($Mode -eq 'info') { Run-Info }
+if ($Mode -eq 'connect') { Start-XraySession $Proxy }
+if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
+if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v6.5: tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v7.0: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
@@ -2856,18 +3917,18 @@ if ($Mode -eq 'quick') { Run-Quick }
 
 # TOP-100 mode: build the ping-sorted country list and let the user pick
 if ($Mode -eq 'top100' -or $Mode -eq 'deep') {
-    Info '[*] Downloading all proxy lists in parallel...'
-    Prefetch-Lists $sources ($Mode -eq 'deep')
     Run-Top100 $sources ($Mode -eq 'deep')
 }
 
 # 1) Fast mode: re-test previously working proxies first - strictly this time
 if ($Mode -eq 'fast' -and -not $WantCountry -and (Test-Path $CacheFile)) {
-    $cached = @(Get-Content $CacheFile | Where-Object { $_ -match '(http|socks5)://(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})' } | Select-Object -First 12)
+    $cached = @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://|(http|socks5)://(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})' } | Select-Object -First 12)
     if ($cached.Count -gt 0) {
         Info ("[*] Testing " + $cached.Count + " last working proxies first...")
         $cands = @()
+        foreach ($id in @((Get-OwnServers).get_Keys() | Select-Object -First 12)) { $cands += New-Cand ('xray://' + $id) }
         foreach ($line in $cached) {
+            if ($line -match '^\s*xray://') { $c = New-Cand $line.Trim().ToLower(); if ($c -and -not (Get-OwnServers).ContainsKey($c.Addr)) { $cands += $c }; continue }
             $mm = [regex]::Match($line, '(http|socks5)://(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})')
             $cands += New-Object PSObject -Property @{ Proto = $mm.Groups[1].Value; Addr = ($mm.Groups[2].Value + ':' + $mm.Groups[3].Value) }
         }
@@ -2881,6 +3942,11 @@ if ($Mode -eq 'fast' -and -not $WantCountry -and (Test-Path $CacheFile)) {
         Info '[*] Searching fresh lists...' 'Yellow'
     }
 }
+
+# 2) V2Ray servers, Iran lists first - connects at the first verified one
+$v2Results = @{}
+$null = Find-V2Ray -Results $v2Results -ListCap 600 -PingCap 600 -TestCap 240 -Batch 30 -auto $true
+Info '[*] Now the classic HTTP/SOCKS proxy lists...' 'White'
 
 Info '[*] Downloading all proxy lists in parallel...'
 Prefetch-Lists $sources
@@ -2942,7 +4008,7 @@ foreach ($src in $sources) {
 if ($script:FallbackPool.Count -gt 0) {
     $unique = @()
     $seenU = @{}
-    foreach ($r in @($script:FallbackPool | Sort-Object Score)) {
+    foreach ($r in @($script:FallbackPool | Sort-Object -Property $V2First, Score)) {
         if (-not $seenU.ContainsKey($r.Url)) { $seenU[$r.Url] = $true; $unique += $r }
     }
     Write-Host ''
@@ -2955,4 +4021,4 @@ if ($script:FallbackPool.Count -gt 0) {
 
 Write-Host ''
 Info '[X] No working proxy found in any list this time.' 'Red'
-exit 1
+Exit-Search 1
