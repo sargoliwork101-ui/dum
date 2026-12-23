@@ -985,7 +985,7 @@ exit /b 1
 echo.
 echo ============================================================
 echo  [*] There are no saved proxies to test yet
-echo      ^(or none for the country you selected^).
+echo      ^(or none matching your country and search settings^).
 echo      Run a search first - working proxies are saved
 echo      automatically to:
 echo      %SAVEFILE%
