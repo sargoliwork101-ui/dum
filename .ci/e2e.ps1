@@ -159,7 +159,9 @@ exit `$rc
     if ($link) {
         Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value "`r`n127.0.0.1 frozen.test" -Encoding ASCII
         $rp = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ws\.ci\throttle.ps1`" -Port 40443 -Target $ip -TargetPort $pt -Limit 40000" -PassThru -NoNewWindow
-        Start-Sleep -Seconds 5
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        while ($sw.Elapsed.TotalSeconds -lt 60) { try { $tc = New-Object Net.Sockets.TcpClient; $tc.Connect('127.0.0.1', 40443); $tc.Close(); break } catch { Start-Sleep -Seconds 1 } }
+        Note ('relay listening after ' + [int]$sw.Elapsed.TotalSeconds + 's')
         $frozen = $link -replace '@[^:/?]+:\d+', '@frozen.test:40443'
         foreach ($v in @(@('old', $dbgOld, $appOld), @('new', $dbg, (Join-Path $out 'app-new')))) {
             $tag = $v[0]; $script:EngineFile = $v[1]; $dir = $v[2]
@@ -230,13 +232,6 @@ exit `$rc
     Get-CimInstance Win32_Process -Filter "Name='chrome.exe'" | Where-Object { $_.CommandLine -like '*ArenaProxyChrome*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Get-Process xray -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 
-    # every server the search called working, measured more carefully
-    Note '===== analysis of the working servers'
-    $an = "$out\analysis.txt"
-    $p = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ws\.ci\analyze.ps1`" -Lib `"$lib`" -Work `"$work`" -Curl `"$curl`" -Save `"$app\Arena-Saved-Proxies.txt`" -ChromeExe `"$chrome`" -List `"$out\search.gui.log.list`" -Report `"$an`"" -PassThru -NoNewWindow
-    $null = $p.Handle
-    if (-not $p.WaitForExit(900000)) { Note 'TIMEOUT analysis'; try { $p.Kill() } catch {} }
-    foreach ($l in @(Get-Content $an -Encoding UTF8 -ErrorAction SilentlyContinue)) { Note $l }
 } catch { Note ('DRIVER ERROR: ' + $_ + ' ' + $_.ScriptStackTrace) }
 finally {
     Get-Process xray -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

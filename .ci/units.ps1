@@ -61,6 +61,24 @@ public static class Pages {
     Check 'firefox http: socks cleared' ($p -match '"network\.proxy\.socks", ""' -and $p -match 'socks_port", 0' -and $p -match '"network\.proxy\.ssl", "10\.1\.2\.3"')
 
     # ---- the hidden browser itself ----
+    # what the browser really writes for the self-test command
+    $tp = Join-Path $Work 'TestProfile_cidiag'; New-Item -ItemType Directory -Force -Path $tp | Out-Null
+    foreach ($round in 1..3) {
+        $df = Join-Path $Work "diag$round.html"; $ef = Join-Path $Work "diag$round.err"
+        $a = '--headless --disable-gpu --no-first-run --user-data-dir="' + $tp + '" --timeout=10000 --dump-dom "data:text/html,<title>arena-selftest</title>"'
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $pr = Start-Process -FilePath $ChromeExe -ArgumentList $a -PassThru -NoNewWindow -RedirectStandardOutput $df -RedirectStandardError $ef
+        $null = $pr.Handle
+        $done = $pr.WaitForExit(30000)
+        $plain = 'ok'; try { $null = [IO.File]::ReadAllText($df) } catch { $plain = 'FAILS (in use)' }
+        $shared = ''; try { $shared = Read-Shared $df } catch { $shared = 'shared read failed: ' + $_ }
+        Rep ("INFO self-test round $round : exited=$done code=$($pr.ExitCode) after $([int]$sw.Elapsed.TotalMilliseconds)ms; ReadAllText $plain; shared read: " + ($shared -replace '\s+', ' '))
+        $er = ''; try { $er = Read-Shared $ef } catch {}
+        if ($er) { Rep ('    stderr: ' + (($er -replace '\s+', ' ') + '').Substring(0, [Math]::Min(300, ($er -replace '\s+', ' ').Length))) }
+        Stop-TestBrowser $tp
+        Start-Sleep -Seconds 1
+    }
+
     $script:HeadlessOk = $null; $Browser = $ChromeExe
     Check 'headless self-test with Chrome' (Test-HeadlessWorks)
     if ($EdgeExe) { $script:HeadlessOk = $null; $Browser = $EdgeExe; Rep ('INFO headless self-test with Edge: ' + (Test-HeadlessWorks)) }
