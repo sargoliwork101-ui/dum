@@ -1,0 +1,26 @@
+# Temporary: renders the window on a real Windows runner and returns screenshots.
+# Removed again once the visual work is done.
+name: window-preview
+on:
+  push:
+    branches: [arena/18028730-dum]
+    paths:
+      - '.github/workflows/window-preview.yml'
+      - '.ci/**'
+      - 'Arena-Chrome-Proxy.bat'
+permissions:
+  contents: write   # only to upload the screenshots as unreferenced git blobs
+concurrency:
+  group: window-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: render
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.ci/preview.ps1
