@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v8.2 (window + V2Ray + Quick Connect + Deep Scan + Location)
+title Arena.ai - Auto Proxy v8.3 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,10 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v8.2 REAL PROOF: a server that only delivers the first few KB (a
+rem  - NEW v8.3 SAME WINDOW: another server no longer means closing the
+rem      browser. The window asks, and on "keep" only the server behind the
+rem      open browser window is changed.
+rem  - v8.2 REAL PROOF: a server that only delivers the first few KB (a
 rem      throttled address) is not counted as working any more, and one that
 rem      fails the hidden-browser test is never connected.
 rem  - v8.1 LOOK: a round main button (connect / stop / disconnect), a
@@ -344,7 +347,7 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
-rem ---------------- The window (v8.2) ----------------
+rem ---------------- The window (v8.3) ----------------
 rem "Arena-Chrome-Proxy.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
@@ -382,7 +385,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.2%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.3%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -1020,7 +1023,9 @@ param(
     [int]$XrayPid = 0,
     [switch]$Browsing,
     [switch]$ForGui,
-    [string]$GuiLog = ''
+    [string]$GuiLog = '',
+    [string]$KeepLocal = '',
+    [switch]$NoReload
 )
 $ScriptPath = $MyInvocation.MyCommand.Path
 
@@ -2657,7 +2662,8 @@ function Run-LocSpoof {
                 [void](Send-Cdp 'Emulation.setGeolocationOverride' $emuGeo $sid)
                 [void](Send-Cdp 'Target.setAutoAttach' $autoJson $sid)
                 # a tab that was already open before we connected: reload it once so it starts with the new location
-                if ($type -eq 'page' -and -not $m.params.waitingForDebugger -and ([string]$ti.url) -match '^https?://') {
+                # (not in a window that was kept for another server: its pages stay as they are)
+                if ($type -eq 'page' -and -not $NoReload -and -not $m.params.waitingForDebugger -and ([string]$ti.url) -match '^https?://') {
                     [void](Send-Cdp 'Page.reload' '{}' $sid)
                 }
                 if ($type -eq 'page' -and -not $statusDone) { Write-Status $okLine; $statusDone = $true }
@@ -4522,16 +4528,21 @@ function Stop-XraySession {
 
 # two local ports for one server (or one proxy): the first is the browser's - its
 # traffic is counted for the live meter - the second is for our own checks
-function New-SessionConfigText($item, [string]$ip, [int]$port, [array]$ports) {
+function New-SessionConfigText($item, [string]$ip, [int]$port, [array]$ports, [string]$via) {
     $ins = @()
     for ($i = 0; $i -lt 2; $i++) {
         $ib = @{ tag = ('in' + $i); listen = '127.0.0.1'; port = [int]$ports[$i] }
-        if ($item) { $ib.protocol = 'socks'; $ib.settings = @{ auth = 'noauth'; udp = $false } }
+        if ($item -or $via) { $ib.protocol = 'socks'; $ib.settings = @{ auth = 'noauth'; udp = $false } }
         else { $ib.protocol = 'dokodemo-door'; $ib.settings = @{ address = $ip; port = $port; network = 'tcp' } }
         $ins += $ib
     }
     $ob = @{ tag = 'out0'; protocol = 'freedom' }
     if ($item) { $ob = @{ tag = 'out0' }; foreach ($k in $item.Outbound.get_Keys()) { $ob[$k] = $item.Outbound[$k] } }
+    elseif ($via) {
+        # the open window speaks one protocol, the proxy the other: the engine translates
+        $ob = @{ tag = 'out0'; protocol = 'http'; settings = @{ address = $ip; port = $port } }
+        if ($via -eq 'socks5') { $ob.protocol = 'socks' }
+    }
     return (ConvertTo-XJson @{
         log = @{ loglevel = 'warning'; access = 'none'; error = (Join-Path $WorkDir 'xray_session.log') }
         stats = @{}
@@ -4543,8 +4554,10 @@ function New-SessionConfigText($item, [string]$ip, [int]$port, [array]$ports) {
 }
 
 # -Mode connect: start xray.exe for the chosen V2Ray server - or as a tunnel to an
-# HTTP/SOCKS proxy - with traffic counters; write the local addresses
-function Start-XraySession([string]$url) {
+# HTTP/SOCKS proxy - with traffic counters; write the local addresses.
+# $keep = the local address of a browser window that stays open: the new session
+# has to answer there, in the protocol that window speaks
+function Start-XraySession([string]$url, [string]$keep) {
     Stop-XraySession
     Remove-Item (Join-Path $WorkDir 'xray_session.log') -Force -ErrorAction SilentlyContinue
     $it = $null; $ip = ''; $port = 0; $scheme = 'socks5'
@@ -4560,10 +4573,23 @@ function Start-XraySession([string]$url) {
         if (-not (Test-XrayExe $exe)) { Info '[*] No live traffic meter (the V2Ray engine is not downloaded) - connecting directly.' 'DarkGray'; exit 1 }
         $script:XrayExe = $exe
     }
+    $front = $scheme; $local = 0; $via = ''
+    if ($keep -match '^(http|socks5)://127\.0\.0\.1:(\d+)$') {
+        $front = $matches[1]; $local = [int]$matches[2]
+        # a V2Ray session understands both protocols, a plain tunnel only passes on the browser's own
+        if (-not $it -and $front -ne $scheme) { $via = $scheme }
+    }
     $ports = @(Get-FreePorts 3)
-    if (-not (Get-ListenPorts).ContainsKey(10911)) { $ports[0] = 10911 }
+    if ($local) {
+        # the old engine may still be letting go of the port
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        while ((Get-ListenPorts).ContainsKey($local) -and $sw.Elapsed.TotalSeconds -lt 5) { Start-Sleep -Milliseconds 200 }
+        if ((Get-ListenPorts).ContainsKey($local)) { Info ('[X] Another program uses port ' + $local + ' of the open browser window.') 'Red'; exit 1 }
+        while ($ports -contains $local) { $ports = @(Get-FreePorts 3) }
+        $ports[0] = $local
+    } elseif (-not (Get-ListenPorts).ContainsKey(10911)) { $ports[0] = 10911 }
     $cfg = Join-Path $WorkDir 'xray_session.json'
-    [IO.File]::WriteAllText($cfg, (New-SessionConfigText $it $ip $port $ports))
+    [IO.File]::WriteAllText($cfg, (New-SessionConfigText $it $ip $port $ports $via))
     $null = & $script:XrayExe run -test -c $cfg 2>&1
     if ($LASTEXITCODE -ne 0) { Info '[X] Xray does not accept this server.' 'Red'; exit 1 }
     # started through the shell with its own hidden console, so it keeps running
@@ -4580,7 +4606,7 @@ function Start-XraySession([string]$url) {
     Set-Content -Path (Join-Path $WorkDir 'xray_session.stats') -Value $ports[2] -Encoding ASCII
     if ($ip) { Set-Content -Path (Join-Path $WorkDir 'xray_session.upstream') -Value $ip -Encoding ASCII }
     Set-Content -Path (Join-Path $WorkDir 'connect_test.txt') -Value ($scheme + '://127.0.0.1:' + $ports[1]) -Encoding ASCII
-    Set-Content -Path $ResultFile -Value ($scheme + '://127.0.0.1:' + $ports[0]) -Encoding ASCII
+    Set-Content -Path $ResultFile -Value ($front + '://127.0.0.1:' + $ports[0]) -Encoding ASCII
     if ($it) { Info ('[*] V2Ray started: ' + $it.Label + '   (local proxy 127.0.0.1:' + $ports[0] + ')') 'Green' }
     # hidden helper: stops xray.exe after the Arena browser window is closed
     $watch = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $ScriptPath + '" -Mode xraywatch -XrayPid ' + $p.Id + ' -WorkDir "' + $WorkDir + '"'
@@ -4741,7 +4767,7 @@ function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
 
 function Initialize-UiText {
     $script:UiText = @{
-        AppTitle    = 'Arena Proxy v8.2'
+        AppTitle    = 'Arena Proxy v8.3'
         VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
         Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
         QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u062f\u0631 \u0686\u0646\u062f \u062b\u0627\u0646\u06cc\u0647 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f\u060c \u062e\u0648\u062f\u0634 \u062c\u0633\u062a\u062c\u0648 \u0645\u06cc\u200c\u06a9\u0646\u062f.'
@@ -4831,15 +4857,22 @@ function Initialize-UiText {
         Works       = Tx '\u06a9\u0627\u0631 \u0645\u06cc\u200c\u06a9\u0646\u062f'  # Y
         WorksTip    = Tx '\u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0641\u0639\u0647\u200c\u06cc \u0628\u0639\u062f \u0627\u0648\u0644 \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u06cc\u200c\u0634\u0648\u062f.'
         Next        = Tx '\u0628\u0639\u062f\u06cc'  # N
-        NextTip     = Tx '\u0628\u0627\u0632 \u0646\u0634\u062f\u061f \u067e\u0646\u062c\u0631\u0647 \u0628\u0633\u062a\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0628\u0639\u062f\u06cc \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u06cc\u200c\u0634\u0648\u062f.'
+        NextTip     = Tx '\u0628\u0627\u0632 \u0646\u0634\u062f\u061f \u067e\u0631\u0648\u06a9\u0633\u06cc \u0628\u0639\u062f\u06cc \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u06cc\u200c\u0634\u0648\u062f (\u0645\u06cc\u200c\u067e\u0631\u0633\u062f \u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627\u0632 \u0628\u0645\u0627\u0646\u062f \u06cc\u0627 \u0646\u0647).'
         Diag        = Tx '\u0639\u06cc\u0628\u200c\u06cc\u0627\u0628\u06cc'  # D
         DiagTip     = Tx '\u0645\u0631\u062d\u0644\u0647 \u0628\u0647 \u0645\u0631\u062d\u0644\u0647 \u0646\u0634\u0627\u0646 \u0645\u06cc\u200c\u062f\u0647\u062f \u06a9\u062c\u0627\u06cc \u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0645\u0634\u06a9\u0644 \u062f\u0627\u0631\u062f.'
         Disconnect  = Tx '\u0642\u0637\u0639 \u0627\u062a\u0635\u0627\u0644'
         DisconnectTip = Tx '\u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0622\u0631\u0646\u0627 \u0628\u0633\u062a\u0647 \u0648 \u0645\u0648\u062a\u0648\u0631 \u0645\u062a\u0648\u0642\u0641 \u0645\u06cc\u200c\u0634\u0648\u062f.'
         Remembered  = Tx '\u062b\u0628\u062a \u0634\u062f: \u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0641\u0639\u0647\u200c\u06cc \u0628\u0639\u062f \u0627\u0648\u0644\u06cc\u0646 \u06af\u0632\u06cc\u0646\u0647 \u0627\u0633\u062a.'
-        CloseOld    = Tx '\u06cc\u06a9 \u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0622\u0631\u0646\u0627 \u0627\u0632 \u0642\u0628\u0644 \u0628\u0627\u0632 \u0627\u0633\u062a \u0648 \u0628\u0627\u06cc\u062f \u0628\u0633\u062a\u0647 \u0634\u0648\u062f \u062a\u0627 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062c\u062f\u06cc\u062f \u0627\u0639\u0645\u0627\u0644 \u0634\u0648\u062f. \u0628\u0633\u062a\u0647 \u0634\u0648\u062f\u061f'
+        KeepAsk     = Tx '\u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0622\u0631\u0646\u0627 \u0628\u0627\u0632 \u0627\u0633\u062a. \u0628\u0627\u0632 \u0628\u0645\u0627\u0646\u062f \u0648 \u0641\u0642\u0637 \u0633\u0631\u0648\u0631 \u0639\u0648\u0636 \u0634\u0648\u062f\u061f\n\n\u0628\u0644\u0647 = \u067e\u0646\u062c\u0631\u0647 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0645\u0627\u0646\u062f\n\u062e\u06cc\u0631 = \u067e\u0646\u062c\u0631\u0647 \u0628\u0633\u062a\u0647 \u0648 \u0628\u0627 \u0633\u0631\u0648\u0631 \u062c\u062f\u06cc\u062f \u062f\u0648\u0628\u0627\u0631\u0647 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f\n\u0644\u063a\u0648 = \u0633\u0631\u0648\u0631 \u0639\u0648\u0636 \u0646\u0634\u0648\u062f'
+        CloseOld    = Tx '\u0627\u06cc\u0646 \u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0645\u0633\u062a\u0642\u06cc\u0645 \u0628\u0647 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0648\u0635\u0644 \u0627\u0633\u062a \u0648 \u0646\u0645\u06cc\u200c\u0634\u0648\u062f \u0633\u0631\u0648\u0631\u0634 \u0631\u0627 \u0632\u06cc\u0631 \u0622\u0646 \u0639\u0648\u0636 \u06a9\u0631\u062f. \u0628\u0633\u062a\u0647 \u0648 \u0628\u0627 \u0633\u0631\u0648\u0631 \u062c\u062f\u06cc\u062f \u062f\u0648\u0628\u0627\u0631\u0647 \u0628\u0627\u0632 \u0634\u0648\u062f\u061f'
+        ReopenAsk   = Tx '\u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0631\u0627 \u0646\u0634\u062f \u0632\u06cc\u0631 \u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0628\u0627\u0632 \u06af\u0630\u0627\u0634\u062a. \u067e\u0646\u062c\u0631\u0647 \u0628\u0633\u062a\u0647 \u0648 \u0628\u0627 \u0647\u0645\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0648\u0628\u0627\u0631\u0647 \u0628\u0627\u0632 \u0634\u0648\u062f\u061f'
+        Switched    = Tx '\u0633\u0631\u0648\u0631 \u0639\u0648\u0636 \u0634\u062f \u0648 \u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627\u0632 \u0645\u0627\u0646\u062f. \u0635\u0641\u062d\u0647 \u0631\u0627 \u062a\u0627\u0632\u0647 \u06a9\u0646\u06cc\u062f (F5).'
+        WindowOffline = Tx '\u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627\u0632 \u0645\u0627\u0646\u062f\u0647\u060c \u0648\u0644\u06cc \u0628\u0647 \u0633\u0631\u0648\u0631\u06cc \u0648\u0635\u0644 \u0646\u06cc\u0633\u062a. \u06cc\u06a9 \u0633\u0631\u0648\u0631 \u0631\u0627 \u0648\u0635\u0644 \u06a9\u0646\u06cc\u062f.'
+        CancelKeepTip = Tx '\u0648\u0635\u0644 \u0634\u062f\u0646 \u0644\u063a\u0648 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0645\u0627\u0646\u062f.'
+        LocReopen   = Tx '\u0645\u0648\u0642\u0639\u06cc\u062a \u0645\u06a9\u0627\u0646\u06cc \u0627\u06cc\u0646 \u067e\u0646\u062c\u0631\u0647 \u0628\u0627 \u0633\u0631\u0648\u0631 \u062c\u062f\u06cc\u062f \u0628\u0647\u200c\u0631\u0648\u0632 \u0646\u0645\u06cc\u200c\u0634\u0648\u062f\u061b \u0628\u0631\u0627\u06cc \u0622\u0646\u060c \u067e\u0646\u062c\u0631\u0647 \u0631\u0627 \u0628\u0628\u0646\u062f\u06cc\u062f \u0648 \u062f\u0648\u0628\u0627\u0631\u0647 \u0648\u0635\u0644 \u0634\u0648\u06cc\u062f.'
         V2FailAsk   = Tx '\u0627\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0631\u0627\u0647 \u0646\u06cc\u0641\u062a\u0627\u062f. \u0645\u0648\u0631\u062f \u0628\u0639\u062f\u06cc \u0627\u0645\u062a\u062d\u0627\u0646 \u0634\u0648\u062f\u061f'
         InfoFailAsk = Tx '\u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0631 \u0628\u0631\u0631\u0633\u06cc \u0627\u062a\u0635\u0627\u0644 \u0631\u062f \u0634\u062f (\u062c\u0632\u0626\u06cc\u0627\u062a \u062f\u0631 \u0628\u0631\u06af\u0647\u200c\u06cc \u00ab\u06af\u0632\u0627\u0631\u0634\u00bb).\n\n\u0628\u0644\u0647 = \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u0648\u0631\u062f \u0628\u0639\u062f\u06cc\n\u062e\u06cc\u0631 = \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627 \u0647\u0645\u06cc\u0646 \u0628\u0627\u0632 \u0634\u0648\u062f\n\u0644\u063a\u0648 = \u0627\u0646\u0635\u0631\u0627\u0641'
+        InfoFailKeep = Tx '\u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0631 \u0628\u0631\u0631\u0633\u06cc \u0627\u062a\u0635\u0627\u0644 \u0631\u062f \u0634\u062f (\u062c\u0632\u0626\u06cc\u0627\u062a \u062f\u0631 \u0628\u0631\u06af\u0647\u200c\u06cc \u00ab\u06af\u0632\u0627\u0631\u0634\u00bb).\n\n\u0628\u0644\u0647 = \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u0648\u0631\u062f \u0628\u0639\u062f\u06cc\n\u062e\u06cc\u0631 = \u067e\u0646\u062c\u0631\u0647 \u0628\u0627 \u0647\u0645\u06cc\u0646 \u0627\u062f\u0627\u0645\u0647 \u062f\u0647\u062f\n\u0644\u063a\u0648 = \u0642\u0637\u0639 \u0627\u062a\u0635\u0627\u0644 (\u067e\u0646\u062c\u0631\u0647 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0645\u0627\u0646\u062f)'
         NoMoreAsk   = Tx '\u0645\u0648\u0631\u062f \u062f\u06cc\u06af\u0631\u06cc \u062f\u0631 \u0641\u0647\u0631\u0633\u062a \u0646\u06cc\u0633\u062a. \u0627\u0633\u06a9\u0646 \u062a\u0627\u0632\u0647 \u0627\u0646\u062c\u0627\u0645 \u0634\u0648\u062f\u061f'
         NoLast      = Tx '\u0647\u0646\u0648\u0632 \u0627\u062a\u0635\u0627\u0644 \u0642\u0628\u0644\u06cc \u0648\u062c\u0648\u062f \u0646\u062f\u0627\u0631\u062f. \u00ab\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639\u00bb \u06cc\u0627 \u00ab\u0627\u0633\u06a9\u0646\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'
         NoBrowser   = Tx '\u0645\u0631\u0648\u0631\u06af\u0631\u06cc \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f.'
@@ -5079,6 +5112,43 @@ function Get-ArenaWindows {
 }
 function Stop-ArenaWindows {
     foreach ($p in @(Get-ArenaWindows)) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
+}
+
+# the local address an open Arena browser was started with ('' = it talks to a proxy
+# directly, so the server cannot be changed under the open window)
+function Get-WindowProxy([array]$windows) {
+    $found = @{}
+    foreach ($w in $windows) {
+        $line = [string]$w.CommandLine
+        $m = [regex]::Match($line, '--proxy-server="?([^\s"]+)')
+        if ($m.Success) { $found[$m.Groups[1].Value] = $true; continue }
+        $m = [regex]::Match($line, '\s-profile\s+(?:"([^"]+)"|([^\s"]+))')
+        if ($w.Name -ne 'firefox.exe' -or -not $m.Success) { continue }
+        # Firefox has its proxy in the profile
+        $js = ''
+        try { $js = [IO.File]::ReadAllText((Join-Path ($m.Groups[1].Value + $m.Groups[2].Value) 'user.js')) } catch {}
+        foreach ($kind in @('socks', 'http')) {
+            $ip = [regex]::Match($js, '"network\.proxy\.' + $kind + '", "([^"]+)"').Groups[1].Value
+            if (-not $ip) { continue }
+            $n = [regex]::Match($js, '"network\.proxy\.' + $kind + '_port", (\d+)').Groups[1].Value
+            $found[($kind -replace '^socks$', 'socks5') + '://' + $ip + ':' + $n] = $true
+            break
+        }
+    }
+    if ($found.Count -eq 1) {
+        $u = [string]@($found.Keys)[0]
+        if ($u -match '^(http|socks5)://127\.0\.0\.1:\d+$') { return $u }
+    }
+    return ''
+}
+
+# location helpers of the previous server (also those of an earlier window or the text menu)
+function Stop-LocHelpers {
+    try {
+        Get-WmiObject Win32_Process | Where-Object { @('powershell.exe', 'pwsh.exe') -contains $_.Name -and
+                $_.CommandLine -like '*ArenaProxyChrome*' -and $_.CommandLine -match '-Mode\s+"?(loc|winwatch)"?\s' } |
+            ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+    } catch {}
 }
 
 # ---------------- status line and progress ----------------
@@ -5442,14 +5512,28 @@ function Add-EngineLine($job, [string]$line) {
 }
 
 # ---------------- connecting ----------------
-function Connect-Proxy([string]$url, [array]$queue, [bool]$auto) {
+# $follow = "try the next one" after a failure: the answer about the window stays
+function Connect-Proxy([string]$url, [array]$queue, [bool]$follow) {
     if (-not $url) { return }
     if (-not (Get-UiBrowser)) { Show-Note $script:UiText.NoBrowser; return }
-    if (@(Get-ArenaWindows).Count -gt 0) {
-        if (-not $auto -and (Show-Ask $script:UiText.CloseOld) -ne 'Yes') { return }
-        Stop-ArenaWindows
-        Start-Sleep -Milliseconds 1500
+    $keep = ''
+    $windows = @(Get-ArenaWindows)
+    if ($windows.Count -gt 0) {
+        $here = Get-WindowProxy $windows
+        if (-not $here) {
+            if ((Show-Ask $script:UiText.CloseOld) -ne 'Yes') { return }
+        } elseif ($follow -and $here -eq $script:KeptWindow) {
+            $keep = $here
+        } else {
+            $answer = Show-Ask $script:UiText.KeepAsk 'YesNoCancel'
+            if ($answer -eq 'Yes') { $keep = $here } elseif ($answer -ne 'No') { return }
+        }
+        if (-not $keep) {
+            Stop-ArenaWindows
+            Start-Sleep -Milliseconds 1500
+        }
     }
+    $script:KeptWindow = $keep
     Stop-UiJob $script:ConnJob
     $script:ConnJob = $null
     $script:Connected = $false
@@ -5466,7 +5550,9 @@ function Connect-Proxy([string]$url, [array]$queue, [bool]$auto) {
     $script:LblConn.Text = ($script:UiText.ConnStart -f (Format-Ltr $name))
     $script:LblInfo.Text = ''
     Reset-Meter ''
-    $script:ConnJob = Start-Engine 'connect' @('-Mode', 'connect', '-Proxy', $url, '-ResultFile', (Join-Path $WorkDir 'connect.txt')) 'On-ConnectDone'
+    $engineArgs = @('-Mode', 'connect', '-Proxy', $url, '-ResultFile', (Join-Path $WorkDir 'connect.txt'))
+    if ($keep) { $engineArgs += '-KeepLocal', $keep }
+    $script:ConnJob = Start-Engine 'connect' $engineArgs 'On-ConnectDone'
 }
 
 function On-ConnectDone($job) {
@@ -5478,8 +5564,16 @@ function On-ConnectDone($job) {
     if (-not $px) {
         if ($url -like 'xray://*') {
             $script:LblConn.Text = $script:UiText.NotConn
-            if ((Show-Ask $script:UiText.V2FailAsk) -eq 'Yes') { Invoke-NextProxy }
+            if ((Show-Ask $script:UiText.V2FailAsk) -eq 'Yes') { Invoke-NextProxy $true }
+            elseif ($script:KeptWindow) { Set-WindowOffline }
             return
+        }
+        if ($script:KeptWindow) {
+            # the open window only reaches the engine's local address, not the proxy itself
+            if ((Show-Ask $script:UiText.ReopenAsk) -ne 'Yes') { Set-WindowOffline; return }
+            $script:KeptWindow = ''
+            Stop-ArenaWindows
+            Start-Sleep -Milliseconds 1500
         }
         # an HTTP/SOCKS proxy also works without the engine - only the meter is missing
         $px = $url
@@ -5498,11 +5592,56 @@ function On-InfoDone($job) {
     $script:LblInfo.Text = Get-UiInfo (Get-FirstLine (Join-Path $WorkDir 'proxy_info.txt'))
     $code = 1; try { $code = $job.Proc.ExitCode } catch {}
     if ($code -ne 0) {
-        $a = Show-Ask $script:UiText.InfoFailAsk 'YesNoCancel'
-        if ($a -eq 'Yes') { Invoke-NextProxy; return }
-        if ($a -ne 'No') { Disconnect-Proxy; return }
+        $ask = $script:UiText.InfoFailAsk
+        if ($script:KeptWindow) { $ask = $script:UiText.InfoFailKeep }
+        $a = Show-Ask $ask 'YesNoCancel'
+        if ($a -eq 'Yes') { Invoke-NextProxy $true; return }
+        if ($a -ne 'No') {
+            if ($script:KeptWindow) { Set-WindowOffline } else { Disconnect-Proxy }
+            return
+        }
+    }
+    if ($script:KeptWindow) {
+        if (@(Get-ArenaWindows).Count -gt 0) { Use-KeptWindow; return }
+        $script:KeptWindow = ''   # closed by hand meanwhile: open it again
     }
     Open-ArenaBrowser
+}
+
+# the same window, now with another server behind it
+function Use-KeptWindow {
+    $script:KeptWindow = ''
+    Set-Connected
+    Set-UiStatus $script:UiText.Switched
+    Update-KeptLocation
+}
+
+# the browser location follows the new server (when the location changer is on)
+function Update-KeptLocation {
+    $on = ($script:Cfg.LOCSPOOF -eq '1')
+    $whole = ($on -and $script:Cfg.LOCSCOPE -eq 'WINDOWS')
+    Stop-LocHelpers
+    if (-not $whole) { Restore-WindowsLocation -Force }
+    $script:LocUntil = $null
+    if (-not $on) { return }
+    if ($whole) { [void](Start-Engine 'winwatch' @('-Mode', 'winwatch', '-Proxy', $script:Cur.TProxy) '') }
+    # only a Chromium window with its control port can get a new location while it is open
+    $dir = ''
+    foreach ($w in @(Get-ArenaWindows)) {
+        $line = [string]$w.CommandLine
+        if ($line -notlike '*--remote-debugging-port*') { continue }
+        $m = [regex]::Match($line, '--user-data-dir=(?:"([^"]+)"|([^\s"]+))')
+        if ($m.Success) { $dir = $m.Groups[1].Value + $m.Groups[2].Value; break }
+    }
+    if (-not $dir) {
+        Add-Log $script:UiText.LocReopen 'Yellow'
+        $script:LblDetail.Text = $script:UiText.LocReopen
+        return
+    }
+    $status = Join-Path $WorkDir 'loc_status.txt'
+    Remove-Item $status -Force -ErrorAction SilentlyContinue
+    [void](Start-Engine 'loc' @('-Mode', 'loc', '-Scope', 'BROWSER', '-NoReload', '-Proxy', $script:Cur.TProxy, '-ProfileDir', $dir, '-ResultFile', $status) '')
+    $script:LocUntil = (Get-Date).AddSeconds(24)
 }
 
 function Get-UiProfile($browserInfo) {
@@ -5645,14 +5784,16 @@ function Restore-Session {
     $script:LblInfo.Text = Get-UiInfo (Get-FirstLine (Join-Path $WorkDir 'proxy_info.txt'))
 }
 
-function Invoke-NextProxy {
+function Invoke-NextProxy([bool]$follow) {
     if (-not $script:Cur) { return }
     $next = $script:QueueIx + 1
     if ($next -ge $script:Queue.Count) {
+        # nothing left to try: stop, an open window stays as it is
+        if ($follow) { if ($script:KeptWindow) { Set-WindowOffline } else { Stop-Connecting } }
         if ((Show-Ask $script:UiText.NoMoreAsk) -eq 'Yes') { Start-Search 'top100' }
         return
     }
-    Connect-Proxy $script:Queue[$next] $script:Queue $true
+    Connect-Proxy $script:Queue[$next] $script:Queue $follow
 }
 
 # "it works": remember this proxy at the top of the cache (used by Last / AUTO)
@@ -5666,12 +5807,24 @@ function Confirm-Works {
     Set-UiStatus $script:UiText.Remembered
 }
 
-function Disconnect-Proxy {
+# stop connecting and drop the server; browser windows are left as they are
+function Stop-Connecting {
     Stop-UiJob $script:ConnJob
     $script:ConnJob = $null
-    Stop-ArenaWindows
+    $script:KeptWindow = ''
     Stop-XraySession
     Set-ConnIdle $script:UiText.NotConn
+}
+
+# a switch that was given up: the window stays open, with no server behind it
+function Set-WindowOffline {
+    Stop-Connecting
+    if (-not $script:SearchJob) { Set-UiStatus $script:UiText.WindowOffline }
+}
+
+function Disconnect-Proxy {
+    Stop-ArenaWindows
+    Stop-Connecting
     if (-not $script:SearchJob) { Set-UiStatus $script:UiText.Ready }
 }
 
@@ -5792,6 +5945,7 @@ function Update-UiState {
         $script:PowerCaption = $caption
         $tip = $u.QuickTip
         if ($state -eq 'search') { $tip = $u.StopTip } elseif ($state -eq 'on' -or $state -eq 'connecting') { $tip = $u.DisconnectTip }
+        if ($state -eq 'connecting' -and $script:KeptWindow) { $tip = $u.CancelKeepTip }
         $script:Tips.SetToolTip($script:BtnPower, $tip)
         $script:BtnPower.AccessibleName = $caption
         $script:BtnPower.Invalidate()
@@ -5879,6 +6033,7 @@ function Invoke-PowerButton {
     if (($now - $script:PowerAt).TotalMilliseconds -lt 1000) { return }   # a double click counts once
     $script:PowerAt = $now
     if ($script:SearchJob) { Stop-Search }
+    elseif ($script:ConnJob -and $script:KeptWindow) { Set-WindowOffline }   # cancel, the window stays
     elseif ($script:ConnJob -or $script:Connected) { Disconnect-Proxy }
     else { Start-Search 'quick' }
 }
@@ -6737,6 +6892,7 @@ function Start-Gui {
     $script:JobNo = 0
     $script:Rows = @{}; $script:SavedRows = @{}; $script:Labels = @{}
     $script:SearchJob = $null; $script:ConnJob = $null; $script:DiagJob = $null
+    $script:KeptWindow = ''
     $script:Connected = $false; $script:Cur = $null; $script:Queue = @(); $script:QueueIx = 0
     $script:ClassicUntil = $null; $script:LocUntil = $null
     $script:PowerState = 'idle'; $script:PowerCaption = ''; $script:PowerHover = $false; $script:PowerAt = [datetime]::MinValue
@@ -6774,9 +6930,13 @@ if ($Mode -eq 'winrestore') {
     exit 0
 }
 if ($Mode -eq 'winwatch') {
+    # a helper of the previous server may have changed Windows: restoring it is our job now
+    $wf = Join-Path $WorkDir 'win_original.txt'
+    $took = Test-Path $wf
+    if ($took) { $l = @(Get-Content $wf); Set-Content -Path $wf -Value @($l[0], $l[1], [string]$PID) -Encoding ASCII }
     $g = Get-ExitGeo $Proxy
-    if ($g) {
-        [void](Apply-WindowsLocation $g)
+    if ($g) { [void](Apply-WindowsLocation $g) }
+    if ($g -or $took) {
         Start-Sleep -Seconds 20
         while (Test-ArenaBrowserRunning) { Start-Sleep -Seconds 3 }
         Restore-WindowsLocation
@@ -6787,11 +6947,11 @@ if ($Mode -eq 'ffgeo') { Run-FirefoxGeo }
 if ($Mode -eq 'meter') { Run-Meter $Browsing.IsPresent }
 if ($Mode -eq 'diag') { Run-Diag; exit 0 }
 if ($Mode -eq 'info') { Run-Info }
-if ($Mode -eq 'connect') { Start-XraySession $Proxy }
+if ($Mode -eq 'connect') { Start-XraySession $Proxy $KeepLocal }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v8.2: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.3: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
