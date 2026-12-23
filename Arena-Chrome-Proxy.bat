@@ -4642,7 +4642,7 @@ function Initialize-UiText {
         ChipOn      = Tx '\u0645\u062a\u0635\u0644'
         CancelConn  = Tx '\u0644\u063a\u0648'
         SpeedTitle  = Tx '\u062f\u0627\u0646\u0644\u0648\u062f'
-        MeterSub    = Tx '\u0622\u067e\u0644\u0648\u062f {0}     \u062f\u0631\u06cc\u0627\u0641\u062a\u200c\u0634\u062f\u0647 {1}'
+        MeterSub    = Tx '\u0622\u067e\u0644\u0648\u062f {0}    \u062f\u0631\u06cc\u0627\u0641\u062a\u200c\u0634\u062f\u0647 {1}'
         EmptyResults = Tx '\u0647\u0646\u0648\u0632 \u0646\u062a\u06cc\u062c\u0647\u200c\u0627\u06cc \u0646\u06cc\u0633\u062a.\n\u0628\u0631\u0627\u06cc \u062f\u06cc\u062f\u0646 \u0641\u0647\u0631\u0633\u062a \u0633\u0631\u0648\u0631\u0647\u0627 \u00ab\u0627\u0633\u06a9\u0646\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'
         EmptySaved  = Tx '\u0647\u0646\u0648\u0632 \u0633\u0631\u0648\u0631\u06cc \u0630\u062e\u06cc\u0631\u0647 \u0646\u0634\u062f\u0647 \u0627\u0633\u062a.\n\u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u0633\u0627\u0644\u0645 \u0628\u0639\u062f \u0627\u0632 \u0647\u0631 \u062c\u0633\u062a\u062c\u0648 \u062e\u0648\u062f\u06a9\u0627\u0631 \u0627\u06cc\u0646\u062c\u0627 \u0630\u062e\u06cc\u0631\u0647 \u0645\u06cc\u200c\u0634\u0648\u0646\u062f.'
         Starting    = Tx '\u062f\u0631 \u062d\u0627\u0644 \u0634\u0631\u0648\u0639...'
@@ -4781,7 +4781,8 @@ function Get-UiStatus([string]$status) {
     $t = $t -replace '^real .* page OK', $u.SReal -replace '^.* page received \(title not confirmed\)', $u.SReceived
     $t = $t -replace '^.* answers - page not confirmed', $u.SAnswers
     $t = $t -replace ',? *unstable$', ($sep + $u.SUnstable) -replace ',? *slow page', ($sep + $u.SSlowPage) -replace ', ', $sep
-    return ($t -replace ('^' + $sep), '' -replace ':\s*$', '')
+    $t = $t -replace ('^' + $sep), '' -replace ':\s*$', ''
+    return ($t -replace '(\d+(?:\.\d+)?) ([KM]B/s)', (Format-Ltr '$1 $2'))
 }
 
 # "Germany  ping 80 ms  speed 2.1 Mbit/s" from the connection check, in Persian
@@ -5861,9 +5862,7 @@ function Show-MeterCard($g, $area) {
     if ($v) {
         $big = $v.Down; $sub = $v.Sub; $state = $v.State
         if ($v.Kind -eq 'flow') { $color = $k.Green } elseif ($v.Kind -eq 'nothing') { $color = $k.Red } else { $color = $k.Amber }
-    } elseif (-not $state) {
-        if ($script:Connected) { $state = $script:UiText.MWait } else { $state = $script:UiText.NotConn }
-    }
+    } elseif (-not $state -and $script:Connected) { $state = $script:UiText.MWait }
     # label on the right, what the data is doing on the left
     Write-UiText $g $script:UiText.SpeedTitle $script:FontSmall $k.Faint $pad (Px 7) $w (Px 18) ''
     Write-UiText $g $state $script:FontSmall $color $pad (Px 7) ($w - (Px 50)) (Px 18) 'Left, VerticalCenter, RightToLeft, SingleLine, EndEllipsis, NoPrefix'
@@ -5935,7 +5934,10 @@ function Set-UiButtonLook($b, [string]$kind) {
     $b.Cursor = [System.Windows.Forms.Cursors]::Hand
     $b.FlatAppearance.BorderSize = 0
     switch ($kind) {
-        'primary' { $b.BackColor = $k.Accent; $b.ForeColor = $k.Card; $b.FlatAppearance.MouseOverBackColor = $k.AccentDark }
+        'primary' {
+            $b.BackColor = $k.Accent; $b.ForeColor = $k.Card; $b.FlatAppearance.MouseOverBackColor = $k.AccentDark
+            $b.Add_EnabledChanged({ if ($this.Enabled) { $this.BackColor = $script:Look.Accent } else { $this.BackColor = $script:Look.Line } })
+        }
         'hero' { $b.BackColor = $k.Button; $b.ForeColor = $k.Card; $b.FlatAppearance.MouseOverBackColor = $k.Hover }
         'warn' { $b.BackColor = (New-UiColor 254 243 199); $b.ForeColor = (New-UiColor 146 64 14); $b.FlatAppearance.MouseOverBackColor = (New-UiColor 253 230 138) }
         default {
@@ -6070,6 +6072,13 @@ function New-UiGrid([array]$columns, [string]$empty) {
     return $g
 }
 
+function Set-UiCentered($grid, [array]$names) {
+    foreach ($n in $names) {
+        $grid.Columns[$n].HeaderCell.Style.Alignment = 'MiddleCenter'
+        $grid.Columns[$n].DefaultCellStyle.Alignment = 'MiddleCenter'
+    }
+}
+
 # an empty table says what to do
 function Show-GridHint($grid, $g) {
     if ($grid.Rows.Count -gt 0) { return }
@@ -6152,9 +6161,10 @@ function Add-UiPage([string]$key, $content) {
 
 function Build-ResultsPage {
     $u = $script:UiText
-    $script:Grid = New-UiGrid @(@('mark', '', 4, 26), @('cat', $u.ColClass, 13, 96), @('ping', $u.ColPing, 8, 54),
-        @('country', $u.ColCountry, 17, 96), @('server', $u.ColServer, 32, 170), @('status', $u.ColStatus, 32, 150)) $u.EmptyResults
+    $script:Grid = New-UiGrid @(@('mark', '', 3, 26), @('cat', $u.ColClass, 11, 100), @('ping', $u.ColPing, 6, 52),
+        @('country', $u.ColCountry, 14, 100), @('server', $u.ColServer, 33, 170), @('status', $u.ColStatus, 33, 150)) $u.EmptyResults
     $script:Grid.Columns[2].ValueType = [int]
+    Set-UiCentered $script:Grid @('cat', 'ping')
     $script:Grid.Add_CellDoubleClick({ param($src, $ev)
             if ($ev.RowIndex -ge 0) { Invoke-UiAction { $row = $script:Grid.CurrentRow; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } }
         })
@@ -6181,6 +6191,7 @@ function Build-SavedPage {
     $script:GridSaved = New-UiGrid @(@('ping', $u.ColPing, 10, 70), @('cc', $u.ColCountry, 8, 56),
         @('date', $u.ColDate, 20, 120), @('server', $u.ColServer, 62, 220)) $u.EmptySaved
     foreach ($c in $script:GridSaved.Columns) { $c.SortMode = 'NotSortable' }
+    Set-UiCentered $script:GridSaved @('ping', 'cc')
     $script:GridSaved.Add_CellDoubleClick({ param($src, $ev) if ($ev.RowIndex -ge 0) { Invoke-UiAction { Connect-Saved } } })
     $bar = New-UiRow
     $bar.Dock = 'Bottom'
@@ -6397,6 +6408,7 @@ function Build-Hero {
     $script:PnlMeter.Add_Paint({ param($src, $ev) try { Show-MeterCard $ev.Graphics $src.ClientRectangle } catch {} })
     $script:PnlMeter.Add_Resize({ $this.Invalidate() })
     $t.Controls.Add($script:PnlMeter, 2, 0)
+    $script:HeroCols = $t.ColumnStyles
 
     $hero.Controls.Add($t)
     $script:Hero = $hero
@@ -6469,11 +6481,14 @@ function Build-StatusArea {
     return $wrap
 }
 
-# a small screen (or large text) gets a lower top part, so the table keeps room
+# a small window gets a lower top part and a narrower speed card
 function Set-UiCompact {
     $h = Px 176
     if ($script:Frm.ClientSize.Height -lt (Px 640)) { $h = Px 150 }
     if ($script:Hero.Height -ne $h) { $script:Hero.Height = $h }
+    $w = Px 290
+    if ($script:Frm.ClientSize.Width -lt (Px 960)) { $w = Px 250 }
+    if ($script:HeroCols[2].Width -ne $w) { $script:HeroCols[2].Width = $w }
 }
 
 function Build-MainForm {

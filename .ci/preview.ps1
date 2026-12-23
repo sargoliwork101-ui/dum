@@ -79,6 +79,20 @@ try {
     if (-not $p.WaitForExit(240000)) { Note 'window did not finish - killed'; try { $p.Kill() } catch {} }
     Note ('window exit code ' + $p.ExitCode)
     foreach ($l in @(Get-Content "$out\work\gui_error.txt" -ErrorAction SilentlyContinue)) { Note "gui_error: $l" }
+
+    # ---- 3) 125% Windows scaling on a 1366x768 laptop screen (sizes and fonts enlarged) ----
+    try { Set-DisplayResolution -Width 1366 -Height 768 -Force | Out-Null } catch { Note "resolution: $_" }
+    Note ('screen ' + [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)
+    $big = $code.Replace('$script:UiScale = [double]$gfx.DpiX / 96', '$script:UiScale = [double]$gfx.DpiX / 96 * 1.25')
+    $big = [regex]::Replace($big, "Font\('(Segoe UI|Consolas)', ([\d.]+)", { param($m) "Font('" + $m.Groups[1].Value + "', " + ([double]$m.Groups[2].Value * 1.25).ToString([Globalization.CultureInfo]::InvariantCulture) })
+    [IO.File]::WriteAllText("$out\app\finder125.ps1", $big)
+    Remove-Item "$out\go" -ErrorAction SilentlyContinue
+    $env:PREVIEW_SHORT = '1'
+    $a = $a.Replace('finder.ps1', 'finder125.ps1')
+    $p = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList $a
+    if (-not $p.WaitForExit(120000)) { Note 'scaled window did not finish - killed'; try { $p.Kill() } catch {} }
+    Note ('scaled window exit code ' + $p.ExitCode)
+    foreach ($l in @(Get-Content "$out\work\gui_error.txt" -ErrorAction SilentlyContinue)) { Note "gui_error: $l" }
     try { $stats.Kill() } catch {}
 }
 catch { Note ('HARNESS ERROR: ' + $_ + "`r`n" + $_.ScriptStackTrace) }

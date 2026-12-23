@@ -31,6 +31,18 @@ function script:State([string]$what) {
 function script:Press($button) { [void](Pump 1.2 $null); $button.PerformClick() }
 function script:Invoke-Preview {
     $go = Join-Path $env:PREVIEW_DIR 'go'
+    if ($env:PREVIEW_SHORT) {
+        Set-Content $go 1
+        $script:BtnScan.PerformClick()
+        [void](Pump 20 { -not $script:SearchJob })
+        $script:BtnConnect.PerformClick()
+        [void](Pump 30 { $script:Connected -and -not $script:ConnJob })
+        [void](Pump 6 $null)
+        Shot 'p-scaled-connected'
+        Show-Page 'settings'; Shot 'q-scaled-settings'
+        Add-Content $env:PREVIEW_LOG ('scaled window errors: ' + (@($script:RtbLog.Text -split "`n" | Where-Object { $_ -match '\[window\]' }) -join ' / '))
+        return
+    }
     Shot 'a-start'
     State 'start'
     $script:BtnScan.PerformClick()
@@ -47,7 +59,8 @@ function script:Invoke-Preview {
     Shot 'd-connected'
     State 'connected'
     Show-Page 'saved'; Shot 'e-saved'
-    Show-Page 'mine'; Shot 'f-mine'
+    $script:NavButtons[2].PerformClick(); Shot 'f-mine'
+    State ('page after tab click: ' + $script:Page)
     Show-Page 'settings'; Shot 'g-settings'
     Show-Page 'log'; Shot 'h-log'
     Show-Page 'results'
@@ -82,10 +95,9 @@ function script:Invoke-Preview {
     State 'disconnect again'
     Remove-Item $go -Force
     Press $script:BtnPower
+    $script:BtnPower.PerformClick()   # a double click must be ignored
     [void](Pump 4 $null)
-    State 'quick search running'
-    $script:BtnPower.PerformClick()   # a quick second click must be ignored
-    State 'after double click'
+    State 'quick search started with a double click'
     Press $script:BtnPower
     [void](Pump 20 { -not $script:SearchJob })
     Shot 'm-stopped'
