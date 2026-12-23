@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v7.4 (V2Ray + Quick Connect + Deep Scan + Location Changer)
+title Arena.ai - Auto Proxy v8.0 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,11 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v7.4 V2RAY FIRST, EVERYWHERE: saved and fresh V2Ray servers are
+rem  - NEW v8.0 WINDOW: everything now has buttons in one window (Persian):
+rem      connect buttons, a table of found servers, the saved list, your own
+rem      V2Ray links, settings, live traffic and a log. This black window only
+rem      starts it and closes. Old text menu: run this file with "menu".
+rem  - v7.4 V2RAY FIRST, EVERYWHERE: saved and fresh V2Ray servers are
 rem      tested before any HTTP/SOCKS proxy; those are only tested when no V2Ray
 rem      works. After every 100 tested servers the new working ones are added to
 rem      Arena-Saved-Proxies.txt (next to this file).
@@ -334,6 +338,33 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
+rem ---------------- The window (v8.0) ----------------
+rem "Arena-Chrome-Proxy.bat menu" opens the old text menu instead.
+if /i "%~1"=="menu" goto MENU
+echo.
+echo %KC%[*]%K0% Opening the Arena Proxy window...
+set "GUIDIR=%WORKDIR%\gui"
+if not exist "%GUIDIR%" mkdir "%GUIDIR%" >nul 2>&1
+del /q "%GUIDIR%\*" >nul 2>&1
+if exist "%WORKDIR%\gui_ready.flag" del "%WORKDIR%\gui_ready.flag" >nul 2>&1
+rem browsers found above, for the window's browser list
+set "ARENA_P_CHROME=!P_CHROME!"
+set "ARENA_P_EDGE=!P_EDGE!"
+set "ARENA_P_BRAVE=!P_BRAVE!"
+set "ARENA_P_FIREFOX=!P_FIREFOX!"
+set "ARENA_P_OPERA=!P_OPERA!"
+set "ARENA_P_OPERAGX=!P_OPERAGX!"
+set "ARENA_P_VIVALDI=!P_VIVALDI!"
+set "GUIFLAG=%WORKDIR%\gui_ready.flag"
+rem started hidden, so no second black window stays behind
+set "GUI_ARGS=-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "!PS1FILE!" -Mode gui -WorkDir "!WORKDIR!" -CurlPath "!CURL_EXE!" -SaveFile "!SAVEFILE!" -ForGui -GuiLog "!GUIDIR!\window.log""
+rem waits until the window is up; falls back to the menu if it cannot start
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -Command "$p = Start-Process -FilePath $env:PS_EXE -ArgumentList $env:GUI_ARGS -WindowStyle Hidden -PassThru; for ($i = 0; $i -lt 240 -and $p -and -not $p.HasExited -and -not (Test-Path $env:GUIFLAG); $i++) { Start-Sleep -Milliseconds 250 }; if ((Test-Path $env:GUIFLAG) -and (@(Get-Content $env:GUIFLAG)[0] -ne 'error')) { exit 0 }; exit 1"
+if not errorlevel 1 exit /b 0
+echo %KY%[!]%K0% The window did not open - using the text menu instead.
+echo     Details, if any: %WORKDIR%\gui_error.txt
+timeout /t 4 /nobreak >nul
+
 :MENU
 cls
 set "LOCTXT=OFF"
@@ -345,7 +376,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v7.4%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.0%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -980,7 +1011,9 @@ param(
     [string]$Exclude = '',
     [string]$Source = '',
     [int]$XrayPid = 0,
-    [switch]$Browsing
+    [switch]$Browsing,
+    [switch]$ForGui,
+    [string]$GuiLog = ''
 )
 $ScriptPath = $MyInvocation.MyCommand.Path
 
@@ -1031,6 +1064,98 @@ function Info($msg, $color) {
         elseif ($msg -match '^\s+') { $color = 'Gray' }
     }
     Write-Host $msg -ForegroundColor $color
+}
+
+# ---------------- Started by the window (-ForGui) ----------------
+# Everything printed goes to $GuiLog as "color|text"; "@@name<TAB>values" lines
+# are progress events. The window's buttons are small files next to the log.
+$script:GuiWriter = $null
+$script:GuiStop = $false
+$script:GuiListDone = $false
+if ($ForGui -and $GuiLog) {
+    try {
+        $script:GuiWriter = New-Object IO.StreamWriter($GuiLog, $true, (New-Object Text.UTF8Encoding($false)))
+        $script:GuiWriter.AutoFlush = $true
+    } catch {}
+}
+function Send-Gui {
+    if (-not $script:GuiWriter) { return }
+    $parts = @($args | ForEach-Object { ([string]$_) -replace '[\t\r\n]+', ' ' })
+    try { $script:GuiWriter.WriteLine('@@' + ($parts -join "`t")) } catch {}
+}
+if ($script:GuiWriter) {
+    $script:GuiPart = ''
+    function Write-Host {
+        param([Parameter(Position = 0, ValueFromRemainingArguments = $true)]$Object, [switch]$NoNewline, $ForegroundColor, $BackgroundColor)
+        $script:GuiPart += [string]$Object
+        if ($NoNewline) { return }
+        $text = $script:GuiPart; $script:GuiPart = ''
+        # the window has its own buttons instead of console keys
+        if ($text -match '^\s*\(?press ') { return }
+        $text = $text -creplace 'Press N (for the next one|to try another one)', 'Use the Next button' -creplace 'press N (for the next one|to try another one)', 'use the Next button' -creplace 'N in the launcher tries', 'The Next button tries'
+        $color = [string]$ForegroundColor
+        if ($BackgroundColor) { $color = [string]$BackgroundColor }
+        foreach ($line in ($text -split '\r?\n')) { try { $script:GuiWriter.WriteLine($color + '|' + $line) } catch {} }
+    }
+}
+# the window's Stop button ends every following phase, Skip only the current one
+function Test-GuiStop {
+    if (-not $script:GuiStop) {
+        $now = [Environment]::TickCount
+        if (($now - $script:LastStopCheck) -ge 0 -and ($now - $script:LastStopCheck) -lt 200) { return $false }
+        $script:LastStopCheck = $now
+        $file = $GuiLog + '.stop'
+        if (-not (Test-Path $file)) { return $false }
+        $what = ''
+        try { $what = [string](@(Get-Content $file -ErrorAction Stop)[0]) } catch {}
+        Remove-Item $file -Force -ErrorAction SilentlyContinue
+        if ($what -ne 'skip') { $script:GuiStop = $true }
+    }
+    $script:StopRequested = $true
+    return $true
+}
+# a server that just passed: shown in the window's table at once
+function Send-GuiOk($r) {
+    $cc = [string]$r.ExitCc; $country = [string]$r.ExitCountry
+    if ($r.Proto -ne 'xray' -and $script:GeoCache) {
+        $g = $script:GeoCache[([string]$r.Addr).Split(':')[0]]
+        if ($g) { $cc = [string]$g.Code; $country = [string]$g.Country }
+    }
+    $link = ''
+    if ($r.Proto -eq 'xray') { $it = Get-XrayItem ([string]$r.Addr); if ($it) { $link = [string]$it.Link } }
+    Send-Gui 'ok' $r.Url $r.TcpMs $cc $country (Get-ShowName $r) $link
+}
+# the ranked list of a finished search for the window, one server per line
+function Write-GuiList([array]$Items, $Pick, [string]$Grade) {
+    if (-not $script:GuiWriter) { return }
+    $rows = @()
+    foreach ($r in $Items) {
+        if (-not $r -or -not $r.Url) { continue }
+        $url = [string]$r.Url
+        $cat = [string]$r.Cat
+        if (-not $cat) {
+            if ($r.RootChallenge) { $cat = 'BLOCKED' } elseif (Is-Proven $r) { $cat = 'GOOD' } else { $cat = 'USABLE' }
+        }
+        if ($Pick -and $url -eq [string]$Pick.Url -and $Grade -eq 'BROWSER_VERIFIED') { $cat = 'VERIFIED' }
+        $cc = [string]$r.CountryCode; $country = [string]$r.Country
+        if (-not $cc) { $cc = [string]$r.ExitCc; if ($r.ExitCountry) { $country = [string]$r.ExitCountry } }
+        if (-not $cc -and $r.Proto -ne 'xray' -and $script:GeoCache) {
+            $g = $script:GeoCache[([string]$r.Addr).Split(':')[0]]
+            if ($g) { $cc = [string]$g.Code; $country = [string]$g.Country }
+        }
+        $status = [string]$r.Status
+        if (-not $status) {
+            $k = Get-SpeedKB $r
+            if ($null -ne $k -and $k -ge 0) { $status = Format-Speed $k }
+            $m = Get-Replies $r
+            if ($null -ne $m -and $m -lt 3) { $status = ($status + ' unstable').Trim() }
+        }
+        $link = ''
+        if ($url -like 'xray://*') { $it = Get-XrayItem $url.Substring(7); if ($it) { $link = [string]$it.Link } }
+        $fields = @($url, $cat, [string]$r.TcpMs, $cc, $country, (Get-ShowName $r), $status, $link)
+        $rows += (@($fields | ForEach-Object { ([string]$_) -replace '[\t\r\n]+', ' ' }) -join "`t")
+    }
+    try { [IO.File]::WriteAllText($GuiLog + '.list', ($rows -join "`n"), (New-Object Text.UTF8Encoding($false))); $script:GuiListDone = $true } catch {}
 }
 
 function Parse-Proxies($text, $proto, $maxKeep = 3000) {
@@ -1132,6 +1257,7 @@ $script:StopEnabled = $false
 $script:StopRequested = $false
 $script:LastStopCheck = 0
 function Test-StopKey {
+    if ($script:GuiWriter) { return (Test-GuiStop) }
     if (-not $script:StopEnabled) { return $false }
     $now = [Environment]::TickCount
     if (($now - $script:LastStopCheck) -ge 0 -and ($now - $script:LastStopCheck) -lt 150) { return $false }
@@ -1262,6 +1388,8 @@ function Test-Batch {
     $pool = [RunspaceFactory]::CreateRunspacePool(1, $nThreads)
     $pool.Open()
     $pairs = New-Object System.Collections.ArrayList
+    $found = New-Object System.Collections.ArrayList
+    $stopNow = $false
     foreach ($c in $candList) {
         # seconds: connect, quick URL, Google check, home page
         $tm = @(4, 8, 7, 12); $geo = '0'
@@ -1278,10 +1406,15 @@ function Test-Batch {
         [void]$ps.AddScript($testScript.ToString()).AddArgument($CurlExe).AddArgument($proxyArg).AddArgument($TestUrl).AddArgument($TestRoot).AddArgument($UA).AddArgument($TitleRx).AddArgument($ChalRx).AddArgument($ctl).AddArgument($Root2).AddArgument($TitleRx2).AddArgument($ChalRx2).AddArgument($tm).AddArgument($geo)
         $async = $ps.BeginInvoke()
         [void]$pairs.Add((New-Object PSObject -Property @{ PS = $ps; Async = $async; C = $c; Done = $false }))
+        if ($script:GuiWriter -and ($pairs.Count % 8) -eq 0) {
+            # a big batch takes a while to start: show results and obey Stop meanwhile
+            foreach ($p in $pairs) { if (-not $p.Done -and $p.Async.IsCompleted) { Receive-Test $p $found } }
+            Send-Gui 'prog' @($pairs | Where-Object { $_.Done }).Count
+            if (Test-StopKey) { $stopNow = $true; break }
+        }
     }
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $lastShown = 0
-    $found = New-Object System.Collections.ArrayList
+    $lastShown = 0; $lastSent = 0
     while ($sw.Elapsed.TotalSeconds -lt $MaxSeconds) {
         $done = 0
         foreach ($p in $pairs) {
@@ -1290,8 +1423,9 @@ function Test-Batch {
                 if (-not $p.Done) { Receive-Test $p $found }
             }
         }
+        if ($script:GuiWriter -and ($sw.Elapsed.TotalSeconds - $lastSent) -ge 1) { $lastSent = $sw.Elapsed.TotalSeconds; Send-Gui 'prog' $done }
         if ($done -ge $pairs.Count) { break }
-        if (Test-StopKey) {
+        if ($stopNow -or (Test-StopKey)) {
             $ctl.Stop = $true
             $drain = [Diagnostics.Stopwatch]::StartNew()
             while ($drain.Elapsed.TotalSeconds -lt 8) {
@@ -1327,6 +1461,7 @@ function Receive-Test($pair, $found) {
     $script:LastBatchDone[($pair.C.Proto + '://' + $pair.C.Addr).ToLower()] = $true
     $r = ConvertTo-TestResult $pair.C ([string]$out[0])
     if ($r) { [void]$found.Add($r) }
+    if ($r -and $script:GuiWriter -and (Is-Proven $r)) { Send-GuiOk $r }
     Add-Tested $r
 }
 
@@ -1424,12 +1559,14 @@ function Verify-InBrowser {
     $prevStop = $script:StopEnabled
     $script:StopEnabled = $true
     $script:StopRequested = $false
+    $script:BrowserCheckStopped = $false
     $total = $queue.Count; $finishedN = 0
-    $sw = [Diagnostics.Stopwatch]::StartNew(); $lastShown = 0
+    $sw = [Diagnostics.Stopwatch]::StartNew(); $lastShown = 0; $lastSent = -1
     while ($queue.Count -gt 0 -or $running.Count -gt 0) {
         if (Test-StopKey) {
             foreach ($j in $running) { try { $j.Proc.Kill() } catch {}; Stop-TestBrowser $j.Tp; [void]$cleanup.Add($j) }
             $running.Clear()
+            $script:BrowserCheckStopped = $true
             Info '    Real-browser check stopped by you.' 'Yellow'
             break
         }
@@ -1474,6 +1611,10 @@ function Verify-InBrowser {
             }
             $running.RemoveAt($i)
             $finishedN++
+        }
+        if ($script:GuiWriter -and ($sw.Elapsed.TotalSeconds - $lastSent) -ge 1) {
+            $lastSent = $sw.Elapsed.TotalSeconds
+            Send-Gui 'browser' $finishedN $total (@($verdict.Values | Where-Object { $_.Ok }).Count)
         }
         if (($sw.Elapsed.TotalSeconds - $lastShown) -ge 10) {
             $lastShown = $sw.Elapsed.TotalSeconds
@@ -1560,6 +1701,7 @@ function Finish-With {
     $sorted = @($Pool | Sort-Object -Property $Ranking)
     Write-Host ''
     Info '=== Candidate proxies (best first) ===' 'Green'
+    if ($script:GuiWriter -and -not $script:GuiListDone) { Write-GuiList $sorted $Pick $Grade }
     $n = 0
     foreach ($r in $sorted) {
         $n++
@@ -1903,6 +2045,8 @@ function Show-Summary {
 
 function Pick-FromTopList {
     param([array]$Items, [int]$DefaultNumber, [bool]$Grouped = $false)
+    # in the window the user picks from the table after the search
+    if ($script:GuiWriter) { return $Items[$DefaultNumber - 1] }
     $pageSize = 20
     $page = [int][Math]::Floor(($DefaultNumber - 1) / $pageSize)
     if ($Grouped) { $page = 0 }
@@ -2008,8 +2152,10 @@ function Run-Top100 {
     } else {
         Info '[*] No V2Ray server works right now. Now the classic HTTP/SOCKS proxy lists...' 'White'
     }
+    if ($script:GuiStop) { $Sources = @() }
     if ($Sources.Count -gt 0) {
         Info '[*] Downloading all proxy lists in parallel...'
+        Send-Gui 'lists'
         Prefetch-Lists $Sources $Deep
     }
     $seen = @{}
@@ -2036,6 +2182,7 @@ function Run-Top100 {
             $end = [Math]::Min($start + $chunkSize - 1, $all.Count - 1)
             $chunk = @($all[$start..$end])
             Write-Host ("[*] Ping scan: " + ($start + 1) + "-" + ($end + 1) + " of " + $all.Count + "...")
+            Send-Gui 'ping' ($end + 1) $all.Count
             $srcAlive += @(Tcp-Filter $chunk $tcpTimeout)
             if ($script:StopRequested) { break }
         }
@@ -2078,6 +2225,7 @@ function Run-Top100 {
         for ($ri = 0; $ri -lt $rounds; $ri++) {
             $chunk = @($top | Select-Object -Skip ($ri * $roundSize) -First $roundSize)
             Info ("[*] Round " + ($ri + 1) + " of " + $rounds + ": proxies " + (($ri * $roundSize) + 1) + " to " + (($ri * $roundSize) + $chunk.Count) + " of " + $top.Count) 'White'
+            Send-Gui 'test' ($ri * $roundSize) $top.Count
             $rr = @(Test-Batch $chunk $threads $maxSec $true)
             foreach ($r in $rr) { $resultsByUrl[$r.Url] = $r }
             foreach ($u in @($script:LastBatchDone.Keys)) { $testedSet[$u] = $true }
@@ -2092,7 +2240,9 @@ function Run-Top100 {
         }
     } elseif ($top.Count -gt 0) {
         Info ("[*] Testing the TOP " + $top.Count + " (lowest ping) against " + $SiteHost + " - " + $threads + " at a time...") 'White'
+        Send-Gui 'test' 0 $top.Count
         foreach ($r in @(Test-Batch $top $threads $maxSec $true)) { $resultsByUrl[$r.Url] = $r }
+        if ($script:GuiStop) { $top = @($top | Where-Object { $script:LastBatchDone.ContainsKey(($_.Proto + '://' + $_.Addr).ToLower()) }) }
     }
     $script:StopEnabled = $false
     $script:StopRequested = $false
@@ -2106,6 +2256,7 @@ function Run-Top100 {
 function Finish-TopList {
     param([array]$top, $resultsByUrl, [bool]$Grouped = $false)
     Info '[*] Looking up countries...'
+    Send-Gui 'rank'
     $geoTop = $top
     if ($Grouped) {
         # deep scan: thousands were tested - only look up the working ones
@@ -2166,7 +2317,9 @@ function Finish-TopList {
     }
 
     # ---- real-browser check of the best candidates (curl success does not always mean a browser works) ----
-    if ($Browser -and (Test-Path $Browser)) {
+    if ($script:GuiStop) {
+        Info '    (real-browser check skipped: the search was stopped)' 'DarkGray'
+    } elseif ($Browser -and (Test-Path $Browser)) {
         $nCheck = 12; if ($Grouped) { $nCheck = 60 }
         $cands = @($display | Where-Object { $_.CatRank -le 3 } | Sort-Object -Property $ByHealth, $V2First, @{ Expression = { $_.Tier }; Descending = $true }, @{ Expression = { $_.Score }; Descending = $false } | Select-Object -First $nCheck)
         if ($cands.Count -gt 0) {
@@ -2194,7 +2347,7 @@ function Finish-TopList {
             }
             $okN = @($display | Where-Object { $_.BrowserOK -eq $true }).Count
             if ($okN -gt 0) { Info ('[*] ' + $okN + ' proxies really opened ' + $SiteHost + ' in a browser - they are marked VERIFIED.') 'Green' }
-            else {
+            elseif (-not $script:BrowserCheckStopped) {
                 Info ('[!] NONE of the ' + $cands.Count + ' best proxies could open ' + $SiteHost + ' in a real browser.') 'Red'
                 Info '    Free proxies are often too slow or blocked by these sites. The list below is curl-tested only:' 'Yellow'
                 Info '    try another scan later, switch the site with the T key, or use a paid proxy / VPN.' 'Yellow'
@@ -2256,19 +2409,21 @@ function Finish-TopList {
         Set-Content -Path (Join-Path $WorkDir 'top100.txt') -Value $lines -Encoding UTF8
     } catch {}
 
+    Write-GuiList $display
     Show-Summary $allDisplay
     $pick = Pick-FromTopList $display $defaultNumber $Grouped
     $pickNumber = 0
     for ($i = 0; $i -lt $display.Count; $i++) {
         if ($display[$i].Url -eq $pick.Url) { $pickNumber = $i + 1; break }
     }
-    Info ("[*] You selected #" + $pickNumber + ": " + (Get-ShowName $pick) + "  (" + $pick.Country + ", ping " + $pick.TcpMs + " ms)") 'Green'
+    $who = 'You selected'; if ($script:GuiWriter) { $who = 'Best pick:' }
+    Info ("[*] " + $who + " #" + $pickNumber + ": " + (Get-ShowName $pick) + "  (" + $pick.Country + ", ping " + $pick.TcpMs + " ms)") 'Green'
     $script:FallbackPool = @($display | Where-Object { $_.Tier -gt 0 })
 
     $grade = 'FALLBACK'
     if ($pick.BrowserOK -eq $true) { $grade = 'BROWSER_VERIFIED' }
     elseif ($pick.RootClean) { $grade = 'ROOT_VERIFIED' }
-    if ($pick.Tier -ge 1 -and $Browser -and (Test-Path $Browser)) {
+    if ($pick.Tier -ge 1 -and $Browser -and (Test-Path $Browser) -and -not $script:GuiWriter) {
         $script:BrowserTestsDone++
         Info ("[*] One last real-browser check of your pick (up to ~30s)...")
         $okBrowser = Test-BrowserCandidate $pick
@@ -2695,6 +2850,7 @@ function Save-Found([bool]$report) {
     Update-SavedFile -Good @($script:Unsaved.ToArray())
     if (-not $script:SaveOk) { return }   # kept: tried again at the next save
     $script:Unsaved.Clear()
+    Send-Gui 'autosave' $script:TestedCount $script:LastAdded
     Info ('[+] ' + $script:TestedCount + ' tested - saved to ' + (Split-Path $SaveFile -Leaf) + ': ' + $script:LastAdded + ' new, ' + $script:LastUpdated + ' already in it') 'Green'
 }
 
@@ -2721,6 +2877,20 @@ function Get-SavedClassic([int]$max) {
 
 # a V2Ray server already works: the HTTP/SOCKS lists are tested only on request
 function Wait-ClassicKey([int]$seconds) {
+    if ($script:GuiWriter) {
+        if ($script:GuiStop) { return $false }
+        Send-Gui 'waitp' $seconds
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        $yes = $false
+        while (-not $yes -and $sw.Elapsed.TotalSeconds -lt $seconds) {
+            if (Test-Path ($GuiLog + '.classic')) { $yes = $true }
+            elseif (Test-GuiStop) { break }
+            else { Start-Sleep -Milliseconds 200 }
+        }
+        $script:StopRequested = $false
+        Send-Gui 'waitpend'
+        return $yes
+    }
     try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch { return $false }
     Info ('    Press P within ' + $seconds + ' seconds to test the HTTP/SOCKS proxies too - otherwise they are skipped.') 'Yellow'
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -2749,6 +2919,7 @@ function Run-Saved {
         Exit-Search 3
     }
     Info ('[*] Testing ' + $entries.Count + ' saved proxies (V2Ray first, best ping first)...') 'White'
+    Send-Gui 'saved' $entries.Count
     $cands = @()
     Import-SavedXray $entries
     foreach ($e in $entries) { $c = New-Cand $e.Url; if ($c) { $cands += $c } }
@@ -2757,7 +2928,9 @@ function Run-Saved {
     for ($start = 0; $start -lt $cands.Count; $start += 500) {
         $end = [Math]::Min($start + 499, $cands.Count - 1)
         $alive += @(Tcp-Filter @($cands[$start..$end]) 3500)
+        if ($script:StopRequested) { break }
     }
+    $pingStopped = $script:StopRequested
     $alive = @(@($alive | Where-Object { $_.Proto -eq 'xray' }) + @($alive | Where-Object { $_.Proto -ne 'xray' }))
     Info ('    Reachable: ' + $alive.Count + ' of ' + $cands.Count)
     $resultsByUrl = @{}
@@ -2767,8 +2940,10 @@ function Run-Saved {
         # 100 per group, each with its own time limit
         for ($start = 0; $start -lt $alive.Count; $start += 100) {
             $chunk = @($alive[$start..([Math]::Min($start + 99, $alive.Count - 1))])
+            Send-Gui 'test' $start $alive.Count
             foreach ($r in @(Test-Batch $chunk 30 200 $true)) { $resultsByUrl[$r.Url] = $r }
             foreach ($u in @($script:LastBatchDone.Keys)) { $tested[$u] = $true }
+            if ($script:StopRequested) { break }
         }
     }
     $aliveByUrl = @{}
@@ -2780,12 +2955,15 @@ function Run-Saved {
         if ($resultsByUrl.ContainsKey($u)) { $r = $resultsByUrl[$u] }
         if ($aliveByUrl.ContainsKey($u) -and $r -and (Is-Proven $r)) { $goodItems += $aliveByUrl[$u] }
         # bad = no ping, or tested and not working (never one that was not tested)
-        elseif (-not $aliveByUrl.ContainsKey($u) -or $tested.ContainsKey($u)) { $badUrls += $u }
+        elseif ((-not $pingStopped -and -not $aliveByUrl.ContainsKey($u)) -or $tested.ContainsKey($u)) { $badUrls += $u }
     }
     Write-Host ''
     Info ('[*] Working: ' + $goodItems.Count + '     Dead or blocked: ' + $badUrls.Count) 'White'
     $del = $false
-    if ($badUrls.Count -gt 0) {
+    if ($badUrls.Count -gt 0 -and $script:GuiWriter) {
+        Set-Content -Path ($GuiLog + '.bad') -Value $badUrls -Encoding ASCII
+        Send-Gui 'bad' $badUrls.Count
+    } elseif ($badUrls.Count -gt 0) {
         $ans = Read-Host ('Delete the ' + $badUrls.Count + ' bad proxies from the saved list? [Y/n]')
         if ($ans -notmatch '^\s*[nN]') { $del = $true }
     }
@@ -2818,12 +2996,14 @@ function Run-Quick {
     $urls = @($urls | Select-Object -Unique | Select-Object -First 30)
     if ($urls.Count -eq 0) { Info '[!] No V2Ray server saved yet.' 'Yellow'; Exit-Search 3 }
     Info ('[*] QUICK CONNECT: testing ' + $urls.Count + ' saved V2Ray servers at once...') 'White'
+    Send-Gui 'quick'
     $cands = @()
     foreach ($u in $urls) { $c = New-Cand $u; if ($c) { $cands += $c } }
     $alive = @(Tcp-Filter $cands 2500)
     Info ('    Reachable: ' + $alive.Count + ' of ' + $cands.Count)
     $res = @()
     $script:LastBatchDone = @{}
+    Send-Gui 'test' 0 $alive.Count
     if ($alive.Count -gt 0) { $res = @(Test-Batch $alive 30 60 $false) }
     $good = @($res | Where-Object { Is-Proven $_ })
     $goodUrls = @{}
@@ -2837,6 +3017,7 @@ function Run-Quick {
         $bad += $k
     }
     # failures are not deleted here: they move to the end of the saved list
+    if ($script:GuiStop) { $bad = @() }
     Update-SavedFile -Good $good -BadUrls $bad -DeleteBad $false
     if ($good.Count -eq 0) { Info '[!] No saved V2Ray server works right now.' 'Yellow'; Exit-Search 1 }
     $order = @($good | Sort-Object -Property $TimeOrder)
@@ -3108,6 +3289,7 @@ function Show-DirectCheck {
     if (@('200', '204') -contains $code) {
         Info ('[!] ' + $SiteName + ' opens even WITHOUT a proxy on this connection (a VPN or another proxy may be on).') 'Yellow'
         Info '    Then a proxy test proves nothing - turn the VPN off while scanning.' 'Yellow'
+        Send-Gui 'direct'
     } else {
         Info ('[OK] ' + $SiteName + ' is blocked on your own connection, so a proxy that reaches it really bypasses the filter.') 'Green'
     }
@@ -3205,7 +3387,8 @@ function Test-Comfy($r) {
 # stability + speed of each proxy, two at a time (results are kept)
 function Measure-Speed([array]$Items) {
     $todo = @($Items | Where-Object { $_ -and -not $script:SpeedKB.ContainsKey([string]$_.Url) })
-    if ($todo.Count -eq 0) { return }
+    if ($todo.Count -eq 0 -or $script:GuiStop) { return }
+    Send-Gui 'speed'
     $xids = @($todo | Where-Object { [string]$_.Url -like 'xray://*' } | ForEach-Object { ([string]$_.Url).Substring(7) })
     if ($xids.Count -gt 0) { Confirm-XrayPool $xids }
     Info ('[*] Checking stability and speed of the best ' + $todo.Count + '...') 'White'
@@ -3876,6 +4059,7 @@ function Install-Xray {
     if ($byHand -and (Test-Path $byHand)) { Copy-Item $byHand $zip -Force }
     if ((Get-Sha256Hex $zip) -ne $sha) {
         Info ('[*] One-time download of the V2Ray engine (Xray ' + $XrayVersion + ', about 16 MB)...') 'White'
+        Send-Gui 'xraydl'
         $url = 'https://github.com/XTLS/Xray-core/releases/download/v' + $XrayVersion + '/' + $name
         Remove-Item $zip -Force -ErrorAction SilentlyContinue
         & $CurlExe -fL -# --connect-timeout 20 --max-time 900 -o $zip $url
@@ -4133,14 +4317,17 @@ function Import-SavedXray([array]$Entries) {
 # $Enough: after that many tests, stop as soon as one works (0 = no early stop).
 function Find-V2Ray {
     param([hashtable]$Results, [int]$ListCap, [int]$PingCap, [int]$TestCap, [int]$Batch, [bool]$auto = $false, [int]$Enough = 0)
+    if ($script:GuiStop) { return @() }
     if (-not (Install-Xray)) { return @() }
     Stop-XrayByConfig 'xray_test.json'
+    Send-Gui 'v2lists'
     $cands = @(Get-V2Candidates $ListCap)
     if ($cands.Count -eq 0) { Info '[!] No V2Ray server could be read (the lists may be unreachable right now).' 'Yellow'; return @() }
     Info ('    ' + $cands.Count + ' usable V2Ray configs.') 'Gray'
     if ($PingCap -gt 0) { $cands = @($cands | Select-Object -First $PingCap) }
     $ping = @($cands | ForEach-Object { New-Object PSObject -Property @{ Proto = 'xray'; Addr = $_.Id } })
     Info ('[*] Ping scan of ' + $ping.Count + ' V2Ray servers...') 'White'
+    Send-Gui 'v2ping' $ping.Count
     $alive = @()
     for ($start = 0; $start -lt $ping.Count; $start += 400) {
         $end = [Math]::Min($start + 399, $ping.Count - 1)
@@ -4155,10 +4342,12 @@ function Find-V2Ray {
     $tested = @(); $pool = @()
     for ($b = 0; $b -lt $limit; $b += $Batch) {
         $part = @($ordered[$b..([Math]::Min($b + $Batch, $limit) - 1)])
+        Send-Gui 'v2test' $b $limit (@($Results.Values | Where-Object { Is-Proven $_ }).Count)
         $res = @(Test-Batch $part $Batch 90 $false)
         $tested += $part
         foreach ($r in $res) { $Results[$r.Url] = $r }
         $n = @($Results.Values | Where-Object { Is-Proven $_ }).Count
+        Send-Gui 'v2test' ($b + $part.Count) $limit $n
         Info ('    Tested ' + ($b + $part.Count) + ' of ' + $limit + ' - working V2Ray servers: ' + $n) 'Gray'
         if ($auto -and $res.Count -gt 0) {
             $pool += $res
@@ -4323,6 +4512,25 @@ function Format-Bytes([double]$n) {
     return (([long][Math]::Round($n / 1024)).ToString() + ' KB')
 }
 
+# rate over the last 3 seconds and what it means (console meter and window)
+function New-MeterState($first) {
+    return @{ LastDown = [long]$first.Down; LastDataAt = $null; Samples = (New-Object System.Collections.Queue) }
+}
+function Update-MeterState($state, $now, [double]$t) {
+    if ($now.Down -gt $state.LastDown) { $state.LastDataAt = $t }
+    $state.LastDown = $now.Down
+    $state.Samples.Enqueue(@($t, $now.Down, $now.Up))
+    while ($state.Samples.Count -gt 4) { [void]$state.Samples.Dequeue() }
+    $old = $state.Samples.Peek()
+    $span = $t - $old[0]
+    $rd = 0; $ru = 0
+    if ($span -gt 0) { $rd = ($now.Down - $old[1]) / $span; $ru = ($now.Up - $old[2]) / $span }
+    $kind = 'flow'; $quiet = $null
+    if ($now.Down -lt 4096) { if ($t -lt 20) { $kind = 'wait' } else { $kind = 'nothing' } }
+    elseif ($rd -lt 512) { $kind = 'quiet'; if ($null -ne $state.LastDataAt) { $quiet = [int]($t - $state.LastDataAt) } }
+    return @{ Rd = $rd; Ru = $ru; Kind = $kind; QuietSec = $quiet }
+}
+
 # shows the browser's live bit rate until a key is pressed.
 # asking (no -Browsing): exit 21 = Y, 22 = N, 23 = D, 24 = Q; 1 = no meter
 function Run-Meter([bool]$browsing) {
@@ -4336,8 +4544,8 @@ function Run-Meter([bool]$browsing) {
     $title = ''
     try { $title = $Host.UI.RawUI.WindowTitle } catch {}
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    $samples = New-Object System.Collections.Queue
-    $lastDown = $now.Down; $lastDataAt = $null; $warned = $false; $seen = $false
+    $state = New-MeterState $now
+    $warned = $false; $seen = $false
     $tickAt = 0; $browserAt = 3; $missed = 0; $rc = -1
     while ($rc -lt 0) {
         while ([Console]::KeyAvailable) {
@@ -4362,29 +4570,20 @@ function Run-Meter([bool]$browsing) {
                 continue
             }
             $missed = 0
-            if ($now.Down -gt $lastDown) { $lastDataAt = $t }
-            $lastDown = $now.Down
-            # average of the last 3 seconds
-            $samples.Enqueue(@($t, $now.Down, $now.Up))
-            while ($samples.Count -gt 4) { [void]$samples.Dequeue() }
-            $old = $samples.Peek()
-            $span = $t - $old[0]
-            $rd = 0; $ru = 0
-            if ($span -gt 0) { $rd = ($now.Down - $old[1]) / $span; $ru = ($now.Up - $old[2]) / $span }
-            if ($now.Down -lt 4096) {
-                if ($t -lt 20) { $status = 'waiting for data...'; $color = 'Yellow' }
-                else {
-                    $status = 'NOTHING RECEIVED'; $color = 'Red'
-                    if (-not $warned) {
-                        $warned = $true
-                        Write-Host ''
-                        Info '[!] Nothing has come through yet - this proxy is probably dead or blocked (N = next).' 'Yellow'
-                    }
+            $m = Update-MeterState $state $now $t
+            $rd = $m.Rd; $ru = $m.Ru
+            if ($m.Kind -eq 'wait') { $status = 'waiting for data...'; $color = 'Yellow' }
+            elseif ($m.Kind -eq 'nothing') {
+                $status = 'NOTHING RECEIVED'; $color = 'Red'
+                if (-not $warned) {
+                    $warned = $true
+                    Write-Host ''
+                    Info '[!] Nothing has come through yet - this proxy is probably dead or blocked (N = next).' 'Yellow'
                 }
-            } elseif ($rd -ge 512) { $status = 'data is flowing'; $color = 'Green' }
+            } elseif ($m.Kind -eq 'flow') { $status = 'data is flowing'; $color = 'Green' }
             else {
                 $status = 'quiet right now'; $color = 'Gray'
-                if ($null -ne $lastDataAt) { $status = 'quiet for ' + [int]($t - $lastDataAt) + ' s' }
+                if ($null -ne $m.QuietSec) { $status = 'quiet for ' + $m.QuietSec + ' s' }
             }
             $line = '  DOWN ' + (Format-Bits $rd).PadLeft(11) + '   UP ' + (Format-Bits $ru).PadLeft(11) + '   got ' + (Format-Bytes $now.Down).PadLeft(8) + '  ' + $status
             Write-Host ("`r" + $line.PadRight(78)) -NoNewline -ForegroundColor $color
@@ -4407,7 +4606,1504 @@ function Run-Meter([bool]$browsing) {
     exit $rc
 }
 
+# ============================================================================
+#  v8.0 WINDOW INTERFACE (-Mode gui)
+#  The buttons start the same engine modes as the text menu, each one as a
+#  hidden child process; a timer reads what they print. Persian texts are
+#  written as \uXXXX so this file stays plain ASCII.
+# ============================================================================
+function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
+
+function Initialize-UiText {
+    $script:UiText = @{
+        AppTitle    = 'Arena Proxy v8.0'
+        VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
+        Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
+        QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u062f\u0631 \u0686\u0646\u062f \u062b\u0627\u0646\u06cc\u0647 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f\u060c \u062e\u0648\u062f\u0634 \u062c\u0633\u062a\u062c\u0648 \u0645\u06cc\u200c\u06a9\u0646\u062f.'
+        Last        = Tx '\u0622\u062e\u0631\u06cc\u0646 \u0627\u062a\u0635\u0627\u0644'  # Reopen last (instant)
+        LastTip     = Tx '\u0647\u0645\u0627\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0641\u0639\u0647\u200c\u06cc \u0642\u0628\u0644 \u0631\u0627 \u0628\u062f\u0648\u0646 \u062a\u0633\u062a \u062f\u0648\u0628\u0627\u0631\u0647 \u0628\u0627\u0632 \u0645\u06cc\u200c\u06a9\u0646\u062f.'
+        Auto        = Tx '\u0627\u0646\u062a\u062e\u0627\u0628 \u062e\u0648\u062f\u06a9\u0627\u0631'  # Auto pick
+        AutoTip     = Tx '\u062c\u0633\u062a\u062c\u0648\u06cc \u062a\u0627\u0632\u0647 \u0648 \u0648\u0635\u0644 \u0634\u062f\u0646 \u0628\u0647 \u0627\u0648\u0644\u06cc\u0646 \u0633\u0631\u0648\u0631 \u062e\u0648\u0628 (\u0627\u0648\u0644 V2Ray).'
+        Scan        = Tx '\u0627\u0633\u06a9\u0646'  # Scan (top 100)
+        ScanTip     = Tx '\u062c\u0633\u062a\u062c\u0648 \u0648 \u0646\u0645\u0627\u06cc\u0634 \u0641\u0647\u0631\u0633\u062a\u061b \u062e\u0648\u062f\u062a\u0627\u0646 \u0627\u0646\u062a\u062e\u0627\u0628 \u0645\u06cc\u200c\u06a9\u0646\u06cc\u062f (\u062d\u062f\u0648\u062f \u06f1 \u062a\u0627 \u06f6 \u062f\u0642\u06cc\u0642\u0647).'
+        Deep        = Tx '\u0627\u0633\u06a9\u0646 \u06a9\u0627\u0645\u0644'  # Deep scan
+        DeepTip     = Tx '\u0647\u0645\u0647\u200c\u06cc \u067e\u0631\u0648\u06a9\u0633\u06cc\u200c\u0647\u0627 \u062a\u0633\u062a \u0645\u06cc\u200c\u0634\u0648\u0646\u062f\u061b \u0645\u0645\u06a9\u0646 \u0627\u0633\u062a \u06f2\u06f0 \u062a\u0627 \u06f6\u06f0 \u062f\u0642\u06cc\u0642\u0647 \u06cc\u0627 \u0628\u06cc\u0634\u062a\u0631 \u0637\u0648\u0644 \u0628\u06a9\u0634\u062f.'
+        TestSaved   = Tx '\u062a\u0633\u062a \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647\u200c\u0647\u0627'  # Test saved
+        TestSavedTip = Tx '\u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u062f\u0648\u0628\u0627\u0631\u0647 \u062a\u0633\u062a \u0645\u06cc\u200c\u0634\u0648\u0646\u062f \u0648 \u0645\u06cc\u200c\u0634\u0648\u062f \u062e\u0631\u0627\u0628\u200c\u0647\u0627 \u0631\u0627 \u062d\u0630\u0641 \u06a9\u0631\u062f.'
+        Site        = Tx '\u0633\u0627\u06cc\u062a:'  # Site
+        Browser     = Tx '\u0645\u0631\u0648\u0631\u06af\u0631:'  # Browser
+        Ready       = Tx '\u0622\u0645\u0627\u062f\u0647. \u0628\u0631\u0627\u06cc \u0634\u0631\u0648\u0639 \u00ab\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'  # Ready
+        Starting    = Tx '\u062f\u0631 \u062d\u0627\u0644 \u0634\u0631\u0648\u0639...'
+        Stop        = Tx '\u062a\u0648\u0642\u0641'  # Stop
+        StopTip     = Tx '\u062c\u0633\u062a\u062c\u0648 \u062a\u0645\u0627\u0645 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u0622\u0646\u0686\u0647 \u062a\u0627 \u062d\u0627\u0644\u0627 \u067e\u06cc\u062f\u0627 \u0634\u062f\u0647 \u0646\u0634\u0627\u0646 \u062f\u0627\u062f\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f.'
+        Cancel      = Tx '\u0644\u063a\u0648 \u06a9\u0627\u0645\u0644'  # Force cancel
+        Skip        = Tx '\u0631\u062f \u06a9\u0631\u062f\u0646 \u0627\u06cc\u0646 \u0645\u0631\u062d\u0644\u0647'  # Skip this stage (S)
+        SkipTip     = Tx '\u0647\u0645\u06cc\u0646 \u0645\u0631\u062d\u0644\u0647 \u0631\u0627 \u0631\u0647\u0627 \u0645\u06cc\u200c\u06a9\u0646\u062f \u0648 \u0628\u0627 \u0622\u0646\u0686\u0647 \u062f\u0627\u0631\u062f \u0627\u062f\u0627\u0645\u0647 \u0645\u06cc\u200c\u062f\u0647\u062f (\u0645\u062b\u0644 \u06a9\u0644\u06cc\u062f S).'
+        Classic     = Tx 'HTTP/SOCKS \u0647\u0645 \u062a\u0633\u062a \u0634\u0648\u062f ({0})'  # Also test HTTP/SOCKS
+        ClassicAsk  = Tx '\u0633\u0631\u0648\u0631 V2Ray \u0633\u0627\u0644\u0645 \u067e\u06cc\u062f\u0627 \u0634\u062f. \u067e\u0631\u0648\u06a9\u0633\u06cc\u200c\u0647\u0627\u06cc HTTP/SOCKS \u062a\u0633\u062a \u0646\u0645\u06cc\u200c\u0634\u0648\u0646\u062f\u060c \u0645\u06af\u0631 \u062f\u06a9\u0645\u0647 \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'
+        Stopping    = Tx '\u062f\u0631 \u062d\u0627\u0644 \u062a\u0648\u0642\u0641... (\u0628\u0631\u0627\u06cc \u0644\u063a\u0648 \u0641\u0648\u0631\u06cc \u062f\u0648\u0628\u0627\u0631\u0647 \u0628\u0632\u0646\u06cc\u062f)'
+        StXray      = Tx '\u062f\u0627\u0646\u0644\u0648\u062f \u0645\u0648\u062a\u0648\u0631 V2Ray (\u0641\u0642\u0637 \u0628\u0627\u0631 \u0627\u0648\u0644\u060c \u062d\u062f\u0648\u062f \u06f1\u06f6 \u0645\u06af\u0627\u0628\u0627\u06cc\u062a)...'
+        StV2Lists   = Tx '\u062f\u0627\u0646\u0644\u0648\u062f \u0641\u0647\u0631\u0633\u062a\u200c\u0647\u0627\u06cc V2Ray...'
+        StV2Ping    = Tx '\u067e\u06cc\u0646\u06af \u06af\u0631\u0641\u062a\u0646 \u0627\u0632 {0} \u0633\u0631\u0648\u0631 V2Ray...'
+        StV2Test    = Tx '\u062a\u0633\u062a \u0633\u0631\u0648\u0631\u0647\u0627\u06cc V2Ray: {0} \u0627\u0632 {1} - \u0633\u0627\u0644\u0645: {2}'
+        StLists     = Tx '\u062f\u0627\u0646\u0644\u0648\u062f \u0641\u0647\u0631\u0633\u062a\u200c\u0647\u0627\u06cc HTTP/SOCKS...'
+        StPing      = Tx '\u067e\u06cc\u0646\u06af \u067e\u0631\u0648\u06a9\u0633\u06cc\u200c\u0647\u0627\u06cc HTTP/SOCKS: {0} \u0627\u0632 {1}'
+        StTest      = Tx '\u062a\u0633\u062a \u0627\u062a\u0635\u0627\u0644: {0} \u0627\u0632 {1}'
+        StSpeed     = Tx '\u0633\u0646\u062c\u0634 \u0633\u0631\u0639\u062a \u0648 \u067e\u0627\u06cc\u062f\u0627\u0631\u06cc \u0628\u0647\u062a\u0631\u06cc\u0646\u200c\u0647\u0627...'
+        StBrowser   = Tx '\u062a\u0623\u06cc\u06cc\u062f \u062f\u0631 \u0645\u0631\u0648\u0631\u06af\u0631 \u067e\u0646\u0647\u0627\u0646: {0} \u0627\u0632 {1} (\u0645\u0648\u0641\u0642: {2})'
+        StRank      = Tx '\u0645\u0631\u062a\u0628\u200c\u0633\u0627\u0632\u06cc \u0646\u062a\u0627\u06cc\u062c...'
+        StQuick     = Tx '\u062a\u0633\u062a \u0633\u0631\u0648\u0631\u0647\u0627\u06cc V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647...'
+        StSaved     = Tx '\u062a\u0633\u062a {0} \u0645\u0648\u0631\u062f \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647...'
+        StAutoSave  = Tx '{0} \u062a\u0627 \u062a\u0633\u062a \u0634\u062f - {1} \u0633\u0631\u0648\u0631 \u0633\u0627\u0644\u0645 \u062c\u062f\u06cc\u062f \u0630\u062e\u06cc\u0631\u0647 \u0634\u062f.'
+        ColClass    = Tx '\u0646\u0648\u0639'
+        ColPing     = Tx '\u067e\u06cc\u0646\u06af'
+        ColCountry  = Tx '\u06a9\u0634\u0648\u0631'
+        ColServer   = Tx '\u0633\u0631\u0648\u0631'
+        ColStatus   = Tx '\u062a\u0648\u0636\u06cc\u062d'
+        ColDate     = Tx '\u0622\u062e\u0631\u06cc\u0646 \u0645\u0648\u0641\u0642\u06cc\u062a'
+        CatVerified = Tx '\u062a\u0623\u06cc\u06cc\u062f \u0645\u0631\u0648\u0631\u06af\u0631'
+        CatExcellent = Tx '\u0639\u0627\u0644\u06cc'
+        CatGood     = Tx '\u062e\u0648\u0628'
+        CatUsable   = Tx '\u0645\u062a\u0648\u0633\u0637'
+        CatBlocked  = Tx '\u0645\u0633\u062f\u0648\u062f'
+        CatDead     = Tx '\u062e\u0631\u0627\u0628'
+        CatLive     = Tx '\u0633\u0627\u0644\u0645'
+        Connect     = Tx '\u0627\u062a\u0635\u0627\u0644 \u0628\u0647 \u0627\u0646\u062a\u062e\u0627\u0628\u200c\u0634\u062f\u0647'  # Connect selected
+        GridHint    = Tx '\u062f\u0648\u0628\u0627\u0631 \u06a9\u0644\u06cc\u06a9 \u0631\u0648\u06cc \u0647\u0631 \u0633\u0637\u0631 = \u0627\u062a\u0635\u0627\u0644. \u25cf = \u067e\u06cc\u0634\u0646\u0647\u0627\u062f \u0628\u0631\u0646\u0627\u0645\u0647.'
+        Found       = Tx '\u062a\u0645\u0627\u0645 \u0634\u062f: {0} \u0633\u0631\u0648\u0631 \u062f\u0631 \u0641\u0647\u0631\u0633\u062a. \u067e\u06cc\u0634\u0646\u0647\u0627\u062f \u0628\u0631\u0646\u0627\u0645\u0647 \u0628\u0627 \u25cf \u0645\u0634\u062e\u0635 \u0627\u0633\u062a.'
+        Stopped     = Tx '\u0645\u062a\u0648\u0642\u0641 \u0634\u062f. \u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u0633\u0627\u0644\u0645\u06cc \u06a9\u0647 \u067e\u06cc\u062f\u0627 \u0634\u062f\u0646\u062f \u062f\u0631 \u062c\u062f\u0648\u0644\u200c\u0627\u0646\u062f.'
+        StoppedEmpty = Tx '\u0645\u062a\u0648\u0642\u0641 \u0634\u062f. \u062a\u0627 \u0627\u06cc\u0646 \u0644\u062d\u0638\u0647 \u0633\u0631\u0648\u0631 \u0633\u0627\u0644\u0645\u06cc \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f\u0647 \u0628\u0648\u062f.'
+        NotFound    = Tx '\u0647\u06cc\u0686 \u0633\u0631\u0648\u0631 \u0633\u0627\u0644\u0645\u06cc \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f.'
+        NotFoundAsk = Tx '\u0627\u06cc\u0646 \u0628\u0627\u0631 \u0686\u06cc\u0632\u06cc \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f. \u0634\u0627\u06cc\u062f \u0627\u06cc\u0646\u062a\u0631\u0646\u062a \u0642\u0637\u0639 \u0627\u0633\u062a \u06cc\u0627 \u0641\u0647\u0631\u0633\u062a\u200c\u0647\u0627\u06cc \u0631\u0627\u06cc\u06af\u0627\u0646 \u0627\u0644\u0627\u0646 \u062e\u0631\u0627\u0628\u200c\u0627\u0646\u062f.\n\n\u0627\u0633\u06a9\u0646 \u062a\u0627\u0632\u0647 \u0627\u0646\u062c\u0627\u0645 \u0634\u0648\u062f\u061f'
+        NoSaved     = Tx '\u0647\u0646\u0648\u0632 \u0633\u0631\u0648\u0631\u06cc \u0630\u062e\u06cc\u0631\u0647 \u0646\u0634\u062f\u0647. \u0627\u0648\u0644 \u06cc\u06a9 \u062c\u0633\u062a\u062c\u0648 \u0627\u0646\u062c\u0627\u0645 \u062f\u0647\u06cc\u062f.'
+        QuickToFull = Tx '\u0647\u06cc\u0686 \u0633\u0631\u0648\u0631 \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647\u200c\u0627\u06cc \u062c\u0648\u0627\u0628 \u0646\u062f\u0627\u062f\u061b \u062c\u0633\u062a\u062c\u0648\u06cc \u062a\u0627\u0632\u0647 \u0634\u0631\u0648\u0639 \u0634\u062f...'
+        DelBad      = Tx '{0} \u0645\u0648\u0631\u062f \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f\u0646\u062f. \u0627\u0632 \u0641\u0647\u0631\u0633\u062a \u062d\u0630\u0641 \u0634\u0648\u0646\u062f\u061f'
+        Deleted     = Tx '\u0645\u0648\u0627\u0631\u062f \u062e\u0631\u0627\u0628 \u0627\u0632 \u0641\u0647\u0631\u0633\u062a \u062d\u0630\u0641 \u0634\u062f\u0646\u062f.'
+        SearchError = Tx '\u062c\u0633\u062a\u062c\u0648 \u0628\u0627 \u062e\u0637\u0627 \u062a\u0645\u0627\u0645 \u0634\u062f\u061b \u062c\u0632\u0626\u06cc\u0627\u062a \u062f\u0631 \u0628\u0631\u06af\u0647\u200c\u06cc \u00ab\u06af\u0632\u0627\u0631\u0634\u00bb.'
+        ConnTitle   = Tx '\u0627\u062a\u0635\u0627\u0644'
+        NotConn     = Tx '\u0645\u062a\u0635\u0644 \u0646\u06cc\u0633\u062a.'
+        ConnStart   = Tx '\u062f\u0631 \u062d\u0627\u0644 \u0631\u0627\u0647\u200c\u0627\u0646\u062f\u0627\u0632\u06cc {0} ...'
+        ConnCheck   = Tx '\u0628\u0631\u0631\u0633\u06cc \u0627\u062a\u0635\u0627\u0644 {0} (\u062a\u0627 \u062d\u062f\u0648\u062f \u06f3\u06f0 \u062b\u0627\u0646\u06cc\u0647)...'
+        Connected   = Tx '\u0645\u062a\u0635\u0644: {0}'
+        BrowserOpened = Tx '{0} \u0628\u0627\u0632 \u0634\u062f. \u0627\u06af\u0631 Cloudflare \u06a9\u0627\u062f\u0631 \u062a\u0623\u06cc\u06cc\u062f \u0646\u0634\u0627\u0646 \u062f\u0627\u062f\u060c \u062a\u06cc\u06a9 \u0628\u0632\u0646\u06cc\u062f \u0648 \u0635\u0628\u0631 \u06a9\u0646\u06cc\u062f.'
+        Lost        = Tx '\u0627\u062a\u0635\u0627\u0644 \u0642\u0637\u0639 \u0634\u062f (\u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0633\u062a\u0647 \u0634\u062f \u06cc\u0627 \u0645\u0648\u062a\u0648\u0631 \u0645\u062a\u0648\u0642\u0641 \u0634\u062f).'
+        Meter       = Tx '\u062f\u0627\u0646\u0644\u0648\u062f {0}    \u0622\u067e\u0644\u0648\u062f {1}    \u062f\u0631\u06cc\u0627\u0641\u062a\u200c\u0634\u062f\u0647 {2}    {3}'
+        MWait       = Tx '\u0645\u0646\u062a\u0638\u0631 \u062f\u0627\u062f\u0647...'
+        MNothing    = Tx '\u0647\u06cc\u0686 \u062f\u0627\u062f\u0647\u200c\u0627\u06cc \u0646\u0631\u0633\u06cc\u062f\u0647! \u0627\u062d\u062a\u0645\u0627\u0644\u0627 \u0627\u06cc\u0646 \u0633\u0631\u0648\u0631 \u06a9\u0627\u0631 \u0646\u0645\u06cc\u200c\u06a9\u0646\u062f (\u00ab\u0628\u0639\u062f\u06cc\u00bb).'
+        MFlow       = Tx '\u062f\u0627\u062f\u0647 \u062f\u0631 \u062d\u0627\u0644 \u0631\u0633\u06cc\u062f\u0646 \u0627\u0633\u062a'
+        MQuiet      = Tx '\u0641\u0639\u0644\u0627 \u0633\u0627\u06a9\u062a'
+        MQuietFor   = Tx '\u0633\u0627\u06a9\u062a \u0627\u0632 {0} \u062b\u0627\u0646\u06cc\u0647 \u067e\u06cc\u0634'
+        NoMeter     = Tx '\u0622\u0645\u0627\u0631 \u0644\u062d\u0638\u0647\u200c\u0627\u06cc \u0628\u0631\u0627\u06cc \u0627\u06cc\u0646 \u0627\u062a\u0635\u0627\u0644 \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a (\u0645\u0648\u062a\u0648\u0631 V2Ray \u062f\u0627\u0646\u0644\u0648\u062f \u0646\u0634\u062f\u0647).'
+        Works       = Tx '\u06a9\u0627\u0631 \u0645\u06cc\u200c\u06a9\u0646\u062f'  # Y
+        WorksTip    = Tx '\u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0641\u0639\u0647\u200c\u06cc \u0628\u0639\u062f \u0627\u0648\u0644 \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u06cc\u200c\u0634\u0648\u062f.'
+        Next        = Tx '\u0628\u0639\u062f\u06cc'  # N
+        NextTip     = Tx '\u0628\u0627\u0632 \u0646\u0634\u062f\u061f \u067e\u0646\u062c\u0631\u0647 \u0628\u0633\u062a\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0628\u0639\u062f\u06cc \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u06cc\u200c\u0634\u0648\u062f.'
+        Diag        = Tx '\u0639\u06cc\u0628\u200c\u06cc\u0627\u0628\u06cc'  # D
+        DiagTip     = Tx '\u0645\u0631\u062d\u0644\u0647 \u0628\u0647 \u0645\u0631\u062d\u0644\u0647 \u0646\u0634\u0627\u0646 \u0645\u06cc\u200c\u062f\u0647\u062f \u06a9\u062c\u0627\u06cc \u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0645\u0634\u06a9\u0644 \u062f\u0627\u0631\u062f.'
+        Disconnect  = Tx '\u0642\u0637\u0639 \u0627\u062a\u0635\u0627\u0644'
+        DisconnectTip = Tx '\u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0622\u0631\u0646\u0627 \u0628\u0633\u062a\u0647 \u0648 \u0645\u0648\u062a\u0648\u0631 \u0645\u062a\u0648\u0642\u0641 \u0645\u06cc\u200c\u0634\u0648\u062f.'
+        Remembered  = Tx '\u062b\u0628\u062a \u0634\u062f: \u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0641\u0639\u0647\u200c\u06cc \u0628\u0639\u062f \u0627\u0648\u0644\u06cc\u0646 \u06af\u0632\u06cc\u0646\u0647 \u0627\u0633\u062a.'
+        CloseOld    = Tx '\u06cc\u06a9 \u067e\u0646\u062c\u0631\u0647\u200c\u06cc \u0645\u0631\u0648\u0631\u06af\u0631 \u0622\u0631\u0646\u0627 \u0627\u0632 \u0642\u0628\u0644 \u0628\u0627\u0632 \u0627\u0633\u062a \u0648 \u0628\u0627\u06cc\u062f \u0628\u0633\u062a\u0647 \u0634\u0648\u062f \u062a\u0627 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062c\u062f\u06cc\u062f \u0627\u0639\u0645\u0627\u0644 \u0634\u0648\u062f. \u0628\u0633\u062a\u0647 \u0634\u0648\u062f\u061f'
+        V2FailAsk   = Tx '\u0627\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0631\u0627\u0647 \u0646\u06cc\u0641\u062a\u0627\u062f. \u0645\u0648\u0631\u062f \u0628\u0639\u062f\u06cc \u0627\u0645\u062a\u062d\u0627\u0646 \u0634\u0648\u062f\u061f'
+        InfoFailAsk = Tx '\u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0631 \u0628\u0631\u0631\u0633\u06cc \u0627\u062a\u0635\u0627\u0644 \u0631\u062f \u0634\u062f (\u062c\u0632\u0626\u06cc\u0627\u062a \u062f\u0631 \u0628\u0631\u06af\u0647\u200c\u06cc \u00ab\u06af\u0632\u0627\u0631\u0634\u00bb).\n\n\u0628\u0644\u0647 = \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u0648\u0631\u062f \u0628\u0639\u062f\u06cc\n\u062e\u06cc\u0631 = \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627 \u0647\u0645\u06cc\u0646 \u0628\u0627\u0632 \u0634\u0648\u062f\n\u0644\u063a\u0648 = \u0627\u0646\u0635\u0631\u0627\u0641'
+        NoMoreAsk   = Tx '\u0645\u0648\u0631\u062f \u062f\u06cc\u06af\u0631\u06cc \u062f\u0631 \u0641\u0647\u0631\u0633\u062a \u0646\u06cc\u0633\u062a. \u0627\u0633\u06a9\u0646 \u062a\u0627\u0632\u0647 \u0627\u0646\u062c\u0627\u0645 \u0634\u0648\u062f\u061f'
+        NoLast      = Tx '\u0647\u0646\u0648\u0632 \u0627\u062a\u0635\u0627\u0644 \u0642\u0628\u0644\u06cc \u0648\u062c\u0648\u062f \u0646\u062f\u0627\u0631\u062f. \u00ab\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639\u00bb \u06cc\u0627 \u00ab\u0627\u0633\u06a9\u0646\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'
+        NoBrowser   = Tx '\u0645\u0631\u0648\u0631\u06af\u0631\u06cc \u067e\u06cc\u062f\u0627 \u0646\u0634\u062f.'
+        DiagStarted = Tx '\u0639\u06cc\u0628\u200c\u06cc\u0627\u0628\u06cc \u0634\u0631\u0648\u0639 \u0634\u062f\u061b \u0646\u062a\u06cc\u062c\u0647 \u062f\u0631 \u0628\u0631\u06af\u0647\u200c\u06cc \u00ab\u06af\u0632\u0627\u0631\u0634\u00bb.'
+        LocOk       = Tx '\u0645\u0648\u0642\u0639\u06cc\u062a \u0645\u0631\u0648\u0631\u06af\u0631 \u0645\u0637\u0627\u0628\u0642 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0634\u062f: {0}\u060c {1} (\u0645\u0646\u0637\u0642\u0647\u200c\u06cc \u0632\u0645\u0627\u0646\u06cc {2})'
+        LocFail     = Tx '\u062a\u0646\u0638\u06cc\u0645 \u0645\u0648\u0642\u0639\u06cc\u062a \u0627\u0646\u062c\u0627\u0645 \u0646\u0634\u062f: {0}'
+        LocUnknown  = Tx '\u062a\u063a\u06cc\u06cc\u0631 \u0645\u0648\u0642\u0639\u06cc\u062a \u0645\u0631\u0648\u0631\u06af\u0631 \u062a\u0623\u06cc\u06cc\u062f \u0646\u0634\u062f (\u0645\u0631\u0648\u0631\u06af\u0631 \u0639\u0627\u062f\u06cc \u06a9\u0627\u0631 \u0645\u06cc\u200c\u06a9\u0646\u062f).'
+        LocNeedsPs  = Tx '\u062a\u0646\u0638\u06cc\u0645 \u0645\u0648\u0642\u0639\u06cc\u062a \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0647 PowerShell 5 \u0646\u06cc\u0627\u0632 \u062f\u0627\u0631\u062f (\u062f\u0631 \u0648\u06cc\u0646\u062f\u0648\u0632 \u06f7 \u0628\u0633\u062a\u0647\u200c\u06cc WMF 5.1).'
+        TabResults  = Tx '\u0646\u062a\u0627\u06cc\u062c'
+        TabSaved    = Tx '\u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647\u200c\u0647\u0627 ({0})'
+        TabMine     = Tx '\u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u0645\u0646'
+        TabSettings = Tx '\u062a\u0646\u0638\u06cc\u0645\u0627\u062a'
+        TabLog      = Tx '\u06af\u0632\u0627\u0631\u0634'
+        SavedConnect = Tx '\u0627\u062a\u0635\u0627\u0644'
+        SavedOpen   = Tx '\u0628\u0627\u0632 \u06a9\u0631\u062f\u0646 \u0641\u0627\u06cc\u0644'
+        SavedReload = Tx '\u062a\u0627\u0632\u0647\u200c\u0633\u0627\u0632\u06cc'
+        SavedFile   = Tx '\u0641\u0627\u06cc\u0644 \u0630\u062e\u06cc\u0631\u0647:'
+        MineHelp    = Tx '\u0644\u06cc\u0646\u06a9\u200c\u0647\u0627\u06cc V2Ray \u062e\u0648\u062f\u062a\u0627\u0646 \u0631\u0627 \u0627\u06cc\u0646\u062c\u0627 \u0628\u0686\u0633\u0628\u0627\u0646\u06cc\u062f (vless\u060c vmess\u060c trojan\u060c ss\u060c hysteria2\u061b \u0647\u0631 \u062e\u0637 \u06cc\u06a9 \u0644\u06cc\u0646\u06a9). \u0627\u06cc\u0646\u200c\u0647\u0627 \u0642\u0628\u0644 \u0627\u0632 \u0647\u0645\u0647 \u062a\u0633\u062a \u0645\u06cc\u200c\u0634\u0648\u0646\u062f.'
+        Save        = Tx '\u0630\u062e\u06cc\u0631\u0647'
+        MineSaved   = Tx '{0} \u0644\u06cc\u0646\u06a9 \u0630\u062e\u06cc\u0631\u0647 \u0634\u062f.'
+        MineBad     = Tx '{0} \u0644\u06cc\u0646\u06a9 \u0642\u0627\u0628\u0644 \u0627\u0633\u062a\u0641\u0627\u062f\u0647 \u0646\u0628\u0648\u062f (\u0646\u0627\u0642\u0635 \u06cc\u0627 \u0646\u0648\u0639\u0634 \u067e\u0634\u062a\u06cc\u0628\u0627\u0646\u06cc \u0646\u0645\u06cc\u200c\u0634\u0648\u062f).'
+        SaveError   = Tx '\u0641\u0627\u06cc\u0644 \u0630\u062e\u06cc\u0631\u0647 \u0646\u0634\u062f: {0}'
+        SetLoc      = Tx '\u0645\u0648\u0642\u0639\u06cc\u062a \u0645\u06a9\u0627\u0646\u06cc \u0645\u0631\u0648\u0631\u06af\u0631:'
+        SetLocMatch = Tx '\u0645\u062b\u0644 \u0645\u062d\u0644 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0634\u0648\u062f (GPS \u0648 \u0645\u0646\u0637\u0642\u0647\u200c\u06cc \u0632\u0645\u0627\u0646\u06cc)'
+        SetScope    = Tx '\u0645\u062d\u062f\u0648\u062f\u0647:'
+        ScopeBrowser = Tx '\u0641\u0642\u0637 \u0645\u0631\u0648\u0631\u06af\u0631 (\u067e\u06cc\u0634\u0646\u0647\u0627\u062f\u06cc)'
+        ScopeWindows = Tx '\u06a9\u0644 \u0648\u06cc\u0646\u062f\u0648\u0632'
+        ScopeAsk    = Tx '\u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0645\u0646\u0637\u0642\u0647\u200c\u06cc \u0632\u0645\u0627\u0646\u06cc \u0648 \u06a9\u0634\u0648\u0631 \u06a9\u0644 \u0648\u06cc\u0646\u062f\u0648\u0632 \u0647\u0645 \u0639\u0648\u0636 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u0628\u0639\u062f \u0627\u0632 \u0628\u0633\u062a\u0646 \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0631\u0645\u06cc\u200c\u06af\u0631\u062f\u062f. \u0628\u0631\u0627\u06cc \u062a\u063a\u06cc\u06cc\u0631 \u0645\u0646\u0637\u0642\u0647\u200c\u06cc \u0632\u0645\u0627\u0646\u06cc \u0628\u0627\u06cc\u062f \u0641\u0627\u06cc\u0644 \u0631\u0627 \u0628\u0627 Run as administrator \u0627\u062c\u0631\u0627 \u06a9\u0646\u06cc\u062f.\n\n\u0627\u062f\u0627\u0645\u0647 \u0645\u06cc\u200c\u062f\u0647\u06cc\u062f\u061f'
+        SetCountry  = Tx '\u06a9\u0634\u0648\u0631 \u067e\u0631\u0648\u06a9\u0633\u06cc:'
+        AnyCountry  = Tx '\u0647\u0631 \u06a9\u0634\u0648\u0631\u06cc'
+        CountryHelp = Tx '\u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u06cc\u062f \u06a9\u062f \u062f\u0648 \u062d\u0631\u0641\u06cc \u06a9\u0634\u0648\u0631 \u0631\u0627 \u0647\u0645 \u062a\u0627\u06cc\u067e \u06a9\u0646\u06cc\u062f.'
+        SetExcl     = Tx '\u067e\u0631\u0648\u06a9\u0633\u06cc\u200c\u0647\u0627\u06cc \u062f\u0627\u062e\u0644 \u0627\u06cc\u0631\u0627\u0646\u060c \u0686\u06cc\u0646 \u0648 \u06a9\u0631\u0647\u200c\u06cc \u0634\u0645\u0627\u0644\u06cc \u0631\u062f \u0634\u0648\u0646\u062f (\u0633\u0627\u06cc\u062a\u200c\u0647\u0627 \u0622\u0646\u062c\u0627 \u0647\u0645 \u0641\u06cc\u0644\u062a\u0631\u0646\u062f)'
+        CloseAsk    = Tx '\u062c\u0633\u062a\u062c\u0648 \u0647\u0646\u0648\u0632 \u062f\u0631 \u062d\u0627\u0644 \u0627\u062c\u0631\u0627\u0633\u062a. \u0645\u062a\u0648\u0642\u0641 \u0634\u0648\u062f \u0648 \u0628\u0631\u0646\u0627\u0645\u0647 \u0628\u0633\u062a\u0647 \u0634\u0648\u062f\u061f'
+        AlreadyOpen = Tx '\u0628\u0631\u0646\u0627\u0645\u0647 \u0627\u0632 \u0642\u0628\u0644 \u0628\u0627\u0632 \u0627\u0633\u062a.'
+        TextMenu    = Tx '\u0645\u0646\u0648\u06cc \u0645\u062a\u0646\u06cc \u0642\u062f\u06cc\u0645\u06cc'  # old text menu
+        TextMenuTip = Tx '\u067e\u0646\u062c\u0631\u0647 \u0628\u0633\u062a\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u0647\u0645\u0627\u0646 \u0645\u0646\u0648\u06cc \u0645\u062a\u0646\u06cc \u0646\u0633\u062e\u0647\u200c\u06cc \u0642\u0628\u0644 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f.'
+        ConnRunning = Tx '\u0645\u062a\u0635\u0644 (\u0627\u0632 \u0642\u0628\u0644): {0}'
+        InfoLine    = Tx '\u0645\u062d\u0644 \u062e\u0631\u0648\u062c: {0}     \u067e\u06cc\u0646\u06af: {1}     \u0633\u0631\u0639\u062a: {2}'
+        NotMeasured = Tx '\u0627\u0646\u062f\u0627\u0632\u0647\u200c\u06af\u06cc\u0631\u06cc \u0646\u0634\u062f'
+        SReal       = Tx '\u0635\u0641\u062d\u0647\u200c\u06cc \u0648\u0627\u0642\u0639\u06cc \u0628\u0627\u0632 \u0634\u062f'
+        SReceived   = Tx '\u0635\u0641\u062d\u0647 \u0631\u0633\u06cc\u062f'
+        SAnswers    = Tx '\u062c\u0648\u0627\u0628 \u0645\u06cc\u200c\u062f\u0647\u062f\u060c \u0635\u0641\u062d\u0647 \u062a\u0623\u06cc\u06cc\u062f \u0646\u0634\u062f'
+        SBlocked    = Tx '\u0635\u0641\u062d\u0647\u200c\u06cc \u0645\u0633\u062f\u0648\u062f \u06cc\u0627 \u06a9\u067e\u0686\u0627'
+        SUnreach    = Tx '\u0633\u0627\u06cc\u062a \u0627\u0632 \u0622\u0646 \u0628\u0627\u0632 \u0646\u0645\u06cc\u200c\u0634\u0648\u062f'
+        SNoHttps    = Tx '\u062c\u0648\u0627\u0628 HTTPS \u0646\u062f\u0627\u062f'
+        SBrowser    = Tx '\u062f\u0631 \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627\u0632 \u0634\u062f'
+        SFailed     = Tx '\u062f\u0631 \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627\u0632 \u0646\u0634\u062f'
+        SUnstable   = Tx '\u0646\u0627\u067e\u0627\u06cc\u062f\u0627\u0631'
+        SSlowPage   = Tx '\u0635\u0641\u062d\u0647 \u06a9\u0646\u062f'
+        Countries   = Tx 'US \u0622\u0645\u0631\u06cc\u06a9\u0627|DE \u0622\u0644\u0645\u0627\u0646|NL \u0647\u0644\u0646\u062f|GB \u0627\u0646\u06af\u0644\u0633\u062a\u0627\u0646|FR \u0641\u0631\u0627\u0646\u0633\u0647|CA \u06a9\u0627\u0646\u0627\u062f\u0627|JP \u0698\u0627\u067e\u0646|SG \u0633\u0646\u06af\u0627\u067e\u0648\u0631|TR \u062a\u0631\u06a9\u06cc\u0647|AE \u0627\u0645\u0627\u0631\u0627\u062a|FI \u0641\u0646\u0644\u0627\u0646\u062f|SE \u0633\u0648\u0626\u062f|PL \u0644\u0647\u0633\u062a\u0627\u0646|CH \u0633\u0648\u0626\u06cc\u0633|IN \u0647\u0646\u062f|BR \u0628\u0631\u0632\u06cc\u0644'
+    }
+}
+
+# the engine describes a result in English; the table shows it in Persian
+function Get-UiStatus([string]$status) {
+    if (-not $status) { return '' }
+    $u = $script:UiText
+    $sep = ([string][char]0x060C) + ' '
+    $t = $status -replace '^VERIFIED - .* really opened in a browser', $u.SBrowser -replace '^VERIFIED in a browser', $u.SBrowser
+    $t = $t -replace '^Browser test failed( - )?', ($u.SFailed + ': ') -replace '^Blocked / challenge page', $u.SBlocked
+    $t = $t -replace '^Answers, but .* is NOT reachable through it', $u.SUnreach -replace '^No HTTPS answer', $u.SNoHttps
+    $t = $t -replace '^real .* page OK', $u.SReal -replace '^.* page received \(title not confirmed\)', $u.SReceived
+    $t = $t -replace '^.* answers - page not confirmed', $u.SAnswers
+    $t = $t -replace ',? *unstable$', ($sep + $u.SUnstable) -replace ',? *slow page', ($sep + $u.SSlowPage) -replace ', ', $sep
+    return ($t -replace ('^' + $sep), '' -replace ':\s*$', '')
+}
+
+# "Germany  ping 80 ms  speed 2.1 Mbit/s" from the connection check, in Persian
+function Get-UiInfo([string]$line) {
+    $m = [regex]::Match($line, '^(.*?)\s+ping (.+?)\s+speed (.+)$')
+    if (-not $m.Success) { return $line }
+    $speed = $m.Groups[3].Value.Trim()
+    if ($speed -eq 'not measured') { $speed = $script:UiText.NotMeasured }
+    return ($script:UiText.InfoLine -f $m.Groups[1].Value.Trim(), $m.Groups[2].Value.Trim(), $speed)
+}
+
+# ---------------- small helpers ----------------
+function Px([int]$n) { return [int][Math]::Round($n * $script:UiScale) }
+
+function Get-FirstLine([string]$path) {
+    if (-not $path -or -not (Test-Path $path)) { return '' }
+    foreach ($l in @(Get-Content $path)) { $t = ([string]$l).Trim(); if ($t) { return $t } }
+    return ''
+}
+
+function Get-LogColor([string]$name) {
+    switch ($name) {
+        'Red' { return [System.Drawing.Color]::FromArgb(255, 110, 110) }
+        'Yellow' { return [System.Drawing.Color]::FromArgb(245, 215, 90) }
+        'DarkYellow' { return [System.Drawing.Color]::FromArgb(200, 165, 60) }
+        'Green' { return [System.Drawing.Color]::FromArgb(110, 220, 120) }
+        'Cyan' { return [System.Drawing.Color]::FromArgb(100, 210, 230) }
+        'DarkCyan' { return [System.Drawing.Color]::FromArgb(70, 160, 180) }
+        'White' { return [System.Drawing.Color]::FromArgb(245, 245, 245) }
+        'DarkGray' { return [System.Drawing.Color]::FromArgb(135, 135, 135) }
+        'Black' { return [System.Drawing.Color]::FromArgb(110, 220, 120) }
+    }
+    return [System.Drawing.Color]::FromArgb(200, 200, 200)
+}
+
+function Add-Log([string]$text, [string]$color) {
+    $box = $script:RtbLog
+    if (-not $box) { return }
+    if ($box.TextLength -gt 300000) { $box.Clear() }
+    $box.SelectionStart = $box.TextLength
+    $box.SelectionLength = 0
+    $box.SelectionColor = Get-LogColor $color
+    $box.AppendText($text + "`n")
+    $script:LogDirty = $true
+}
+
+# new complete lines of a growing log file (the writer may be appending to it)
+function Read-NewLines($job) {
+    if (-not $job.Log -or -not (Test-Path $job.Log)) { return @() }
+    $fs = $null
+    try {
+        $fs = [IO.File]::Open($job.Log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite)
+        if ($fs.Length -le $job.Pos) { return @() }
+        [void]$fs.Seek($job.Pos, [IO.SeekOrigin]::Begin)
+        $len = [int][Math]::Min($fs.Length - $job.Pos, 262144)
+        $buf = New-Object byte[] $len
+        $n = $fs.Read($buf, 0, $len)
+        $last = [Array]::LastIndexOf($buf, [byte]10, $n - 1)
+        if ($last -lt 0) { return @() }
+        $job.Pos = $job.Pos + $last + 1
+        return [Text.Encoding]::UTF8.GetString($buf, 0, $last).Split("`n")
+    } catch { return @() }
+    finally { if ($fs) { $fs.Close() } }
+}
+
+function Format-Arg([string]$a) {
+    if ($a -match '^-[A-Za-z]+$') { return $a }
+    return ('"' + (($a -replace '"', '\"') -replace '(\\+)$', '$1$1') + '"')
+}
+
+# start one engine mode hidden; its output goes to its own log file
+function Start-Engine([string]$name, [array]$engineArgs, [string]$onExit) {
+    $script:JobNo++
+    # one set of files per run, so nothing old is ever read back
+    $log = Join-Path $script:GuiDir ($name + '-' + $PID + '-' + $script:JobNo + '.log')
+    foreach ($ext in @('', '.stop', '.classic', '.list', '.bad')) { Remove-Item ($log + $ext) -Force -ErrorAction SilentlyContinue }
+    $all = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $ScriptPath) + $engineArgs +
+        @('-WorkDir', $WorkDir, '-CurlPath', $CurlExe, '-SaveFile', [string]$SaveFile, '-ForGui', '-GuiLog', $log)
+    $line = (@($all | ForEach-Object { Format-Arg ([string]$_) }) -join ' ')
+    $psi = New-Object System.Diagnostics.ProcessStartInfo
+    $psi.FileName = $script:PsExe
+    $psi.Arguments = $line
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $p = [System.Diagnostics.Process]::Start($psi)
+    $job = New-Object PSObject -Property @{ Name = $name; Proc = $p; Log = $log; Pos = [long]0; OnExit = $onExit }
+    [void]$script:Jobs.Add($job)
+    return $job
+}
+
+function Stop-UiJob($job) {
+    if (-not $job) { return }
+    try { if (-not $job.Proc.HasExited) { $job.Proc.Kill() } } catch {}
+    [void]$script:Jobs.Remove($job)
+}
+
+function Show-Ask([string]$text, [string]$buttons) {
+    if (-not $buttons) { $buttons = 'YesNo' }
+    return [string][System.Windows.Forms.MessageBox]::Show($script:Frm, $text, $script:UiText.AppTitle, $buttons, 'Question', 'Button1', 'RightAlign, RtlReading')
+}
+function Show-Note([string]$text) {
+    if (-not $script:Frm) { [void][System.Windows.Forms.MessageBox]::Show($text, $script:UiText.AppTitle, 'OK', 'Information', 'Button1', 'RightAlign, RtlReading'); return }
+    [void][System.Windows.Forms.MessageBox]::Show($script:Frm, $text, $script:UiText.AppTitle, 'OK', 'Information', 'Button1', 'RightAlign, RtlReading')
+}
+
+# ---------------- settings (same file as the text menu) ----------------
+function Read-UiSettings {
+    $s = @{ LOCSPOOF = '0'; LOCSCOPE = 'BROWSER'; TESTSITE = 'YOUTUBE'; EXCL = 'ON'; WANTCC = ''; BROWSER = '' }
+    $file = Join-Path $WorkDir 'settings.txt'
+    if (Test-Path $file) {
+        foreach ($l in @(Get-Content $file)) {
+            $i = ([string]$l).IndexOf('=')
+            if ($i -lt 1) { continue }
+            $k = $l.Substring(0, $i).Trim().ToUpper()
+            if ($s.ContainsKey($k)) { $s[$k] = $l.Substring($i + 1).Trim() }
+        }
+    }
+    if ($s.WANTCC -eq 'ANY' -or $s.WANTCC -notmatch '^[A-Za-z]{2}$') { $s.WANTCC = '' }
+    return $s
+}
+
+function Save-UiSettings {
+    $c = $script:Cfg
+    $cc = $c.WANTCC; if (-not $cc) { $cc = 'ANY' }
+    $lines = @(('LOCSPOOF=' + $c.LOCSPOOF), ('LOCSCOPE=' + $c.LOCSCOPE), ('TESTSITE=' + $c.TESTSITE), ('EXCL=' + $c.EXCL), ('WANTCC=' + $cc), ('BROWSER=' + $c.BROWSER))
+    try { Set-Content -Path (Join-Path $WorkDir 'settings.txt') -Value $lines -Encoding ASCII -ErrorAction Stop } catch {}
+}
+
+function Get-UiExclude { if ($script:Cfg.EXCL -eq 'ON') { return 'IR,CN,KP' }; return '' }
+
+function Get-UiSite {
+    if ($script:Cfg.TESTSITE -eq 'ARENA') { return @{ Target = 'https://arena.ai/'; Open = @('https://arena.ai/') } }
+    if ($script:Cfg.TESTSITE -eq 'BOTH') { return @{ Target = 'https://www.youtube.com/'; Open = @('https://www.youtube.com/', 'https://arena.ai/') } }
+    return @{ Target = 'https://www.youtube.com/'; Open = @('https://www.youtube.com/') }
+}
+
+# ---------------- browsers (found by the .bat) ----------------
+function Get-UiBrowsers {
+    $list = @()
+    foreach ($d in @(@('Chrome', 'Google Chrome', 'chromium', 'ARENA_P_CHROME'), @('Edge', 'Microsoft Edge', 'chromium', 'ARENA_P_EDGE'),
+            @('Brave', 'Brave', 'chromium', 'ARENA_P_BRAVE'), @('Firefox', 'Mozilla Firefox', 'firefox', 'ARENA_P_FIREFOX'),
+            @('Opera', 'Opera', 'chromium', 'ARENA_P_OPERA'), @('OperaGX', 'Opera GX', 'chromium', 'ARENA_P_OPERAGX'),
+            @('Vivaldi', 'Vivaldi', 'chromium', 'ARENA_P_VIVALDI'))) {
+        $path = [string][Environment]::GetEnvironmentVariable($d[3])
+        if ($path) { $list += New-Object PSObject -Property @{ Key = $d[0]; Name = $d[1]; Type = $d[2]; Path = $path } }
+    }
+    return $list
+}
+
+# the browser the search uses for its hidden checks
+function Get-UiTestBrowser {
+    foreach ($k in @('Chrome', 'Edge', 'Brave', 'Vivaldi', 'Opera', 'OperaGX')) {
+        foreach ($b in $script:Browsers) { if ($b.Key -eq $k) { return $b.Path } }
+    }
+    return ''
+}
+
+function Get-UiBrowser {
+    foreach ($b in $script:Browsers) { if ($b.Key -eq $script:Cfg.BROWSER) { return $b } }
+    if ($script:Browsers.Count -gt 0) { return $script:Browsers[0] }
+    return $null
+}
+
+# Arena browser windows opened by this file (not the hidden test browsers)
+function Get-ArenaWindows {
+    try {
+        return @(Get-WmiObject Win32_Process | Where-Object {
+                @('chrome.exe', 'msedge.exe', 'brave.exe', 'firefox.exe', 'opera.exe', 'vivaldi.exe') -contains $_.Name -and
+                $_.CommandLine -like '*ArenaProxyChrome*' -and $_.CommandLine -notlike '*TestProfile_*' })
+    } catch { return @() }
+}
+function Stop-ArenaWindows {
+    foreach ($p in @(Get-ArenaWindows)) { try { Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue } catch {} }
+}
+
+# ---------------- status line and progress ----------------
+function Set-UiStatus([string]$text) { $script:LblStatus.Text = $text }
+
+function Set-UiProgress([int]$value, [int]$max) {
+    $bar = $script:Prg
+    if ($max -le 0) { $bar.Style = 'Marquee'; return }
+    $bar.Style = 'Blocks'
+    $bar.Maximum = $max
+    $bar.Value = [Math]::Max(0, [Math]::Min($value, $max))
+}
+function Clear-UiProgress {
+    $script:Prg.Style = 'Blocks'
+    $script:Prg.Maximum = 100
+    $script:Prg.Value = 0
+}
+
+# ---------------- results table ----------------
+function Get-CatText([string]$cat) {
+    switch ($cat) {
+        'VERIFIED' { return $script:UiText.CatVerified }
+        'EXCELLENT' { return $script:UiText.CatExcellent }
+        'GOOD' { return $script:UiText.CatGood }
+        'USABLE' { return $script:UiText.CatUsable }
+        'BLOCKED' { return $script:UiText.CatBlocked }
+        'DEAD' { return $script:UiText.CatDead }
+    }
+    return $script:UiText.CatLive
+}
+
+function Get-CatBack([string]$cat) {
+    switch ($cat) {
+        'VERIFIED' { return [System.Drawing.Color]::FromArgb(211, 242, 211) }
+        'EXCELLENT' { return [System.Drawing.Color]::FromArgb(218, 244, 248) }
+        'GOOD' { return [System.Drawing.Color]::FromArgb(228, 238, 253) }
+        'USABLE' { return [System.Drawing.Color]::FromArgb(255, 245, 212) }
+        'BLOCKED' { return [System.Drawing.Color]::FromArgb(252, 228, 228) }
+        'DEAD' { return [System.Drawing.Color]::FromArgb(238, 238, 238) }
+    }
+    return [System.Drawing.Color]::FromArgb(232, 248, 232)
+}
+
+function Add-ResultRow([string]$url, [string]$cat, [int]$ping, [string]$country, [string]$name, [string]$status, [string]$link) {
+    if (-not $url) { return }
+    $i = $script:Grid.Rows.Add('', (Get-CatText $cat), $ping, $country, $name, (Get-UiStatus $status))
+    $row = $script:Grid.Rows[$i]
+    $row.Tag = $url
+    $row.DefaultCellStyle.BackColor = Get-CatBack $cat
+    $script:Rows[$url] = New-Object PSObject -Property @{ Cat = $cat; Link = $link; Name = $name }
+}
+
+function Clear-Results {
+    $script:Grid.Rows.Clear()
+    $script:Rows = @{}
+}
+
+# the ranked list written by the engine at the end of a search
+function Show-ResultList([string]$file) {
+    if (-not (Test-Path $file)) { return }
+    $lines = @([IO.File]::ReadAllText($file) -split "`n" | Where-Object { $_.Trim() })
+    if ($lines.Count -eq 0) { return }
+    Clear-Results
+    foreach ($l in $lines) {
+        $f = @($l.TrimEnd("`r").Split("`t"))
+        if ($f.Count -lt 8) { continue }
+        $ping = 0; [void][int]::TryParse($f[2], [ref]$ping)
+        $country = $f[4]; if ($f[3]) { $country = ($f[4] + ' (' + $f[3] + ')').Trim() }
+        Add-ResultRow $f[0] $f[1] $ping $country $f[5] $f[6] $f[7]
+    }
+}
+
+function Set-BestRow([string]$url) {
+    foreach ($row in $script:Grid.Rows) {
+        if ([string]$row.Tag -ne $url) { continue }
+        $row.Cells[0].Value = [string][char]0x25CF
+        $row.DefaultCellStyle.Font = $script:FontBold
+        try { $script:Grid.CurrentCell = $row.Cells[1] } catch {}
+        return
+    }
+}
+
+# the clicked server first, then the rest of the table (blocked / dead left out)
+function Get-GridQueue([string]$startUrl) {
+    $n = $script:Grid.Rows.Count
+    $start = 0
+    for ($i = 0; $i -lt $n; $i++) { if ([string]$script:Grid.Rows[$i].Tag -eq $startUrl) { $start = $i; break } }
+    $q = @($startUrl)
+    for ($k = 1; $k -lt $n; $k++) {
+        $u = [string]$script:Grid.Rows[($start + $k) % $n].Tag
+        $cat = ''; if ($script:Rows.ContainsKey($u)) { $cat = $script:Rows[$u].Cat }
+        if ($u -and $cat -ne 'BLOCKED' -and $cat -ne 'DEAD') { $q += $u }
+    }
+    return $q
+}
+
+# connect mode finds a V2Ray server by its id in this registry file
+function Register-UiLink([string]$url) {
+    if ($url -notmatch '^xray://(.+)$') { return }
+    $id = $matches[1]
+    $link = ''
+    if ($script:Rows.ContainsKey($url)) { $link = $script:Rows[$url].Link }
+    if (-not $link -and $script:SavedRows.ContainsKey($url)) { $link = $script:SavedRows[$url].Link }
+    if (-not $link) { return }
+    $file = Join-Path $WorkDir 'xray_registry.txt'
+    $lines = @($id + '|' + $link)
+    if (Test-Path $file) { $lines += @(Get-Content $file | Where-Object { $_ -and $_.Split('|')[0] -ne $id }) }
+    try { Set-Content -Path $file -Value @($lines | Select-Object -First 500) -Encoding ASCII -ErrorAction Stop } catch {}
+}
+
+# ---------------- saved list tab ----------------
+# reading a share link takes a moment, so every label is worked out only once
+function Get-SavedLabel($entry, [bool]$parse) {
+    if ($script:Labels.ContainsKey($entry.Url)) { return $script:Labels[$entry.Url] }
+    if (-not $parse) { return ('V2Ray ' + $entry.Url.Substring(7)) }
+    $label = 'V2Ray ' + $entry.Url.Substring(7)
+    $x = ConvertFrom-ShareLink $entry.Link ($entry.Url.EndsWith('-f'))
+    if ($x) { $label = 'V2Ray ' + $x.Label }
+    $script:Labels[$entry.Url] = $label
+    return $label
+}
+
+function Load-SavedGrid {
+    $map = Read-SavedMap
+    $items = @($map.Values | Sort-Object Ping, Url)
+    $script:GridSaved.Rows.Clear()
+    $script:SavedRows = @{}
+    $n = 0
+    foreach ($it in $items) {
+        $n++
+        $name = $it.Url
+        if ($it.Link) { $name = Get-SavedLabel $it ($n -le 300) }
+        $ping = [string]$it.Ping + ' ms'
+        if ($it.Ping -ge 99999) { $ping = 'x' }
+        $i = $script:GridSaved.Rows.Add($ping, $it.Cc, $it.Date, $name)
+        $script:GridSaved.Rows[$i].Tag = $it.Url
+        if ($it.Ping -ge 99999) { $script:GridSaved.Rows[$i].DefaultCellStyle.ForeColor = [System.Drawing.Color]::Gray }
+        $script:SavedRows[$it.Url] = $it
+    }
+    $script:TabSaved.Text = ($script:UiText.TabSaved -f $items.Count)
+}
+
+function Connect-Saved {
+    $row = $script:GridSaved.CurrentRow
+    if (-not $row -or -not $row.Tag) { return }
+    $u = [string]$row.Tag
+    $q = @($u)
+    $take = $false
+    foreach ($r in $script:GridSaved.Rows) {
+        $x = [string]$r.Tag
+        if ($x -eq $u) { $take = $true; continue }
+        if ($take -and $script:SavedRows.ContainsKey($x) -and $script:SavedRows[$x].Ping -lt 99999) { $q += $x }
+    }
+    Connect-Proxy $u $q $false
+}
+
+# ---------------- my own V2Ray links ----------------
+function Get-MineFile {
+    if ($env:ARENA_SELF) { return (Join-Path (Split-Path $env:ARENA_SELF -Parent) 'Arena-My-Configs.txt') }
+    return (Join-Path $WorkDir 'Arena-My-Configs.txt')
+}
+function Load-Mine {
+    $file = Get-MineFile
+    if (Test-Path $file) { $script:TxtMine.Text = (([IO.File]::ReadAllText($file) -replace "`r`n", "`n") -replace "`n", "`r`n") }
+}
+function Save-Mine {
+    $file = Get-MineFile
+    try {
+        [IO.File]::WriteAllText($file, [string]$script:TxtMine.Text)
+        $script:Own = $null
+        $links = @(Get-ShareLinks ([string]$script:TxtMine.Text))
+        $ok = @($links | Where-Object { ConvertFrom-ShareLink $_ $false }).Count
+        $note = $script:UiText.MineSaved -f $ok
+        if ($ok -lt $links.Count) { $note += "`n" + ($script:UiText.MineBad -f ($links.Count - $ok)) }
+        Show-Note $note
+    } catch { Show-Note ($script:UiText.SaveError -f $_) }
+}
+
+function Open-TextMenu {
+    if (-not $env:ARENA_SELF) { return }
+    [void][System.Diagnostics.Process]::Start($env:ARENA_SELF, 'menu')
+    $script:Frm.Close()
+}
+
+# ---------------- searching ----------------
+function Start-Search([string]$searchMode) {
+    if ($script:SearchJob) { return }
+    $script:SearchMode = $searchMode
+    $script:SearchStopped = $false
+    $script:BadCount = 0
+    $script:ProgBase = 0; $script:ProgTotal = 0; $script:StageFmt = ''
+    Save-UiSettings
+    Clear-Results
+    $script:LblBanner.Visible = $false
+    Remove-Item $ResultFile -Force -ErrorAction SilentlyContinue
+    $site = Get-UiSite
+    $a = @('-Mode', $searchMode, '-ResultFile', $ResultFile, '-CacheFile', $CacheFile, '-Target', $site.Target,
+        '-Browser', (Get-UiTestBrowser), '-WantCountry', $script:Cfg.WANTCC, '-TestSite', $script:Cfg.TESTSITE, '-Exclude', (Get-UiExclude))
+    $script:SearchJob = Start-Engine 'search' $a 'On-SearchDone'
+    $script:LblDetail.Text = ''
+    $script:BtnStop.Text = $script:UiText.Stop
+    Set-UiStatus $script:UiText.Starting
+    Set-UiProgress 0 0
+    $script:Tabs.SelectedTab = $script:TabResults
+}
+
+# first click: the search ends and keeps what it found; second click: kill it
+function Stop-Search {
+    if (-not $script:SearchJob) { return }
+    if ($script:SearchStopped) { Stop-SearchNow; return }
+    $script:SearchStopped = $true
+    Set-Content -Path ($script:SearchJob.Log + '.stop') -Value 'stop' -Encoding ASCII
+    $script:BtnStop.Text = $script:UiText.Cancel
+    Set-UiStatus $script:UiText.Stopping
+}
+function Stop-SearchNow {
+    $job = $script:SearchJob
+    if (-not $job) { return }
+    try { if (-not $job.Proc.HasExited) { $job.Proc.Kill(); [void]$job.Proc.WaitForExit(3000) } } catch {}
+    Stop-XrayByConfig 'xray_test.json'
+    Stop-TestBrowser 'TestProfile_'
+}
+function Skip-Stage {
+    if ($script:SearchJob) { Set-Content -Path ($script:SearchJob.Log + '.stop') -Value 'skip' -Encoding ASCII }
+}
+function Add-Classic {
+    if ($script:SearchJob) { Set-Content -Path ($script:SearchJob.Log + '.classic') -Value '1' -Encoding ASCII }
+    $script:ClassicUntil = $null
+    $script:BtnClassic.Visible = $false
+}
+
+function Invoke-DeleteBad($job) {
+    $file = $job.Log + '.bad'
+    if (-not (Test-Path $file)) { return }
+    $bad = @(Get-Content $file | Where-Object { $_ })
+    if ($bad.Count -eq 0) { return }
+    if ((Show-Ask ($script:UiText.DelBad -f $bad.Count)) -ne 'Yes') { return }
+    Update-SavedFile -BadUrls $bad -DeleteBad $true
+    Load-SavedGrid
+    Set-UiStatus $script:UiText.Deleted
+}
+
+function On-SearchDone($job) {
+    if ($job -ne $script:SearchJob) { return }
+    $script:SearchJob = $null
+    $script:ClassicUntil = $null
+    $code = 1; try { $code = $job.Proc.ExitCode } catch {}
+    $searchMode = $script:SearchMode
+    Clear-UiProgress
+    Show-ResultList ($job.Log + '.list')
+    $best = ''
+    if ($code -eq 0) { $best = Get-FirstLine $ResultFile }
+    Load-SavedGrid
+    if ($best) { Set-BestRow $best }
+    if ($searchMode -eq 'saved' -and $script:BadCount -gt 0) { Invoke-DeleteBad $job }
+    if ($script:SearchStopped) {
+        $script:LblDetail.Text = ''
+        if ($script:Grid.Rows.Count -gt 0) { Set-UiStatus $script:UiText.Stopped }
+        else { Set-UiStatus $script:UiText.StoppedEmpty }
+        return
+    }
+    if ($best) {
+        Set-UiStatus ($script:UiText.Found -f $script:Grid.Rows.Count)
+        if (@('quick', 'fast', 'full') -contains $searchMode -and -not $script:Connected -and -not $script:ConnJob) {
+            $q = @(Get-Content (Join-Path $WorkDir 'candidates.txt') -ErrorAction SilentlyContinue | Where-Object { $_ })
+            if ($q -notcontains $best) { $q = @($best) + $q }
+            Connect-Proxy $best $q $false
+        }
+        return
+    }
+    # like the text menu: no saved server works -> search fresh ones
+    if ($searchMode -eq 'quick') {
+        Start-Search 'full'
+        Set-UiStatus $script:UiText.QuickToFull
+        return
+    }
+    if ($code -eq 3) { Set-UiStatus $script:UiText.NoSaved; Show-Note $script:UiText.NoSaved; return }
+    if ($code -eq 1) {
+        Set-UiStatus $script:UiText.NotFound
+        if ((Show-Ask $script:UiText.NotFoundAsk) -eq 'Yes') { Start-Search 'top100' }
+        return
+    }
+    Set-UiStatus $script:UiText.SearchError
+}
+
+# event lines of the running search ("@@name<TAB>values...")
+function Invoke-EngineEvent([array]$f) {
+    $u = $script:UiText
+    if (@('prog', 'ok', 'autosave', 'bad', 'direct', 'waitp', 'waitpend', 'v2test', 'test') -notcontains $f[0]) { $script:StageFmt = '' }
+    switch ($f[0]) {
+        'xraydl' { Set-UiStatus $u.StXray; Set-UiProgress 0 0 }
+        'v2lists' { Set-UiStatus $u.StV2Lists; Set-UiProgress 0 0 }
+        'v2ping' { Set-UiStatus ($u.StV2Ping -f $f[1]); Set-UiProgress 0 0 }
+        'v2test' {
+            $script:ProgBase = [int]$f[1]; $script:ProgTotal = [int]$f[2]; $script:StageFmt = 'v2'; $script:V2Ok = $f[3]
+            Set-UiStatus ($u.StV2Test -f $f[1], $f[2], $f[3]); Set-UiProgress ([int]$f[1]) ([int]$f[2])
+        }
+        'test' {
+            $script:ProgBase = [int]$f[1]; $script:ProgTotal = [int]$f[2]; $script:StageFmt = 'test'
+            Set-UiStatus ($u.StTest -f $f[1], $f[2]); Set-UiProgress ([int]$f[1]) ([int]$f[2])
+        }
+        'prog' {
+            $done = [Math]::Min($script:ProgBase + [int]$f[1], $script:ProgTotal)
+            if ($script:StageFmt -eq 'v2') { Set-UiStatus ($u.StV2Test -f $done, $script:ProgTotal, $script:V2Ok); Set-UiProgress $done $script:ProgTotal }
+            elseif ($script:StageFmt -eq 'test') { Set-UiStatus ($u.StTest -f $done, $script:ProgTotal); Set-UiProgress $done $script:ProgTotal }
+        }
+        'lists' { Set-UiStatus $u.StLists; Set-UiProgress 0 0 }
+        'ping' { Set-UiStatus ($u.StPing -f $f[1], $f[2]); Set-UiProgress ([int]$f[1]) ([int]$f[2]) }
+        'speed' { Set-UiStatus $u.StSpeed; Set-UiProgress 0 0 }
+        'browser' { Set-UiStatus ($u.StBrowser -f $f[1], $f[2], $f[3]); Set-UiProgress ([int]$f[1]) ([int]$f[2]) }
+        'rank' { Set-UiStatus $u.StRank; Set-UiProgress 0 0 }
+        'quick' { Set-UiStatus $u.StQuick; Set-UiProgress 0 0 }
+        'saved' { Set-UiStatus ($u.StSaved -f $f[1]); Set-UiProgress 0 0 }
+        'autosave' {
+            $script:LblDetail.Text = ($u.StAutoSave -f $f[1], $f[2])
+            if ($script:Tabs.SelectedTab -eq $script:TabSaved) { Load-SavedGrid }
+            else { $script:TabSaved.Text = ($u.TabSaved -f (Read-SavedMap).Count) }
+        }
+        'waitp' {
+            $script:ClassicUntil = (Get-Date).AddSeconds([int]$f[1])
+            Set-UiStatus $u.ClassicAsk
+        }
+        'waitpend' { $script:ClassicUntil = $null }
+        'direct' { $script:LblBanner.Visible = $true }
+        'bad' { $script:BadCount = [int]$f[1] }
+        'ok' {
+            if ($f.Count -ge 7 -and -not $script:Rows.ContainsKey($f[1])) {
+                $ping = 0; [void][int]::TryParse($f[2], [ref]$ping)
+                $country = $f[4]; if ($f[3]) { $country = ($f[4] + ' (' + $f[3] + ')').Trim() }
+                Add-ResultRow $f[1] 'LIVE' $ping $country $f[5] '' $f[6]
+            }
+        }
+    }
+}
+
+function Add-EngineLine($job, [string]$line) {
+    $line = $line.TrimEnd("`r")
+    if ($line.StartsWith('@@')) {
+        if ($job -eq $script:SearchJob) { Invoke-EngineEvent @($line.Substring(2).Split("`t")) }
+        return
+    }
+    $i = $line.IndexOf('|')
+    $color = ''; $text = $line
+    if ($i -ge 0) { $color = $line.Substring(0, $i); $text = $line.Substring($i + 1) }
+    Add-Log $text $color
+    if ($job -eq $script:SearchJob -and $text.Trim() -and $text -notmatch '^[-=\s]+$') { $script:LblDetail.Text = $text.Trim() }
+}
+
+# ---------------- connecting ----------------
+function Connect-Proxy([string]$url, [array]$queue, [bool]$auto) {
+    if (-not $url) { return }
+    if (-not (Get-UiBrowser)) { Show-Note $script:UiText.NoBrowser; return }
+    if (@(Get-ArenaWindows).Count -gt 0) {
+        if (-not $auto -and (Show-Ask $script:UiText.CloseOld) -ne 'Yes') { return }
+        Stop-ArenaWindows
+        Start-Sleep -Milliseconds 1500
+    }
+    Stop-UiJob $script:ConnJob
+    $script:ConnJob = $null
+    $script:Connected = $false
+    $script:Queue = @($queue)
+    $script:QueueIx = [Array]::IndexOf([object[]]$script:Queue, [object]$url)
+    if ($script:QueueIx -lt 0) { $script:Queue = @($url) + $script:Queue; $script:QueueIx = 0 }
+    Register-UiLink $url
+    $name = $url
+    if ($script:Rows.ContainsKey($url)) { $name = $script:Rows[$url].Name }
+    elseif ($script:SavedRows.ContainsKey($url) -and $script:SavedRows[$url].Link) { $name = Get-SavedLabel $script:SavedRows[$url] $true }
+    elseif ($url -like 'xray://*') { $x = Get-XrayItem $url.Substring(7); if ($x) { $name = 'V2Ray ' + $x.Label } }
+    $script:Cur = @{ Url = $url; Name = $name; Proxy = ''; TProxy = '' }
+    Remove-Item (Join-Path $WorkDir 'connect.txt'), (Join-Path $WorkDir 'connect_test.txt') -Force -ErrorAction SilentlyContinue
+    $script:LblConn.Text = ($script:UiText.ConnStart -f $name)
+    $script:LblInfo.Text = ''
+    $script:LblMeter.Text = ''
+    $script:ConnJob = Start-Engine 'connect' @('-Mode', 'connect', '-Proxy', $url, '-ResultFile', (Join-Path $WorkDir 'connect.txt')) 'On-ConnectDone'
+}
+
+function On-ConnectDone($job) {
+    if ($job -ne $script:ConnJob) { return }
+    $script:ConnJob = $null
+    $url = $script:Cur.Url
+    $px = Get-FirstLine (Join-Path $WorkDir 'connect.txt')
+    $tp = Get-FirstLine (Join-Path $WorkDir 'connect_test.txt')
+    if (-not $px) {
+        if ($url -like 'xray://*') {
+            $script:LblConn.Text = $script:UiText.NotConn
+            if ((Show-Ask $script:UiText.V2FailAsk) -eq 'Yes') { Invoke-NextProxy }
+            return
+        }
+        # an HTTP/SOCKS proxy also works without the engine - only the meter is missing
+        $px = $url
+    }
+    if (-not $tp) { $tp = $px }
+    $script:Cur.Proxy = $px
+    $script:Cur.TProxy = $tp
+    Remove-Item (Join-Path $WorkDir 'proxy_info.txt') -Force -ErrorAction SilentlyContinue
+    $script:LblConn.Text = ($script:UiText.ConnCheck -f $script:Cur.Name)
+    $script:ConnJob = Start-Engine 'info' @('-Mode', 'info', '-Proxy', $tp, '-Exclude', (Get-UiExclude), '-Source', $url, '-TestSite', $script:Cfg.TESTSITE) 'On-InfoDone'
+}
+
+function On-InfoDone($job) {
+    if ($job -ne $script:ConnJob) { return }
+    $script:ConnJob = $null
+    $script:LblInfo.Text = Get-UiInfo (Get-FirstLine (Join-Path $WorkDir 'proxy_info.txt'))
+    $code = 1; try { $code = $job.Proc.ExitCode } catch {}
+    if ($code -ne 0) {
+        $a = Show-Ask $script:UiText.InfoFailAsk 'YesNoCancel'
+        if ($a -eq 'Yes') { Invoke-NextProxy; return }
+        if ($a -ne 'No') { Disconnect-Proxy; return }
+    }
+    Open-ArenaBrowser
+}
+
+function Get-UiProfile($browserInfo) {
+    if ($browserInfo.Key -eq 'Chrome') { return (Join-Path $WorkDir 'ChromeProfileV2') }
+    return (Join-Path $WorkDir ('Profile-' + $browserInfo.Key))
+}
+
+function Write-FirefoxPrefs([string]$dir, [string]$px) {
+    $m = [regex]::Match($px, '^([A-Za-z0-9]+)://([^:/]+):(\d+)')
+    if (-not $m.Success) { return }
+    $lines = @('user_pref("network.proxy.type", 1);',
+        'user_pref("network.proxy.no_proxies_on", "localhost, 127.0.0.1");',
+        'user_pref("network.proxy.socks_remote_dns", true);')
+    $h = $m.Groups[2].Value; $port = $m.Groups[3].Value
+    if ($m.Groups[1].Value -eq 'socks5') {
+        $lines += ('user_pref("network.proxy.socks", "' + $h + '");'), ('user_pref("network.proxy.socks_port", ' + $port + ');'),
+            'user_pref("network.proxy.socks_version", 5);'
+    } else {
+        $lines += ('user_pref("network.proxy.http", "' + $h + '");'), ('user_pref("network.proxy.http_port", ' + $port + ');'),
+            ('user_pref("network.proxy.ssl", "' + $h + '");'), ('user_pref("network.proxy.ssl_port", ' + $port + ');')
+    }
+    $lines += 'user_pref("network.http.http3.enable", false);', 'user_pref("network.http.http3.enabled", false);',
+        'user_pref("network.trr.mode", 5);', 'user_pref("media.peerconnection.ice.default_address_only", true);',
+        'user_pref("media.peerconnection.ice.proxy_only_if_behind_proxy", true);'
+    Set-Content -Path (Join-Path $dir 'user.js') -Value $lines -Encoding ASCII
+}
+
+function Open-ArenaBrowser {
+    $b = Get-UiBrowser
+    $dir = Get-UiProfile $b
+    if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+    $locStatus = Join-Path $WorkDir 'loc_status.txt'
+    Remove-Item $locStatus -Force -ErrorAction SilentlyContinue
+    if ($b.Type -eq 'firefox') {
+        Write-FirefoxPrefs $dir $script:Cur.Proxy
+        if ($script:Cfg.LOCSPOOF -eq '1') {
+            $script:ConnJob = Start-Engine 'ffgeo' @('-Mode', 'ffgeo', '-Proxy', $script:Cur.TProxy, '-ProfileDir', $dir, '-ResultFile', $locStatus) 'On-FfgeoDone'
+            return
+        }
+        Start-Firefox
+        return
+    }
+    $debug = $false
+    if ($script:Cfg.LOCSPOOF -eq '1') {
+        try { $null = New-Object System.Net.WebSockets.ClientWebSocket; $debug = $true } catch {}
+        if (-not $debug) { Add-Log $script:UiText.LocNeedsPs 'Yellow' }
+    }
+    Remove-Item (Join-Path $dir 'DevToolsActivePort') -Force -ErrorAction SilentlyContinue
+    $a = '--proxy-server="' + $script:Cur.Proxy + '" --user-data-dir="' + $dir + '" --no-first-run --disable-quic --force-webrtc-ip-handling-policy=disable_non_proxied_udp'
+    if ($debug) { $a += ' --remote-debugging-port=0' }
+    $a += ' --new-window ' + (@((Get-UiSite).Open | ForEach-Object { '"' + $_ + '"' }) -join ' ')
+    try { [void][System.Diagnostics.Process]::Start($b.Path, $a) }
+    catch { Add-Log ('[X] ' + $_) 'Red'; return }
+    if ($debug) {
+        [void](Start-Engine 'loc' @('-Mode', 'loc', '-Scope', $script:Cfg.LOCSCOPE, '-Proxy', $script:Cur.TProxy, '-ProfileDir', $dir, '-ResultFile', $locStatus) '')
+        $script:LocUntil = (Get-Date).AddSeconds(24)
+    }
+    Set-Connected
+}
+
+function Start-Firefox {
+    $b = Get-UiBrowser
+    $urls = @((Get-UiSite).Open)
+    $a = '-profile "' + (Get-UiProfile $b) + '" -no-remote -new-window "' + $urls[0] + '"'
+    if ($urls.Count -gt 1) { $a += ' -new-tab "' + $urls[1] + '"' }
+    try { [void][System.Diagnostics.Process]::Start($b.Path, $a) }
+    catch { Add-Log ('[X] ' + $_) 'Red'; return }
+    Set-Connected
+}
+
+function On-FfgeoDone($job) {
+    if ($job -ne $script:ConnJob) { return }
+    $script:ConnJob = $null
+    Show-LocResult (Join-Path $WorkDir 'loc_status.txt')
+    if ($script:Cfg.LOCSCOPE -eq 'WINDOWS') {
+        [void](Start-Engine 'winwatch' @('-Mode', 'winwatch', '-Proxy', $script:Cur.TProxy) '')
+    }
+    Start-Firefox
+}
+
+function Show-LocResult([string]$file) {
+    $r = @((Get-FirstLine $file).Split('|'))
+    if ($r.Count -ge 4 -and $r[0] -eq 'OK') {
+        Add-Log ($script:UiText.LocOk -f $r[2], $r[1], $r[3]) 'Cyan'
+        $script:LblDetail.Text = ($script:UiText.LocOk -f $r[2], $r[1], $r[3])
+        if ($r.Count -ge 7 -and $r[6] -ne '-') { Add-Log $r[6] 'Gray' }
+    } elseif ($r.Count -ge 2) {
+        Add-Log ($script:UiText.LocFail -f $r[1]) 'Yellow'
+        $script:LblDetail.Text = ($script:UiText.LocFail -f $r[1])
+    } else {
+        Add-Log $script:UiText.LocUnknown 'Yellow'
+        $script:LblDetail.Text = $script:UiText.LocUnknown
+    }
+}
+
+function Set-Connected {
+    $script:Connected = $true
+    $script:Meter = $null
+    $script:Missed = 0
+    $script:SeenWindow = $false
+    $script:HadEngine = Test-Path (Join-Path $WorkDir 'xray_session.stats')
+    $script:MeterNext = Get-Date
+    try { Set-Content -Path (Join-Path $WorkDir 'gui_session.txt') -Value @($script:Cur.Url, $script:Cur.Name, $script:Cur.Proxy, $script:Cur.TProxy) -Encoding UTF8 } catch {}
+    $script:LblConn.Text = ($script:UiText.Connected -f $script:Cur.Name)
+    $script:LblMeter.Text = ''
+    if (-not $script:HadEngine) { $script:LblMeter.Text = $script:UiText.NoMeter }
+    Set-UiStatus ($script:UiText.BrowserOpened -f (Get-UiBrowser).Name)
+}
+
+function Set-ConnIdle([string]$text) {
+    $script:Connected = $false
+    $script:LblConn.Text = $text
+    $script:LblInfo.Text = ''
+    $script:LblMeter.Text = ''
+    $script:LocUntil = $null
+    $script:Frm.Text = $script:UiText.AppTitle
+    Remove-Item (Join-Path $WorkDir 'gui_session.txt') -Force -ErrorAction SilentlyContinue
+}
+
+function Set-ConnLost {
+    Set-ConnIdle $script:UiText.Lost
+    if (-not $script:SearchJob) { Set-UiStatus $script:UiText.Lost }
+}
+
+# the window was closed while a browser stayed connected: pick it up again
+function Restore-Session {
+    $file = Join-Path $WorkDir 'gui_session.txt'
+    if (-not (Test-Path $file)) { return }
+    $f = @(Get-Content $file)
+    $pidNo = 0; [void][int]::TryParse((Get-FirstLine (Join-Path $WorkDir 'xray_session.pid')), [ref]$pidNo)
+    $alive = ($pidNo -gt 0 -and (Get-Process -Id $pidNo -ErrorAction SilentlyContinue))
+    if (-not $alive -or $f.Count -lt 4) { Remove-Item $file -Force -ErrorAction SilentlyContinue; return }
+    $script:Cur = @{ Url = $f[0]; Name = $f[1]; Proxy = $f[2]; TProxy = $f[3] }
+    $script:Queue = @(Get-Content (Join-Path $WorkDir 'candidates.txt') -ErrorAction SilentlyContinue | Where-Object { $_ })
+    $script:QueueIx = [Array]::IndexOf([object[]]$script:Queue, [object]$f[0])
+    if ($script:QueueIx -lt 0) { $script:Queue = @($f[0]) + $script:Queue; $script:QueueIx = 0 }
+    Set-Connected
+    Set-UiStatus $script:UiText.Ready
+    $script:LblConn.Text = ($script:UiText.ConnRunning -f $script:Cur.Name)
+    $script:LblInfo.Text = Get-UiInfo (Get-FirstLine (Join-Path $WorkDir 'proxy_info.txt'))
+}
+
+function Invoke-NextProxy {
+    if (-not $script:Cur) { return }
+    $next = $script:QueueIx + 1
+    if ($next -ge $script:Queue.Count) {
+        if ((Show-Ask $script:UiText.NoMoreAsk) -eq 'Yes') { Start-Search 'top100' }
+        return
+    }
+    Connect-Proxy $script:Queue[$next] $script:Queue $true
+}
+
+# "it works": remember this proxy at the top of the cache (used by Last / AUTO)
+function Confirm-Works {
+    if (-not $script:Cur) { return }
+    $u = $script:Cur.Url
+    $rest = @()
+    if (Test-Path $CacheFile) { $rest = @(Get-Content $CacheFile | Where-Object { $_ -and $_ -ne $u }) }
+    Set-Content -Path $CacheFile -Value (@($u) + $rest) -Encoding ASCII
+    Set-Content -Path $ResultFile -Value $u -Encoding ASCII
+    Set-UiStatus $script:UiText.Remembered
+}
+
+function Disconnect-Proxy {
+    Stop-UiJob $script:ConnJob
+    $script:ConnJob = $null
+    Stop-ArenaWindows
+    Stop-XraySession
+    Set-ConnIdle $script:UiText.NotConn
+    if (-not $script:SearchJob) { Set-UiStatus $script:UiText.Ready }
+}
+
+function Start-Diag {
+    if (-not $script:Cur -or -not $script:Cur.TProxy -or $script:DiagJob) { return }
+    $script:DiagJob = Start-Engine 'diag' @('-Mode', 'diag', '-Proxy', $script:Cur.TProxy, '-Source', $script:Cur.Url,
+        '-Browser', (Get-UiTestBrowser), '-TestSite', $script:Cfg.TESTSITE) 'On-DiagDone'
+    Set-UiStatus $script:UiText.DiagStarted
+    $script:Tabs.SelectedTab = $script:TabLog
+}
+function On-DiagDone($job) { $script:DiagJob = $null }
+
+function Open-Last {
+    $u = Get-FirstLine $CacheFile
+    if (-not $u) { Show-Note $script:UiText.NoLast; return }
+    $q = @(Get-Content $CacheFile | Where-Object { $_ } | Select-Object -First 8)
+    Connect-Proxy $u $q $false
+}
+
+# ---------------- live traffic (the same numbers as the console meter) ----------------
+function Update-UiMeter {
+    if (-not $script:Connected) { return }
+    if ((Get-Date) -lt $script:MeterNext) { return }
+    if (-not $script:HadEngine) {
+        # no engine to watch: just notice when the browser window is closed
+        $script:MeterNext = (Get-Date).AddSeconds(10)
+        if (@(Get-ArenaWindows).Count -gt 0) { $script:SeenWindow = $true }
+        elseif ($script:SeenWindow) { Set-ConnLost }
+        return
+    }
+    $script:MeterNext = (Get-Date).AddSeconds(1)
+    $pidNo = 0; [void][int]::TryParse((Get-FirstLine (Join-Path $WorkDir 'xray_session.pid')), [ref]$pidNo)
+    $port = 0; [void][int]::TryParse((Get-FirstLine (Join-Path $WorkDir 'xray_session.stats')), [ref]$port)
+    if ($pidNo -le 0 -or -not (Get-Process -Id $pidNo -ErrorAction SilentlyContinue)) { Set-ConnLost; return }
+    $now = Read-Traffic $port
+    if (-not $now) {
+        $script:Missed++
+        if ($script:Missed -ge 3) { Set-ConnLost }
+        return
+    }
+    $script:Missed = 0
+    if (-not $script:Meter) { $script:Meter = New-MeterState $now; $script:MeterClock = [Diagnostics.Stopwatch]::StartNew() }
+    $m = Update-MeterState $script:Meter $now $script:MeterClock.Elapsed.TotalSeconds
+    $u = $script:UiText
+    $state = $u.MFlow
+    if ($m.Kind -eq 'wait') { $state = $u.MWait }
+    elseif ($m.Kind -eq 'nothing') { $state = $u.MNothing }
+    elseif ($m.Kind -eq 'quiet') { $state = $u.MQuiet; if ($null -ne $m.QuietSec) { $state = $u.MQuietFor -f $m.QuietSec } }
+    $script:LblMeter.Text = ($u.Meter -f (Format-Bits $m.Rd), (Format-Bits $m.Ru), (Format-Bytes $now.Down), $state)
+    $script:Frm.Text = 'DOWN ' + (Format-Bits $m.Rd) + ' - ' + $u.AppTitle
+}
+
+# ---------------- the timer ----------------
+function Invoke-UiTick {
+    if ($script:InTick) { return }
+    $script:InTick = $true
+    try {
+        foreach ($l in @(Read-NewLines $script:Session)) { Add-EngineLine $script:Session $l }
+        foreach ($job in @($script:Jobs.ToArray())) {
+            $done = $false
+            try { $done = $job.Proc.HasExited } catch { $done = $true }
+            foreach ($l in @(Read-NewLines $job)) { Add-EngineLine $job $l }
+            if (-not $done) { continue }
+            foreach ($l in @(Read-NewLines $job)) { Add-EngineLine $job $l }
+            [void]$script:Jobs.Remove($job)
+            if ($job.OnExit) { & $job.OnExit $job }
+        }
+        if ($script:ClassicUntil) {
+            $left = [int][Math]::Ceiling(($script:ClassicUntil - (Get-Date)).TotalSeconds)
+            if ($left -le 0) { $script:ClassicUntil = $null }
+            else { $script:BtnClassic.Text = ($script:UiText.Classic -f $left) }
+        }
+        if ($script:LocUntil) {
+            $f = Join-Path $WorkDir 'loc_status.txt'
+            if ((Test-Path $f) -or (Get-Date) -gt $script:LocUntil) { $script:LocUntil = $null; Show-LocResult $f }
+        }
+        Update-UiMeter
+        if ($script:LogDirty) {
+            $script:LogDirty = $false
+            $script:RtbLog.SelectionStart = $script:RtbLog.TextLength
+            $script:RtbLog.ScrollToCaret()
+        }
+    } catch { Add-Log ('[window] ' + $_) 'Red' }
+    finally { $script:InTick = $false; Update-UiState }
+}
+
+function Update-UiState {
+    $busy = [bool]$script:SearchJob
+    foreach ($b in @($script:BtnQuick, $script:BtnAuto, $script:BtnScan, $script:BtnDeep, $script:BtnSaved, $script:BtnSavedTest)) { $b.Enabled = -not $busy }
+    foreach ($c in @($script:CmbSite)) { $c.Enabled = -not $busy }
+    $script:BtnStop.Visible = $busy
+    $script:BtnSkip.Visible = ($busy -and @('top100', 'deep') -contains $script:SearchMode -and -not $script:SearchStopped)
+    $script:BtnClassic.Visible = ($busy -and [bool]$script:ClassicUntil)
+    $connecting = [bool]$script:ConnJob
+    $script:BtnWorks.Enabled = $script:Connected
+    $script:BtnNext.Enabled = ($script:Connected -and -not $connecting)
+    $script:BtnDiag.Enabled = ($script:Connected -and -not $script:DiagJob)
+    $script:BtnDisconnect.Enabled = ($script:Connected -or $connecting)
+    $script:BtnConnect.Enabled = (-not $connecting -and $script:Grid.Rows.Count -gt 0)
+    $script:BtnSavedConnect.Enabled = (-not $connecting -and $script:GridSaved.Rows.Count -gt 0)
+}
+
+# every button runs through here, so an error shows up in the log
+function Invoke-UiAction($action) {
+    try { & $action } catch { Add-Log ('[window] ' + $_) 'Red' }
+    finally { Update-UiState }
+}
+
+# ---------------- building the window ----------------
+function New-UiButton([string]$text, [scriptblock]$onClick, [string]$tip) {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Text = $text
+    $b.AutoSize = $true
+    $b.MinimumSize = New-Object System.Drawing.Size((Px 90), (Px 32))
+    $b.Margin = New-Object System.Windows.Forms.Padding((Px 3))
+    $b.Tag = $onClick
+    $b.Add_Click({ Invoke-UiAction $this.Tag })
+    if ($tip) { $script:Tips.SetToolTip($b, $tip) }
+    return $b
+}
+
+function New-UiLabel([string]$text) {
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = $text
+    $l.AutoSize = $true
+    $l.Margin = New-Object System.Windows.Forms.Padding((Px 3), (Px 9), (Px 3), (Px 3))
+    return $l
+}
+
+# a row of controls that wraps when the window is narrow
+function New-UiFlow {
+    $p = New-Object System.Windows.Forms.FlowLayoutPanel
+    $p.AutoSize = $true
+    $p.AutoSizeMode = 'GrowAndShrink'
+    $p.WrapContents = $true
+    $p.Dock = 'Fill'
+    $p.Margin = New-Object System.Windows.Forms.Padding(0)
+    return $p
+}
+
+# a one-column table: rows of fixed (auto) height, one of them takes the rest
+function New-UiStack([int]$rows, [int]$fillRow) {
+    $t = New-Object System.Windows.Forms.TableLayoutPanel
+    $t.Dock = 'Fill'
+    $t.ColumnCount = 1
+    $t.RowCount = $rows
+    [void]$t.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 100)))
+    for ($i = 0; $i -lt $rows; $i++) {
+        if ($i -eq $fillRow) { [void]$t.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Percent, 100))) }
+        else { [void]$t.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::AutoSize))) }
+    }
+    return $t
+}
+
+function New-UiGrid([array]$columns) {
+    $g = New-Object System.Windows.Forms.DataGridView
+    $g.Dock = 'Fill'
+    $g.RightToLeft = 'No'
+    $g.ReadOnly = $true
+    $g.AllowUserToAddRows = $false
+    $g.AllowUserToDeleteRows = $false
+    $g.AllowUserToResizeRows = $false
+    $g.RowHeadersVisible = $false
+    $g.MultiSelect = $false
+    $g.SelectionMode = 'FullRowSelect'
+    $g.BackgroundColor = [System.Drawing.Color]::White
+    $g.AutoSizeColumnsMode = 'Fill'
+    $g.RowTemplate.Height = (Px 24)
+    foreach ($c in $columns) {
+        $i = $g.Columns.Add($c[0], $c[1])
+        $g.Columns[$i].FillWeight = $c[2]
+        $g.Columns[$i].MinimumWidth = (Px $c[3])
+    }
+    return $g
+}
+
+function New-UiTab([string]$text, $content) {
+    $t = New-Object System.Windows.Forms.TabPage
+    $t.Text = $text
+    $t.UseVisualStyleBackColor = $true
+    $t.Padding = New-Object System.Windows.Forms.Padding((Px 6))
+    $t.Controls.Add($content)
+    $script:Tabs.TabPages.Add($t)
+    return $t
+}
+
+function Build-ResultsTab {
+    $script:Grid = New-UiGrid @(@('mark', '', 4, 24), @('cat', $script:UiText.ColClass, 13, 80), @('ping', $script:UiText.ColPing, 8, 50),
+        @('country', $script:UiText.ColCountry, 17, 90), @('server', $script:UiText.ColServer, 30, 160), @('status', $script:UiText.ColStatus, 34, 140))
+    $script:Grid.Columns[2].ValueType = [int]
+    $script:Grid.Add_CellDoubleClick({ param($src, $ev)
+            if ($ev.RowIndex -ge 0) { Invoke-UiAction { $row = $script:Grid.CurrentRow; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } }
+        })
+    $bar = New-UiFlow
+    $script:BtnConnect = New-UiButton $script:UiText.Connect { $row = $script:Grid.CurrentRow; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } ''
+    $bar.Controls.Add($script:BtnConnect)
+    $bar.Controls.Add((New-UiLabel $script:UiText.GridHint))
+    $s = New-UiStack 2 0
+    $s.Controls.Add($script:Grid, 0, 0)
+    $s.Controls.Add($bar, 0, 1)
+    $script:TabResults = New-UiTab $script:UiText.TabResults $s
+}
+
+function Build-SavedTab {
+    $script:GridSaved = New-UiGrid @(@('ping', $script:UiText.ColPing, 10, 60), @('cc', $script:UiText.ColCountry, 8, 40),
+        @('date', $script:UiText.ColDate, 20, 110), @('server', $script:UiText.ColServer, 62, 200))
+    foreach ($c in $script:GridSaved.Columns) { $c.SortMode = 'NotSortable' }
+    $script:GridSaved.Add_CellDoubleClick({ param($src, $ev) if ($ev.RowIndex -ge 0) { Invoke-UiAction { Connect-Saved } } })
+    $bar = New-UiFlow
+    $script:BtnSavedConnect = New-UiButton $script:UiText.SavedConnect { Connect-Saved } ''
+    $script:BtnSavedTest = New-UiButton $script:UiText.TestSaved { Start-Search 'saved' } $script:UiText.TestSavedTip
+    $bar.Controls.Add($script:BtnSavedConnect)
+    $bar.Controls.Add($script:BtnSavedTest)
+    $bar.Controls.Add((New-UiButton $script:UiText.SavedReload { Load-SavedGrid } ''))
+    $bar.Controls.Add((New-UiButton $script:UiText.SavedOpen { if (Test-Path $SaveFile) { [void][System.Diagnostics.Process]::Start('notepad.exe', ('"' + $SaveFile + '"')) } } ''))
+    $path = New-Object System.Windows.Forms.Label
+    $path.Text = $script:UiText.SavedFile + ' ' + [string]$SaveFile
+    $path.AutoSize = $true
+    $path.ForeColor = [System.Drawing.Color]::Gray
+    $s = New-UiStack 3 0
+    $s.Controls.Add($script:GridSaved, 0, 0)
+    $s.Controls.Add($bar, 0, 1)
+    $s.Controls.Add($path, 0, 2)
+    $script:TabSaved = New-UiTab ($script:UiText.TabSaved -f 0) $s
+}
+
+function Build-MineTab {
+    $help = New-UiLabel $script:UiText.MineHelp
+    $help.Dock = 'Fill'
+    $script:TxtMine = New-Object System.Windows.Forms.TextBox
+    $script:TxtMine.Multiline = $true
+    $script:TxtMine.ScrollBars = 'Both'
+    $script:TxtMine.WordWrap = $false
+    $script:TxtMine.AcceptsReturn = $true
+    $script:TxtMine.MaxLength = 0
+    $script:TxtMine.RightToLeft = 'No'
+    $script:TxtMine.Dock = 'Fill'
+    $bar = New-UiFlow
+    $bar.Controls.Add((New-UiButton $script:UiText.Save { Save-Mine } ''))
+    $s = New-UiStack 3 1
+    $s.Controls.Add($help, 0, 0)
+    $s.Controls.Add($script:TxtMine, 0, 1)
+    $s.Controls.Add($bar, 0, 2)
+    $script:TabMine = New-UiTab $script:UiText.TabMine $s
+}
+
+function Build-SettingsTab {
+    $u = $script:UiText
+    $t = New-Object System.Windows.Forms.TableLayoutPanel
+    $t.Dock = 'Top'
+    $t.AutoSize = $true
+    $t.ColumnCount = 2
+    $t.RowCount = 5
+    [void]$t.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::AutoSize)))
+    [void]$t.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 100)))
+    for ($i = 0; $i -lt 5; $i++) { [void]$t.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::AutoSize))) }
+
+    $t.Controls.Add((New-UiLabel $u.SetLoc), 0, 0)
+    $script:ChkLoc = New-Object System.Windows.Forms.CheckBox
+    $script:ChkLoc.Text = $u.SetLocMatch
+    $script:ChkLoc.AutoSize = $true
+    $script:ChkLoc.Checked = ($script:Cfg.LOCSPOOF -eq '1')
+    $t.Controls.Add($script:ChkLoc, 1, 0)
+
+    $t.Controls.Add((New-UiLabel $u.SetScope), 0, 1)
+    $f = New-UiFlow
+    $script:RadBrowser = New-Object System.Windows.Forms.RadioButton
+    $script:RadBrowser.Text = $u.ScopeBrowser
+    $script:RadBrowser.AutoSize = $true
+    $script:RadWindows = New-Object System.Windows.Forms.RadioButton
+    $script:RadWindows.Text = $u.ScopeWindows
+    $script:RadWindows.AutoSize = $true
+    if ($script:Cfg.LOCSCOPE -eq 'WINDOWS') { $script:RadWindows.Checked = $true } else { $script:RadBrowser.Checked = $true }
+    $f.Controls.Add($script:RadBrowser)
+    $f.Controls.Add($script:RadWindows)
+    $t.Controls.Add($f, 1, 1)
+
+    $t.Controls.Add((New-UiLabel $u.SetCountry), 0, 2)
+    $f2 = New-UiFlow
+    $script:CmbCountry = New-Object System.Windows.Forms.ComboBox
+    $script:CmbCountry.DropDownStyle = 'DropDown'
+    $script:CmbCountry.Width = (Px 180)
+    [void]$script:CmbCountry.Items.Add($u.AnyCountry)
+    foreach ($c in $u.Countries.Split('|')) { [void]$script:CmbCountry.Items.Add($c) }
+    $script:CmbCountry.Text = $u.AnyCountry
+    if ($script:Cfg.WANTCC) {
+        $script:CmbCountry.Text = $script:Cfg.WANTCC
+        foreach ($c in $u.Countries.Split('|')) { if ($c.StartsWith($script:Cfg.WANTCC + ' ')) { $script:CmbCountry.Text = $c } }
+    }
+    $f2.Controls.Add($script:CmbCountry)
+    $hint = New-UiLabel $u.CountryHelp
+    $hint.ForeColor = [System.Drawing.Color]::Gray
+    $f2.Controls.Add($hint)
+    $t.Controls.Add($f2, 1, 2)
+
+    $script:ChkExcl = New-Object System.Windows.Forms.CheckBox
+    $script:ChkExcl.Text = $u.SetExcl
+    $script:ChkExcl.AutoSize = $true
+    $script:ChkExcl.Checked = ($script:Cfg.EXCL -eq 'ON')
+    $t.Controls.Add($script:ChkExcl, 1, 3)
+
+    $script:BtnText = New-UiButton $u.TextMenu { Open-TextMenu } $u.TextMenuTip
+    $t.Controls.Add($script:BtnText, 1, 4)
+
+    # the handlers come last, so filling in the saved values does not fire them
+    $script:ChkLoc.Add_CheckedChanged({ Invoke-UiAction { $script:Cfg.LOCSPOOF = '0'; if ($script:ChkLoc.Checked) { $script:Cfg.LOCSPOOF = '1' }; Save-UiSettings } })
+    $script:ChkExcl.Add_CheckedChanged({ Invoke-UiAction { $script:Cfg.EXCL = 'OFF'; if ($script:ChkExcl.Checked) { $script:Cfg.EXCL = 'ON' }; Save-UiSettings } })
+    $script:RadWindows.Add_CheckedChanged({ Invoke-UiAction {
+                if (-not $script:RadWindows.Checked) { $script:Cfg.LOCSCOPE = 'BROWSER' }
+                elseif ((Show-Ask $script:UiText.ScopeAsk) -eq 'Yes') { $script:Cfg.LOCSCOPE = 'WINDOWS' }
+                else { $script:RadBrowser.Checked = $true }
+                Save-UiSettings
+            } })
+    $script:CmbCountry.Add_TextChanged({ Invoke-UiAction {
+                $v = ([string]$script:CmbCountry.Text).Trim()
+                $cc = ''
+                if ($v -match '^([A-Za-z]{2})(\s|$)') { $cc = $matches[1].ToUpper() }
+                if ($cc -ne $script:Cfg.WANTCC) { $script:Cfg.WANTCC = $cc; Save-UiSettings }
+            } })
+
+    $p = New-Object System.Windows.Forms.Panel
+    $p.Dock = 'Fill'
+    $p.AutoScroll = $true
+    $p.Controls.Add($t)
+    $script:TabSettings = New-UiTab $u.TabSettings $p
+}
+
+function Build-LogTab {
+    $script:RtbLog = New-Object System.Windows.Forms.RichTextBox
+    $script:RtbLog.Dock = 'Fill'
+    $script:RtbLog.ReadOnly = $true
+    $script:RtbLog.RightToLeft = 'No'
+    $script:RtbLog.WordWrap = $false
+    $script:RtbLog.BackColor = [System.Drawing.Color]::FromArgb(24, 24, 24)
+    $script:RtbLog.ForeColor = [System.Drawing.Color]::Gainsboro
+    $script:RtbLog.Font = New-Object System.Drawing.Font('Consolas', 9)
+    $script:TabLog = New-UiTab $script:UiText.TabLog $script:RtbLog
+}
+
+function Build-ActionBar {
+    $u = $script:UiText
+    $bar = New-UiFlow
+    $script:BtnQuick = New-UiButton $u.Quick { Start-Search 'quick' } $u.QuickTip
+    $script:BtnQuick.FlatStyle = 'Flat'
+    $script:BtnQuick.BackColor = [System.Drawing.Color]::FromArgb(34, 139, 84)
+    $script:BtnQuick.ForeColor = [System.Drawing.Color]::White
+    $script:BtnQuick.Font = $script:FontBold
+    $script:BtnQuick.MinimumSize = New-Object System.Drawing.Size((Px 130), (Px 34))
+    $bar.Controls.Add($script:BtnQuick)
+    $script:BtnLast = New-UiButton $u.Last { Open-Last } $u.LastTip
+    $bar.Controls.Add($script:BtnLast)
+    $script:BtnAuto = New-UiButton $u.Auto { Start-Search 'fast' } $u.AutoTip
+    $bar.Controls.Add($script:BtnAuto)
+    $script:BtnScan = New-UiButton $u.Scan { Start-Search 'top100' } $u.ScanTip
+    $bar.Controls.Add($script:BtnScan)
+    $script:BtnDeep = New-UiButton $u.Deep { Start-Search 'deep' } $u.DeepTip
+    $bar.Controls.Add($script:BtnDeep)
+    $script:BtnSaved = New-UiButton $u.TestSaved { Start-Search 'saved' } $u.TestSavedTip
+    $bar.Controls.Add($script:BtnSaved)
+
+    # site and browser get their own row, so nothing has to wrap in a narrow window
+    $opts = New-UiFlow
+    $opts.Controls.Add((New-UiLabel $u.Site))
+    $script:CmbSite = New-Object System.Windows.Forms.ComboBox
+    $script:CmbSite.DropDownStyle = 'DropDownList'
+    $script:CmbSite.RightToLeft = 'No'
+    $script:CmbSite.Width = (Px 130)
+    $script:CmbSite.Margin = New-Object System.Windows.Forms.Padding((Px 3), (Px 7), (Px 3), (Px 3))
+    foreach ($x in @('YouTube', 'Arena', 'YouTube + Arena')) { [void]$script:CmbSite.Items.Add($x) }
+    $keys = @('YOUTUBE', 'ARENA', 'BOTH')
+    $script:CmbSite.SelectedIndex = [Math]::Max(0, [Array]::IndexOf($keys, [string]$script:Cfg.TESTSITE))
+    $script:CmbSite.Add_SelectedIndexChanged({ Invoke-UiAction { $script:Cfg.TESTSITE = @('YOUTUBE', 'ARENA', 'BOTH')[$script:CmbSite.SelectedIndex]; Save-UiSettings } })
+    $opts.Controls.Add($script:CmbSite)
+
+    $opts.Controls.Add((New-UiLabel $u.Browser))
+    $script:CmbBrowser = New-Object System.Windows.Forms.ComboBox
+    $script:CmbBrowser.DropDownStyle = 'DropDownList'
+    $script:CmbBrowser.RightToLeft = 'No'
+    $script:CmbBrowser.Width = (Px 140)
+    $script:CmbBrowser.Margin = New-Object System.Windows.Forms.Padding((Px 3), (Px 7), (Px 3), (Px 3))
+    foreach ($b in $script:Browsers) { [void]$script:CmbBrowser.Items.Add($b.Name) }
+    for ($i = 0; $i -lt $script:Browsers.Count; $i++) { if ($script:Browsers[$i].Key -eq (Get-UiBrowser).Key) { $script:CmbBrowser.SelectedIndex = $i } }
+    $script:CmbBrowser.Add_SelectedIndexChanged({ Invoke-UiAction { $script:Cfg.BROWSER = $script:Browsers[$script:CmbBrowser.SelectedIndex].Key; Save-UiSettings } })
+    $opts.Controls.Add($script:CmbBrowser)
+    $s = New-UiStack 2 -1
+    $s.AutoSize = $true
+    $s.Margin = New-Object System.Windows.Forms.Padding(0)
+    $s.Controls.Add($bar, 0, 0)
+    $s.Controls.Add($opts, 0, 1)
+    return $s
+}
+
+function Build-StatusArea {
+    $u = $script:UiText
+    $s = New-UiStack 4 -1
+    $s.Dock = 'Fill'
+    $s.AutoSize = $true
+    $s.Margin = New-Object System.Windows.Forms.Padding((Px 3))
+    $script:LblStatus = New-UiLabel $u.Ready
+    $script:LblStatus.Font = $script:FontBold
+    $s.Controls.Add($script:LblStatus, 0, 0)
+    $script:Prg = New-Object System.Windows.Forms.ProgressBar
+    $script:Prg.Dock = 'Fill'
+    $script:Prg.RightToLeftLayout = $true
+    $script:Prg.Height = (Px 12)
+    $script:Prg.MarqueeAnimationSpeed = 30
+    $s.Controls.Add($script:Prg, 0, 1)
+    $script:LblDetail = New-Object System.Windows.Forms.Label
+    $script:LblDetail.Dock = 'Fill'
+    $script:LblDetail.Height = (Px 18)
+    $script:LblDetail.AutoEllipsis = $true
+    $script:LblDetail.ForeColor = [System.Drawing.Color]::Gray
+    $s.Controls.Add($script:LblDetail, 0, 2)
+    $f = New-UiFlow
+    $script:BtnStop = New-UiButton $u.Stop { Stop-Search } $u.StopTip
+    $script:BtnSkip = New-UiButton $u.Skip { Skip-Stage } $u.SkipTip
+    $script:BtnClassic = New-UiButton ($u.Classic -f 10) { Add-Classic } ''
+    $script:BtnClassic.BackColor = [System.Drawing.Color]::FromArgb(255, 236, 179)
+    foreach ($b in @($script:BtnStop, $script:BtnSkip, $script:BtnClassic)) { $b.Visible = $false; $f.Controls.Add($b) }
+    $s.Controls.Add($f, 0, 3)
+    return $s
+}
+
+function Build-ConnectionArea {
+    $u = $script:UiText
+    $g = New-Object System.Windows.Forms.GroupBox
+    $g.Text = $u.ConnTitle
+    $g.Dock = 'Fill'
+    $g.Height = (Px 150)
+    $g.MinimumSize = New-Object System.Drawing.Size((Px 200), (Px 150))
+    $s = New-UiStack 4 -1
+    $script:LblConn = New-UiLabel $u.NotConn
+    $script:LblConn.Font = $script:FontBold
+    $s.Controls.Add($script:LblConn, 0, 0)
+    $script:LblInfo = New-Object System.Windows.Forms.Label
+    $script:LblInfo.Dock = 'Fill'
+    $script:LblInfo.Height = (Px 18)
+    $script:LblInfo.AutoEllipsis = $true
+    $s.Controls.Add($script:LblInfo, 0, 1)
+    $script:LblMeter = New-Object System.Windows.Forms.Label
+    $script:LblMeter.Dock = 'Fill'
+    $script:LblMeter.Height = (Px 22)
+    $script:LblMeter.AutoEllipsis = $true
+    $script:LblMeter.Font = $script:FontBig
+    $script:LblMeter.ForeColor = [System.Drawing.Color]::FromArgb(20, 100, 160)
+    $s.Controls.Add($script:LblMeter, 0, 2)
+    $f = New-UiFlow
+    $script:BtnWorks = New-UiButton $u.Works { Confirm-Works } $u.WorksTip
+    $script:BtnNext = New-UiButton $u.Next { Invoke-NextProxy } $u.NextTip
+    $script:BtnDiag = New-UiButton $u.Diag { Start-Diag } $u.DiagTip
+    $script:BtnDisconnect = New-UiButton $u.Disconnect { Disconnect-Proxy } $u.DisconnectTip
+    foreach ($b in @($script:BtnWorks, $script:BtnNext, $script:BtnDiag, $script:BtnDisconnect)) { $f.Controls.Add($b) }
+    $s.Controls.Add($f, 0, 3)
+    $g.Controls.Add($s)
+    return $g
+}
+
+function Build-MainForm {
+    $u = $script:UiText
+    $frm = New-Object System.Windows.Forms.Form
+    $script:Frm = $frm
+    $frm.SuspendLayout()
+    $frm.Text = $u.AppTitle
+    $frm.RightToLeft = 'Yes'
+    $frm.RightToLeftLayout = $true
+    $frm.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
+    $script:FontBold = New-Object System.Drawing.Font($frm.Font, [System.Drawing.FontStyle]::Bold)
+    $script:FontBig = New-Object System.Drawing.Font('Segoe UI', 10.5)
+    $frm.StartPosition = 'CenterScreen'
+    $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
+    $frm.ClientSize = New-Object System.Drawing.Size([Math]::Min((Px 940), $area.Width - (Px 20)), [Math]::Min((Px 680), $area.Height - (Px 50)))
+    $frm.MinimumSize = New-Object System.Drawing.Size([Math]::Min((Px 760), $area.Width), [Math]::Min((Px 560), $area.Height))
+    $script:Tips = New-Object System.Windows.Forms.ToolTip
+
+    $script:LblBanner = New-Object System.Windows.Forms.Label
+    $script:LblBanner.Text = $u.VpnWarn
+    $script:LblBanner.Dock = 'Fill'
+    $script:LblBanner.AutoSize = $true
+    $script:LblBanner.BackColor = [System.Drawing.Color]::FromArgb(255, 224, 130)
+    $script:LblBanner.Padding = New-Object System.Windows.Forms.Padding((Px 6))
+    $script:LblBanner.Visible = $false
+
+    $script:Tabs = New-Object System.Windows.Forms.TabControl
+    $script:Tabs.Dock = 'Fill'
+    $script:Tabs.RightToLeftLayout = $true
+
+    $main = New-UiStack 5 3
+    $main.Padding = New-Object System.Windows.Forms.Padding((Px 6))
+    $main.Controls.Add($script:LblBanner, 0, 0)
+    $main.Controls.Add((Build-ActionBar), 0, 1)
+    $main.Controls.Add((Build-StatusArea), 0, 2)
+    $main.Controls.Add($script:Tabs, 0, 3)
+    Build-ResultsTab
+    Build-SavedTab
+    Build-MineTab
+    Build-SettingsTab
+    Build-LogTab
+    $main.Controls.Add((Build-ConnectionArea), 0, 4)
+    $frm.Controls.Add($main)
+    $script:Tabs.Add_SelectedIndexChanged({ Invoke-UiAction { if ($script:Tabs.SelectedTab -eq $script:TabSaved) { Load-SavedGrid } } })
+    $frm.ResumeLayout($true)
+
+    $script:Timer = New-Object System.Windows.Forms.Timer
+    $script:Timer.Interval = 250
+    $script:Timer.Add_Tick({ Invoke-UiTick })
+    $frm.Add_Shown({
+            # the launcher starts us hidden: make sure the window really shows
+            $this.WindowState = 'Minimized'
+            $this.WindowState = 'Normal'
+            $this.Activate()
+            Set-Content -Path (Join-Path $WorkDir 'gui_ready.flag') -Value 'ready' -Encoding ASCII
+            Invoke-UiAction { Load-SavedGrid; Load-Mine; Restore-Session }
+            $script:Timer.Start()
+        })
+    $frm.Add_FormClosing({ param($src, $ev)
+            try {
+                if ($script:SearchJob -and -not $script:SearchJob.Proc.HasExited) {
+                    if ((Show-Ask $script:UiText.CloseAsk) -ne 'Yes') { $ev.Cancel = $true; return }
+                    Stop-SearchNow
+                }
+                $script:Timer.Stop()
+                if ($script:ConnJob) { Stop-UiJob $script:ConnJob; if (-not $script:Connected) { Stop-XraySession } }
+                Stop-UiJob $script:DiagJob
+                Save-UiSettings
+            } catch {}
+            # a connected browser keeps working; the engine stops after it is closed
+        })
+}
+
+function Start-Gui {
+    if (-not ('System.Windows.Forms.Form' -as [type])) { Add-Type -AssemblyName System.Windows.Forms -ErrorAction Stop }
+    if (-not ('System.Drawing.Font' -as [type])) { Add-Type -AssemblyName System.Drawing -ErrorAction Stop }
+    # sharp text on high-DPI screens (the sizes are scaled by hand with Px)
+    try {
+        $api = Add-Type -Name ArenaDpi -Namespace ArenaUi -PassThru -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+        [void]$api::SetProcessDPIAware()
+    } catch {}
+    [System.Windows.Forms.Application]::EnableVisualStyles()
+    try { [System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false) } catch {}
+    $script:UiScale = 1.0
+    try { $gfx = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $script:UiScale = [double]$gfx.DpiX / 96; $gfx.Dispose() } catch {}
+    Initialize-UiText
+    $first = $false
+    $script:UiMutex = New-Object System.Threading.Mutex($true, 'Local\ArenaProxyGui', [ref]$first)
+    if (-not $first) {
+        Set-Content -Path (Join-Path $WorkDir 'gui_ready.flag') -Value 'already open' -Encoding ASCII
+        Show-Note $script:UiText.AlreadyOpen
+        return
+    }
+    $script:PsExe = Join-Path $PSHOME 'powershell.exe'
+    if (-not (Test-Path $script:PsExe)) { $script:PsExe = Join-Path $PSHOME 'pwsh' }
+    $script:ResultFile = Join-Path $WorkDir 'best_proxy.txt'
+    $script:CacheFile = Join-Path $WorkDir 'last_good.txt'
+    $script:Cfg = Read-UiSettings
+    $script:Browsers = @(Get-UiBrowsers)
+    $script:Jobs = New-Object System.Collections.ArrayList
+    $script:JobNo = 0
+    $script:Rows = @{}; $script:SavedRows = @{}; $script:Labels = @{}
+    $script:SearchJob = $null; $script:ConnJob = $null; $script:DiagJob = $null
+    $script:Connected = $false; $script:Cur = $null; $script:Queue = @(); $script:QueueIx = 0
+    $script:ClassicUntil = $null; $script:LocUntil = $null
+    $script:GuiDir = Join-Path $WorkDir 'gui'
+    if ($GuiLog) { $script:GuiDir = Split-Path $GuiLog -Parent }
+    if (-not (Test-Path $script:GuiDir)) { New-Item -ItemType Directory -Path $script:GuiDir -Force | Out-Null }
+    # what the window itself prints (in-process helpers) also goes to the log tab
+    $script:Session = New-Object PSObject -Property @{ Log = [string]$GuiLog; Pos = [long]0; OnExit = '' }
+    if ($GuiLog -and (Test-Path $GuiLog)) { $script:Session.Pos = (Get-Item $GuiLog).Length }
+    Build-MainForm
+    Update-UiState
+    [System.Windows.Forms.Application]::Run($script:Frm)
+}
+
 # ---------------- Main ----------------
+if ($Mode -eq 'gui') {
+    try { Start-Gui; exit 0 }
+    catch {
+        try { Add-Content -Path (Join-Path $WorkDir 'gui_error.txt') -Value ((Get-Date).ToString() + '  ' + ($_ | Out-String)) } catch {}
+        try { Set-Content -Path (Join-Path $WorkDir 'gui_ready.flag') -Value 'error' } catch {}
+        exit 1
+    }
+}
 if ($Mode -eq 'loc') { Run-LocSpoof; Restore-WindowsLocation; exit 0 }
 if ($Mode -eq 'winrestore') {
     if (-not (Test-ArenaBrowserRunning)) {
@@ -4435,7 +6131,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v7.4: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.0: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
@@ -4529,11 +6225,14 @@ if ($Mode -eq 'fast' -and -not $WantCountry -and (Test-Path $CacheFile)) {
 # 2) V2Ray servers, Iran lists first - connects at the first verified one
 $v2Results = @{}
 $null = Find-V2Ray -Results $v2Results -ListCap 600 -PingCap 600 -TestCap 240 -Batch 30 -auto $true
+# stopped in the window: keep what was found, search no further
+if ($script:GuiStop) { if ($script:FallbackPool.Count -gt 0) { Select-BestFound }; Exit-Search 1 }
 
 # 3) no V2Ray server worked: now the saved / last working HTTP/SOCKS proxies
 $cands = @(Get-SavedClassic 24)
 if ($cands.Count -gt 0) {
     Info ("[*] No V2Ray server worked - testing " + $cands.Count + " saved HTTP/SOCKS proxies...") 'White'
+    Send-Gui 'test' 0 $cands.Count
     $res = @(Test-Batch @(Tcp-Filter $cands 2500))
     if ($res.Count -gt 0) {
         $script:FallbackPool += $res
@@ -4546,10 +6245,12 @@ if ($cands.Count -gt 0) {
 Info '[*] Now the classic HTTP/SOCKS proxy lists...' 'White'
 
 Info '[*] Downloading all proxy lists in parallel...'
-Prefetch-Lists $sources
+Send-Gui 'lists'
+if (-not $script:GuiStop) { Prefetch-Lists $sources }
 $seen = @{}
 $srcN = 0
 foreach ($src in $sources) {
+    if ($script:GuiStop) { break }
     $srcN++
     if ($script:Deferred -and $srcN -gt 3) { Select-BestFound }
     Info ("[*] Downloading fresh " + $src.Proto.ToUpper() + " list...")
@@ -4574,6 +6275,7 @@ foreach ($src in $sources) {
         $end = [Math]::Min($start + 499, $all.Count - 1)
         $chunk = @($all[$start..$end])
         Write-Host ("[*] Quick ping scan: " + ($start + 1) + "-" + ($end + 1) + " of " + $all.Count + "...")
+        Send-Gui 'ping' ($end + 1) $all.Count
         $allAlive += @(Tcp-Filter $chunk)
     }
     $allAlive = @($allAlive | Sort-Object TcpMs)
@@ -4588,7 +6290,9 @@ foreach ($src in $sources) {
     $maxTest = [Math]::Min($allAlive.Count, 96)
     for ($b = 0; $b -lt $maxTest; $b += 12) {
         $shortlist = @($allAlive | Select-Object -Skip $b -First 12)
+        if ($script:GuiStop) { break }
         Info ("[*] HTTPS + real-page test: fastest batch " + ($b + 1) + "-" + ($b + $shortlist.Count) + "...")
+        Send-Gui 'test' $b $maxTest
         $res = @(Test-Batch $shortlist)
         if ($res.Count -eq 0) {
             Info '    None passed the basic HTTPS test, trying the next fastest batch...' 'DarkYellow'
