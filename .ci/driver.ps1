@@ -63,7 +63,10 @@ function script:Invoke-Preview {
     [System.Windows.Forms.Clipboard]::SetText('-')
     $script:Grid.CurrentCell = $script:Grid.Rows[1].Cells[4]
     $keyDown = [System.Windows.Forms.Control].GetMethod('OnKeyDown', [System.Reflection.BindingFlags]'Instance, NonPublic')
-    [void]$keyDown.Invoke($script:Grid, [object[]]@(New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]'Control, C')))
+    $press = New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]'Control, C')
+    $argv = New-Object object[] 1
+    $argv[0] = $press.PSObject.BaseObject
+    [void]$keyDown.Invoke($script:Grid, $argv)
     Add-Content $env:PREVIEW_LOG ('main button has the focus: ' + ($script:Frm.ActiveControl -eq $script:BtnPower))
     [void](Pump 0.5 $null)
     $clip = [System.Windows.Forms.Clipboard]::GetText()

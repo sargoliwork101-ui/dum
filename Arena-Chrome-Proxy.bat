@@ -4641,6 +4641,7 @@ function Initialize-UiText {
         ChipConnect = Tx '\u062f\u0631 \u062d\u0627\u0644 \u0627\u062a\u0635\u0627\u0644'
         ChipOn      = Tx '\u0645\u062a\u0635\u0644'
         CancelConn  = Tx '\u0644\u063a\u0648'
+        StillConnected = Tx '\u0627\u062a\u0635\u0627\u0644 \u0642\u0628\u0644\u06cc \u0647\u0646\u0648\u0632 \u0628\u0631\u0642\u0631\u0627\u0631 \u0627\u0633\u062a.'
         SpeedTitle  = Tx '\u062f\u0627\u0646\u0644\u0648\u062f'
         MeterSub    = Tx '\u0622\u067e\u0644\u0648\u062f {0}    \u062f\u0631\u06cc\u0627\u0641\u062a\u200c\u0634\u062f\u0647 {1}'
         EmptyResults = Tx '\u0647\u0646\u0648\u0632 \u0646\u062a\u06cc\u062c\u0647\u200c\u0627\u06cc \u0646\u06cc\u0633\u062a.\n\u0628\u0631\u0627\u06cc \u062f\u06cc\u062f\u0646 \u0641\u0647\u0631\u0633\u062a \u0633\u0631\u0648\u0631\u0647\u0627 \u00ab\u0627\u0633\u06a9\u0646\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'
@@ -5514,7 +5515,7 @@ function Restore-Session {
     $script:QueueIx = [Array]::IndexOf([object[]]$script:Queue, [object]$f[0])
     if ($script:QueueIx -lt 0) { $script:Queue = @($f[0]) + $script:Queue; $script:QueueIx = 0 }
     Set-Connected
-    Set-UiStatus $script:UiText.Ready
+    Set-UiStatus $script:UiText.StillConnected
     $script:LblConn.Text = ($script:UiText.ConnRunning -f (Format-Ltr $script:Cur.Name))
     $script:LblInfo.Text = Get-UiInfo (Get-FirstLine (Join-Path $WorkDir 'proxy_info.txt'))
 }
@@ -5596,7 +5597,7 @@ function Update-UiMeter {
     elseif ($m.Kind -eq 'quiet') { $state = $u.MQuiet; if ($null -ne $m.QuietSec) { $state = $u.MQuietFor -f $m.QuietSec } }
     $script:MeterView = @{ Down = (Format-Bits $m.Rd); State = $state; Kind = $m.Kind
         Sub = ($u.MeterSub -f (Format-Ltr (Format-Bits $m.Ru)), (Format-Ltr (Format-Bytes $now.Down))) }
-    [void]$script:History.Add([double]$m.Rd)
+    if ($script:Meter.Samples.Count -gt 1) { [void]$script:History.Add([double]$m.Rd) }
     while ($script:History.Count -gt 60) { $script:History.RemoveAt(0) }
     $script:PnlMeter.Invalidate()
     $script:Frm.Text = 'DOWN ' + (Format-Bits $m.Rd) + ' - ' + $u.AppTitle
