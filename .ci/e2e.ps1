@@ -184,7 +184,14 @@ exit `$rc
             $px = [string]@(Get-Content "$work\connect.txt" -ErrorAction SilentlyContinue)[0]
             $tpx = [string]@(Get-Content "$work\connect_test.txt" -ErrorAction SilentlyContinue)[0]
             Run-Mode "fz-$tag-info" @{ Mode = 'info'; Proxy = $tpx; Exclude = 'IR,CN,KP'; Source = $oldChosen; TestSite = 'YOUTUBE' } 200
-            if ($tag -eq 'old' -and $px) { Note ('throttled session chrome youtube -> ' + (Test-Page 'https://www.youtube.com/' $px 45)) }
+            if ($tag -eq 'old' -and $px) {
+                Note ('throttled session chrome youtube -> ' + (Test-Page 'https://www.youtube.com/' $px 45))
+                $vr = "$out\verdict.txt"
+                $p = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ws\.ci\verdict.ps1`" -Lib `"$lib`" -Work `"$work`" -Curl `"$curl`" -ChromeExe `"$chrome`" -Proxy `"$px`" -Report `"$vr`"" -PassThru -NoNewWindow
+                $null = $p.Handle
+                if (-not $p.WaitForExit(120000)) { try { $p.Kill() } catch {} }
+                foreach ($l in @(Get-Content $vr -Encoding UTF8 -ErrorAction SilentlyContinue)) { Note $l }
+            }
             Run-Mode "fz-$tag-stop" @{ Mode = 'stopv2' } 60
         }
         $script:EngineFile = $dbg

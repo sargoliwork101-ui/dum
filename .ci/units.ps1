@@ -45,6 +45,13 @@ public static class Pages {
     $r = ConvertTo-TestResult $c2 '204|0.5|1|200|1|0|||0|0'
     Check 'good result is kept' ($null -ne $r -and (Is-Proven $r))
 
+    # ---- a half-loaded page is not proof ----
+    $full = '<html><head><title>YouTube</title></head><body>' + ('x' * 100000) + '</body></html>'
+    $half = '<html><head><title>YouTube</title></head><body>' + ('x' * 10000) + '</body></html>'
+    Check 'full YouTube page passes' ([bool](Judge-Dom $full $SiteYT)[0])
+    $j = Judge-Dom $half $SiteYT
+    Check 'half-loaded page is unsure, not passed' ((-not $j[0]) -and $null -eq (Get-Verdict @{ u = @{ Ok = $j[0]; Reason = $j[1] } } 'u')) $j[1]
+
     # ---- speed bands: nothing downloaded is never ahead of a measured one ----
     $u = New-Object PSObject -Property @{ Url = 'u1'; TooSlow = $false }
     Check 'not measured = band 2' ((Get-SpeedBand $u) -eq 2)
