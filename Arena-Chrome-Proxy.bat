@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v8.1 (window + V2Ray + Quick Connect + Deep Scan + Location)
+title Arena.ai - Auto Proxy v8.2 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,10 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v8.1 LOOK: a round main button (connect / stop / disconnect), a
+rem  - NEW v8.2 REAL PROOF: a server that only delivers the first few KB (a
+rem      throttled address) is not counted as working any more, and one that
+rem      fails the hidden-browser test is never connected.
+rem  - v8.1 LOOK: a round main button (connect / stop / disconnect), a
 rem      live speed graph, colored quality labels; the tables, which stayed
 rem      hidden in v8.0, are visible again.
 rem  - v8.0 WINDOW: everything now has buttons in one window (Persian):
@@ -341,7 +344,7 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
-rem ---------------- The window (v8.1) ----------------
+rem ---------------- The window (v8.2) ----------------
 rem "Arena-Chrome-Proxy.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
@@ -379,7 +382,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.1%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.2%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -551,13 +554,13 @@ if "%GRADE%"=="FALLBACK" echo  Verification: NOT fully passed. If Cloudflare sho
 if "%GRADE%"=="FALLBACK" echo  tick it and WAIT 30 seconds. If it loops, answer N below to
 if "%GRADE%"=="FALLBACK" echo  switch to the next candidate proxy.
 if "%GRADE%"=="UNTESTED" echo  Verification: skipped by you - instant mode.
-echo  NOTE: If an OLD Arena-%BROWSERNAME% window (from this file) is still
-echo  open, the new proxy will NOT apply until that window is closed.
-echo  - Press Enter      : launch now (old window already closed)
-echo  - Type K then Enter: force-close ONLY the old Arena window, then launch
+echo  An OLD Arena window from this file would ignore the new proxy, so it is
+echo  closed first. Your normal browser windows are not touched.
+echo  - Press Enter      : close the old Arena window if any, then launch
+echo  - Type O then Enter: keep it open and launch anyway
 set "KILLOLD="
 set /p "KILLOLD=Your choice: "
-if /i "!KILLOLD!"=="K" (
+if /i not "!KILLOLD!"=="O" (
     call :KILLARENA
     timeout /t 2 /nobreak >nul
 )
@@ -626,20 +629,21 @@ for /f "tokens=1,2,3 delims=:/" %%A in ("%PROXY%") do (
     set "PIP=%%B"
     set "PPORT=%%C"
 )
+rem every proxy kind is written: one left over from the last session would still be used
+set "FFSOCKS=" & set "FFSOCKSPORT=0" & set "FFWEB=" & set "FFWEBPORT=0"
+if /i "%PSCHEME%"=="socks5" (set "FFSOCKS=%PIP%" & set "FFSOCKSPORT=%PPORT%") else (set "FFWEB=%PIP%" & set "FFWEBPORT=%PPORT%")
 > "%PROFILE%\user.js" echo user_pref("network.proxy.type", 1);
 >> "%PROFILE%\user.js" echo user_pref("network.proxy.no_proxies_on", "localhost, 127.0.0.1");
 >> "%PROFILE%\user.js" echo user_pref("network.proxy.socks_remote_dns", true);
-if /i "%PSCHEME%"=="socks5" goto FF_SOCKS
->> "%PROFILE%\user.js" echo user_pref("network.proxy.http", "%PIP%");
->> "%PROFILE%\user.js" echo user_pref("network.proxy.http_port", %PPORT%);
->> "%PROFILE%\user.js" echo user_pref("network.proxy.ssl", "%PIP%");
->> "%PROFILE%\user.js" echo user_pref("network.proxy.ssl_port", %PPORT%);
-goto FF_COMMON
-:FF_SOCKS
->> "%PROFILE%\user.js" echo user_pref("network.proxy.socks", "%PIP%");
->> "%PROFILE%\user.js" echo user_pref("network.proxy.socks_port", %PPORT%);
+>> "%PROFILE%\user.js" echo user_pref("network.proxy.socks5_remote_dns", true);
+>> "%PROFILE%\user.js" echo user_pref("network.proxy.socks", "%FFSOCKS%");
+>> "%PROFILE%\user.js" echo user_pref("network.proxy.socks_port", %FFSOCKSPORT%);
 >> "%PROFILE%\user.js" echo user_pref("network.proxy.socks_version", 5);
-:FF_COMMON
+>> "%PROFILE%\user.js" echo user_pref("network.proxy.http", "%FFWEB%");
+>> "%PROFILE%\user.js" echo user_pref("network.proxy.http_port", %FFWEBPORT%);
+>> "%PROFILE%\user.js" echo user_pref("network.proxy.ssl", "%FFWEB%");
+>> "%PROFILE%\user.js" echo user_pref("network.proxy.ssl_port", %FFWEBPORT%);
+>> "%PROFILE%\user.js" echo user_pref("network.proxy.share_proxy_settings", false);
 >> "%PROFILE%\user.js" echo user_pref("network.http.http3.enable", false);
 >> "%PROFILE%\user.js" echo user_pref("network.http.http3.enabled", false);
 >> "%PROFILE%\user.js" echo user_pref("network.trr.mode", 5);
@@ -1055,8 +1059,11 @@ $Root2 = ''; $TitleRx2 = ''; $ChalRx2 = ''
 if ($Sites.Count -gt 1) { $Root2 = $Sites[1].Root; $TitleRx2 = $Sites[1].TitleRx; $ChalRx2 = $Sites[1].ChalRx }
 
 $script:BrowserTestsDone = 0
-$script:BrowserTestCap = 8
+$script:BrowserTestCap = 12
 $script:BrowserFailed = @{}
+$script:HeadlessOk = $null   # does the hidden-browser test work on this PC?
+$script:Stalled = @{}        # url -> it answered but stopped after a few KB
+$StallBytes = 65536          # a page that breaks off before this is throttled
 $script:FallbackPool = @()
 
 function Info($msg, $color) {
@@ -1336,16 +1343,21 @@ function Test-Batch {
     # PowerShell process per proxy, so many proxies can be tested at once).
     $ctl = [hashtable]::Synchronized(@{ Stop = $false })
     $testScript = {
-        param($curl, $px, $fav, $root, $ua, $titleRx, $chalRx, $ctl, $root2, $titleRx2, $chalRx2, $tm, $geo)
+        param($curl, $px, $fav, $root, $ua, $titleRx, $chalRx, $ctl, $root2, $titleRx2, $chalRx2, $tm, $geo, $stallBytes)
         if ($ctl.Stop) { return 'SKIP' }
         function Check-Root($rootUrl, $tRx, $cRx) {
-            $c = '000'; $clean = '0'; $chal = '0'; $unfinished = $false
+            $c = '000'; $clean = '0'; $chal = '0'; $unfinished = $false; $stall = '0'
             try {
-                $raw = & $curl -sL --range 0-65535 --connect-timeout $tm[0] --max-time $tm[3] -x $px -A $ua -w "`n__CODE__:%{http_code}|%{url_effective}" $rootUrl 2>$null
-                $unfinished = ($LASTEXITCODE -eq 28)
+                $raw = & $curl -sL --range 0-65535 --connect-timeout $tm[0] --max-time $tm[3] -x $px -A $ua -w "`n__CODE__:%{http_code}|%{size_download}|%{url_effective}" $rootUrl 2>$null
+                $rc = $LASTEXITCODE
+                $unfinished = ($rc -eq 28)
                 $body = ($raw -join "`n")
-                $mm = [regex]::Match($body, '__CODE__:(\d{3})')
-                if ($mm.Success) { $c = $mm.Groups[1].Value }
+                $got = 0
+                $mm = [regex]::Match($body, '__CODE__:(\d{3})\|(\d+)')
+                if ($mm.Success) { $c = $mm.Groups[1].Value; $got = [long]$mm.Groups[2].Value }
+                # an answer and the first few KB are no proof: a throttled address stops
+                # there and the page never appears in the browser
+                if ($c -ne '000' -and $got -lt $stallBytes -and @(18, 28, 52, 55, 56, 92) -contains $rc) { $stall = '1' }
                 # block / challenge pages are judged on the start of the page + the final URL only
                 $head = $body
                 if ($head.Length -gt 4000) { $head = $head.Substring(0, 4000) }
@@ -1353,39 +1365,40 @@ function Test-Batch {
                 if ($tail.Length -gt 400) { $tail = $tail.Substring($tail.Length - 400) }
                 if (($c -eq '200' -or $c -eq '206') -and $body -match $tRx) { $clean = '1' }
                 if (($head + $tail) -match $cRx -or $c -eq '403' -or $c -eq '429') { $chal = '1' }
-                if ($chal -eq '1') { $clean = '0' }
+                if ($chal -eq '1' -or $stall -eq '1') { $clean = '0' }
             } catch {}
             $slow = '0'; if ($unfinished -and ($c -eq '200' -or $c -eq '206')) { $slow = '1' }
-            return @($c, $clean, $chal, $slow)
+            return @($c, $clean, $chal, $slow, $stall)
         }
         $o1 = & $curl -s -o NUL -w "%{http_code} %{time_total}" --connect-timeout $tm[0] --max-time $tm[1] -x $px -A $ua $fav 2>$null
         $parts = ("$o1" -split ' ')
         $code = $parts[0]
         $t1 = $parts[1]
-        $ok204 = '0'; $rootCode = '000'; $rootClean = '0'; $rootChal = '0'; $slow = '0'
+        $ok204 = '0'; $rootCode = '000'; $rootClean = '0'; $rootChal = '0'; $slow = '0'; $stall = '0'
         if ($ctl.Stop) { return 'SKIP' }
         if (@('200','204','301','302','303','307','308','403') -contains $code) {
             $o2 = & $curl -s -o NUL -w "%{http_code}" --connect-timeout $tm[0] --max-time $tm[2] -x $px 'https://www.gstatic.com/generate_204' 2>$null
             if ("$o2" -eq '204') { $ok204 = '1' }
             $r1 = Check-Root $root $titleRx $chalRx
-            $rootCode = $r1[0]; $rootClean = $r1[1]; $rootChal = $r1[2]; $slow = $r1[3]
+            $rootCode = $r1[0]; $rootClean = $r1[1]; $rootChal = $r1[2]; $slow = $r1[3]; $stall = $r1[4]
             if ($root2 -and $rootChal -ne '1') {
                 # BOTH sites: the proxy must also deliver the second site's real page
                 $r2 = Check-Root $root2 $titleRx2 $chalRx2
                 if ($r2[2] -eq '1') { $rootChal = '1' }
                 if ($r2[3] -eq '1') { $slow = '1' }
+                if ($r2[4] -eq '1') { $stall = '1' }
                 if ($r2[1] -ne '1') { $rootClean = '0' }
             }
             if ($rootChal -eq '1') { $rootClean = '0' }
         }
         # V2Ray: the exit country can only be asked through the server itself
         $cc = ''; $cn = ''
-        if ($geo -eq '1' -and ($rootCode -eq '200' -or $rootCode -eq '206')) {
+        if ($geo -eq '1' -and $stall -ne '1' -and ($rootCode -eq '200' -or $rootCode -eq '206')) {
             $gj = [string](& $curl -s --connect-timeout $tm[0] --max-time 10 -x $px 'http://ip-api.com/json/?fields=status,country,countryCode' 2>$null)
             $gm = [regex]::Match($gj, '"countryCode"\s*:\s*"([A-Z]{2})"'); if ($gm.Success) { $cc = $gm.Groups[1].Value }
             $gm = [regex]::Match($gj, '"country"\s*:\s*"([^"|]*)"'); if ($gm.Success) { $cn = $gm.Groups[1].Value }
         }
-        return "$code|$t1|$ok204|$rootCode|$rootClean|$rootChal|$cc|$cn|$slow"
+        return "$code|$t1|$ok204|$rootCode|$rootClean|$rootChal|$cc|$cn|$slow|$stall"
     }
     $nThreads = [Math]::Max(1, [Math]::Min($Threads, $candList.Count))
     $pool = [RunspaceFactory]::CreateRunspacePool(1, $nThreads)
@@ -1406,7 +1419,7 @@ function Test-Batch {
         }
         $ps = [PowerShell]::Create()
         $ps.RunspacePool = $pool
-        [void]$ps.AddScript($testScript.ToString()).AddArgument($CurlExe).AddArgument($proxyArg).AddArgument($TestUrl).AddArgument($TestRoot).AddArgument($UA).AddArgument($TitleRx).AddArgument($ChalRx).AddArgument($ctl).AddArgument($Root2).AddArgument($TitleRx2).AddArgument($ChalRx2).AddArgument($tm).AddArgument($geo)
+        [void]$ps.AddScript($testScript.ToString()).AddArgument($CurlExe).AddArgument($proxyArg).AddArgument($TestUrl).AddArgument($TestRoot).AddArgument($UA).AddArgument($TitleRx).AddArgument($ChalRx).AddArgument($ctl).AddArgument($Root2).AddArgument($TitleRx2).AddArgument($ChalRx2).AddArgument($tm).AddArgument($geo).AddArgument($StallBytes)
         $async = $ps.BeginInvoke()
         [void]$pairs.Add((New-Object PSObject -Property @{ PS = $ps; Async = $async; C = $c; Done = $false }))
         if ($script:GuiWriter -and ($pairs.Count % 8) -eq 0) {
@@ -1474,6 +1487,8 @@ function ConvertTo-TestResult($c, [string]$line) {
     if ($f.Count -lt 6) { return $null }
     $code = $f[0]
     if (-not (@('200','204','301','302','303','307','308','403') -contains $code)) { return $null }
+    # it answers, but a page never gets through: not usable in a browser
+    if ($f.Count -ge 10 -and $f[9] -eq '1') { $script:Stalled[($c.Proto + '://' + $c.Addr).ToLower()] = $true; return $null }
     $secs = 99.0
     try { $secs = [double]::Parse($f[1], $Invariant) } catch {}
     if ($c.Proto -eq 'xray' -and $secs -lt 99) {
@@ -1544,6 +1559,41 @@ function Judge-Dom {
     return @($false, ('page loaded but the ' + $site.Name + ' page did not render'))
 }
 
+# Does the hidden-browser test work on this PC at all? Asked once, with a page
+# that needs no network. When it does not, it gives no verdicts, so that good
+# servers are not thrown away because of it.
+function Test-HeadlessWorks {
+    if ($null -ne $script:HeadlessOk) { return $script:HeadlessOk }
+    if (-not $Browser -or -not (Test-Path $Browser)) { return $false }
+    $id = [Guid]::NewGuid().ToString('N').Substring(0, 8)
+    $tp = Join-Path $WorkDir ('TestProfile_' + $id)
+    $domFile = Join-Path $WorkDir ('dom_' + $id + '.html')
+    $errFile = Join-Path $WorkDir ('dom_' + $id + '.err')
+    $ok = $false
+    try {
+        New-Item -ItemType Directory -Path $tp -Force | Out-Null
+        $argsStr = '--headless --disable-gpu --no-first-run --user-data-dir="' + $tp + '" --timeout=10000 --dump-dom "data:text/html,<title>arena-selftest</title>"'
+        $proc = Start-Process -FilePath $Browser -ArgumentList $argsStr -PassThru -NoNewWindow -RedirectStandardOutput $domFile -RedirectStandardError $errFile
+        if (-not $proc.WaitForExit(30000)) { try { $proc.Kill() } catch {} }
+        $ok = ([IO.File]::ReadAllText($domFile) -match 'arena-selftest')
+    } catch {}
+    Stop-TestBrowser $tp
+    Start-Sleep -Milliseconds 400
+    Remove-Item $tp, $domFile, $errFile -Recurse -Force -ErrorAction SilentlyContinue
+    $script:HeadlessOk = [bool]$ok
+    if (-not $ok) { Info '[!] The hidden-browser test does not work on this PC - servers are judged by the page download only.' 'Yellow' }
+    return $script:HeadlessOk
+}
+
+# $true = the page opened, $false = it did not, $null = the test cannot tell
+# (not tested, or a Cloudflare challenge that a visible window may pass)
+function Get-Verdict($verdicts, [string]$url) {
+    if (-not $verdicts.ContainsKey($url)) { return $null }
+    if ($verdicts[$url].Ok) { return $true }
+    if ([string]$verdicts[$url].Reason -match 'Cloudflare challenge') { return $null }
+    return $false
+}
+
 # REAL-BROWSER check: opens the site in a hidden (headless) browser through each
 # proxy, 4 at a time. curl can succeed where a browser fails (speed, blocking,
 # dropped connections) - this is the truth test. Press S to stop it.
@@ -1552,6 +1602,7 @@ function Verify-InBrowser {
     param([array]$Items, [int]$Parallel = 4, [int]$TimeoutSec = 55)
     $verdict = @{}
     if (-not $Browser -or -not (Test-Path $Browser) -or $Items.Count -eq 0) { return $verdict }
+    if (-not (Test-HeadlessWorks)) { return $verdict }
     $xids = @($Items | Where-Object { [string]$_.Url -like 'xray://*' } | ForEach-Object { ([string]$_.Url).Substring(7) })
     if ($xids.Count -gt 0) { Confirm-XrayPool $xids }
     $queue = New-Object System.Collections.Queue
@@ -1641,6 +1692,7 @@ function Test-BrowserCandidate($r) {
         Info '    (browser test skipped: browser path not available)' 'DarkYellow'
         return $false
     }
+    if (-not (Test-HeadlessWorks)) { return $false }
     Save-Found $false
     $v = Verify-InBrowser @($r) 1 45
     $ok = $false; $reason = 'no result'
@@ -1652,12 +1704,12 @@ function Test-BrowserCandidate($r) {
 
 # Try to pick a verified proxy from a pool.
 # Order of confidence:
-#  1) BROWSER_VERIFIED - real Chrome actually rendered arena.ai
-#  2) ROOT_VERIFIED    - arena's real home-page HTML arrived through it.
-#     Headless Chrome is treated MORE harshly by Cloudflare than a normal
-#     visible Chrome, so a headless failure does NOT disqualify a proxy
-#     that already delivered the real page. The launcher then asks the
-#     user "did it open?" and can jump to the next candidate in one key.
+#  1) BROWSER_VERIFIED - the hidden browser really rendered the site
+#  2) ROOT_VERIFIED    - the site's real home-page HTML arrived through it and
+#     the hidden browser could not tell (a Cloudflare challenge, which a visible
+#     window may pass, or the test does not work on this PC).
+# A server that FAILED the browser is not used: the next ones are tried, and if
+# none opens the page, the search goes on.
 function Select-Verified {
     param([array]$Pool)
     if (@($Pool | Where-Object { $_.RootClean -and (Test-Comfy $_) }).Count -eq 0) {
@@ -1665,38 +1717,44 @@ function Select-Verified {
     }
     if (Test-KeepLooking $Pool) { return $null }
     $sorted = @($Pool | Sort-Object -Property $Ranking)
-    $canBrowserTest = ($Browser -and (Test-Path $Browser))
+    # real page received: those with a measured speed first. Without any, a
+    # browser pass is the only other strong proof
+    $todo = @(@($sorted | Where-Object { $_.RootClean -and $null -ne (Get-SpeedKB $_) }) +
+        @($sorted | Where-Object { $_.RootClean -and $null -eq (Get-SpeedKB $_) }))
+    if ($todo.Count -eq 0) { $todo = $sorted }
+    $todo = @($todo | Where-Object { -not $script:BrowserFailed.ContainsKey($_.Url) })
 
-    $rootCandidate = @($sorted | Where-Object { $_.RootClean -and $null -ne (Get-SpeedKB $_) } | Select-Object -First 1)
-    if ($rootCandidate.Count -eq 0) { $rootCandidate = @($sorted | Where-Object { $_.RootClean } | Select-Object -First 1) }
-    if ($rootCandidate.Count -gt 0) {
-        $r = $rootCandidate[0]
-        if ($canBrowserTest -and -not $script:BrowserFailed.ContainsKey($r.Url) -and $script:BrowserTestsDone -lt $script:BrowserTestCap) {
-            $script:BrowserTestsDone++
-            Info ("[*] Real-Chrome test " + $script:BrowserTestsDone + "/" + $script:BrowserTestCap + ": " + (Get-ShowName $r) + " (up to ~30s)...")
-            $ok = Test-BrowserCandidate $r
-            if ($ok) { return New-Object PSObject -Property @{ Pick = $r; Grade = 'BROWSER_VERIFIED' } }
-            $script:BrowserFailed[$r.Url] = $true
-            Info ('    Headless test failed, but this proxy DID deliver the real ' + $SiteName + ' page - a visible Chrome may still pass. Using it.') 'Yellow'
+    $unsure = @()
+    $next = 0
+    while ($next -lt $todo.Count -and $script:BrowserTestsDone -lt $script:BrowserTestCap -and (Test-HeadlessWorks)) {
+        $n = [Math]::Min(3, [Math]::Min($todo.Count - $next, $script:BrowserTestCap - $script:BrowserTestsDone))
+        $part = @($todo[$next..($next + $n - 1)])
+        $next += $n
+        $script:BrowserTestsDone += $n
+        Info ('[*] Real-browser test of ' + $n + ' server(s), ' + $script:BrowserTestsDone + '/' + $script:BrowserTestCap + ' (up to ~45s)...')
+        Save-Found $false
+        $bv = Verify-InBrowser $part $n 45
+        $pass = $null
+        foreach ($r in $part) {
+            $v = Get-Verdict $bv $r.Url
+            if ($true -eq $v) {
+                Info ('    [PASS] ' + (Get-ShowName $r) + ' -> ' + $bv[$r.Url].Reason) 'Green'
+                if (-not $pass) { $pass = $r }
+            } elseif ($false -eq $v) {
+                $script:BrowserFailed[$r.Url] = $true
+                Info ('    [fail] ' + (Get-ShowName $r) + ' -> ' + $bv[$r.Url].Reason) 'DarkYellow'
+            } else { $unsure += $r }
         }
-        return New-Object PSObject -Property @{ Pick = $r; Grade = 'ROOT_VERIFIED' }
-    }
-
-    # No clean-page candidate: a real-Chrome pass is the only strong proof
-    foreach ($r in $sorted) {
-        if (-not $canBrowserTest) { break }
-        if ($script:BrowserTestsDone -ge $script:BrowserTestCap) { break }
-        if ($script:BrowserFailed.ContainsKey($r.Url)) { continue }
-        $script:BrowserTestsDone++
-        Info ("[*] Real-Chrome test " + $script:BrowserTestsDone + "/" + $script:BrowserTestCap + ": " + (Get-ShowName $r) + " (up to ~30s)...")
-        $ok = Test-BrowserCandidate $r
-        if ($ok) {
-            Measure-Speed @($r)
-            return New-Object PSObject -Property @{ Pick = $r; Grade = 'BROWSER_VERIFIED' }
+        if ($pass) {
+            Measure-Speed @($pass)
+            return New-Object PSObject -Property @{ Pick = $pass; Grade = 'BROWSER_VERIFIED' }
         }
-        $script:BrowserFailed[$r.Url] = $true
+        if ($script:BrowserCheckStopped) { break }
     }
-    return $null
+    # not confirmed by the browser: the best one that did not fail it
+    $left = @(@($unsure) + @($todo | Select-Object -Skip $next))
+    if ($left.Count -eq 0 -or -not $left[0].RootClean) { return $null }
+    return New-Object PSObject -Property @{ Pick = $left[0]; Grade = 'ROOT_VERIFIED' }
 }
 
 function Finish-With {
@@ -1728,7 +1786,7 @@ function Finish-With {
     if ($null -ne $k -and $k -ge 0 -and $k -lt $ComfortKBs) { Info '[!] This one is slow - give pages a little time. N in the launcher tries the next one.' 'Yellow' }
     elseif ($null -ne $m -and $m -lt 3) { Info '[!] This one missed some requests - if pages break, press N for the next one.' 'Yellow' }
 
-    $newLines = @($Pick.Url) + @($sorted | ForEach-Object { $_.Url })
+    $newLines = @($Pick.Url) + @($sorted | Where-Object { -not $script:BrowserFailed.ContainsKey($_.Url) } | ForEach-Object { $_.Url })
     $oldLines = @()
     if (Test-Path $CacheFile) { $oldLines = @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*(http|socks5|xray)://' } | ForEach-Object { $_.Trim() }) }
     $merged = @(@($newLines + $oldLines) | Select-Object -Unique | Select-Object -First 15)
@@ -1741,7 +1799,7 @@ function Finish-With {
     # stuck on Cloudflare, the user presses N and the next candidate loads.
     $candGroups = @()
     $candGroups += @($sorted | Where-Object { $_.Url -eq $Pick.Url })
-    $rest = @($sorted | Where-Object { $_.Url -ne $Pick.Url })
+    $rest = @($sorted | Where-Object { $_.Url -ne $Pick.Url -and -not $script:BrowserFailed.ContainsKey($_.Url) })
     # confirmed pages first, then unsure ones - V2Ray before HTTP/SOCKS in each
     foreach ($part in @(@($rest | Where-Object { $_.RootClean }), @($rest | Where-Object { -not $_.RootClean -and -not $_.RootChallenge }))) {
         $candGroups += @($part | Where-Object { $_.Proto -eq 'xray' })
@@ -1754,7 +1812,7 @@ function Finish-With {
     Info ("[*] " + $candUrls.Count + " candidate(s) ready - if the site does not open, the launcher can try the next one instantly.")
     # v1 failover files are no longer used (IP must stay stable for Cloudflare)
     try { Remove-Item (Join-Path $dir1 'proxy.pac'), (Join-Path $dir1 'proxy_pac_url.txt') -Force -ErrorAction SilentlyContinue } catch {}
-    Update-SavedFile -Good @($Pool | Where-Object { (Is-Proven $_) -and ($_.Tier -eq $null -or $_.Tier -ge 1) -and $_.BrowserOK -ne $false })
+    Update-SavedFile -Good @($Pool | Where-Object { (Is-Proven $_) -and ($_.Tier -eq $null -or $_.Tier -ge 1) -and $_.BrowserOK -ne $false -and -not $script:BrowserFailed.ContainsKey($_.Url) })
     # the pool is handled now (the ones that failed in the browser stay out)
     $inPool = @{}
     foreach ($r in $Pool) { $inPool[[string]$r.Url] = $true }
@@ -2291,7 +2349,7 @@ function Finish-TopList {
             elseif (($StageOk -contains [string]$code) -and -not $rootChal) { $tier = 1; $status = ($SiteName + ' answers - page not confirmed') }
             elseif ($rootChal) { $tier = 0; $status = 'Blocked / challenge page' }
             else { $tier = 0; $status = ('Answers, but ' + $SiteName + ' is NOT reachable through it') }
-        }
+        } elseif ($script:Stalled.ContainsKey($url.ToLower())) { $status = 'Stalls after a few KB (throttled)' }
         $unfinished = [bool]($r -and $r.TooSlow)
         $cat = 'DEAD'; $catRank = 5
         if ($rootChal) { $cat = 'BLOCKED'; $catRank = 4 }
@@ -2345,12 +2403,13 @@ function Finish-TopList {
                     } else {
                         $it.Cat = 'USABLE'; $it.CatRank = 3
                         $it.Status = ('Browser test failed - ' + $it.BrowserNote)
+                        if ($false -eq (Get-Verdict $bv $it.Url)) { $script:BrowserFailed[$it.Url] = $true }
                     }
                 }
             }
             $okN = @($display | Where-Object { $_.BrowserOK -eq $true }).Count
             if ($okN -gt 0) { Info ('[*] ' + $okN + ' proxies really opened ' + $SiteHost + ' in a browser - they are marked VERIFIED.') 'Green' }
-            elseif (-not $script:BrowserCheckStopped) {
+            elseif (-not $script:BrowserCheckStopped -and $bv.Count -gt 0) {
                 Info ('[!] NONE of the ' + $cands.Count + ' best proxies could open ' + $SiteHost + ' in a real browser.') 'Red'
                 Info '    Free proxies are often too slow or blocked by these sites. The list below is curl-tested only:' 'Yellow'
                 Info '    try another scan later, switch the site with the T key, or use a paid proxy / VPN.' 'Yellow'
@@ -2372,6 +2431,7 @@ function Finish-TopList {
     $allDisplay = $display
     if (@($display | Where-Object { $_.Tier -ge 1 }).Count -eq 0) {
         Show-Summary $allDisplay
+        Show-StallNote
         Info ('[X] No proxy in this list could open ' + $SiteHost + ' - not offering any of them.') 'Red'
         Exit-Search 1
     }
@@ -2962,6 +3022,7 @@ function Run-Saved {
     }
     Write-Host ''
     Info ('[*] Working: ' + $goodItems.Count + '     Dead or blocked: ' + $badUrls.Count) 'White'
+    Show-StallNote
     $del = $false
     if ($badUrls.Count -gt 0 -and $script:GuiWriter) {
         Set-Content -Path ($GuiLog + '.bad') -Value $badUrls -Encoding ASCII
@@ -3022,6 +3083,7 @@ function Run-Quick {
     # failures are not deleted here: they move to the end of the saved list
     if ($script:GuiStop) { $bad = @() }
     Update-SavedFile -Good $good -BadUrls $bad -DeleteBad $false
+    Show-StallNote
     if ($good.Count -eq 0) { Info '[!] No saved V2Ray server works right now.' 'Yellow'; Exit-Search 1 }
     $order = @($good | Sort-Object -Property $TimeOrder)
     for ($k = 0; $k -lt $order.Count -and $k -lt 16; $k += 8) {
@@ -3034,16 +3096,35 @@ function Run-Quick {
     # checked ones first, the others after them
     $ranked = @(@($good | Where-Object { $null -ne (Get-SpeedKB $_) } | Sort-Object -Property $Ranking) + @($good | Where-Object { $null -eq (Get-SpeedKB $_) } | Sort-Object -Property $Ranking))
     $pick = $ranked[0]
-    $grade = 'FALLBACK'
-    if ($pick.RootClean) { $grade = 'ROOT_VERIFIED' }
     if ($Browser -and (Test-Path $Browser)) {
-        $first = @($ranked | Select-Object -First 4)
-        Info ('[*] Checking the best ' + $first.Count + ' in a real browser (' + $SiteHost + ')...') 'White'
-        $bv = Verify-InBrowser $first 4 50
-        $vOk = @($first | Where-Object { $bv.ContainsKey($_.Url) -and $bv[$_.Url].Ok })
-        if ($vOk.Count -gt 0) { $pick = $vOk[0]; $grade = 'BROWSER_VERIFIED' }
-        else { Info ('[!] None of the best saved proxies opened ' + $SiteHost + ' in a real browser - using the best one anyway.') 'Yellow' }
-    }
+        # the best 4, then 4 more: a server that fails here is never used
+        $bv = @{}
+        $pick = $null
+        for ($k = 0; $k -lt $ranked.Count -and $k -lt 8 -and -not $pick; $k += 4) {
+            $part = @($ranked[$k..([Math]::Min($k + 4, $ranked.Count) - 1)])
+            Info ('[*] Checking ' + $part.Count + ' of the best in a real browser (' + $SiteHost + ')...') 'White'
+            $one = Verify-InBrowser $part 4 50
+            foreach ($u in @($one.Keys)) { $bv[$u] = $one[$u] }
+            $pick = $part | Where-Object { $true -eq (Get-Verdict $bv $_.Url) } | Select-Object -First 1
+            if ($script:BrowserCheckStopped) { break }
+        }
+        $grade = 'BROWSER_VERIFIED'
+        if (-not $pick) {
+            $grade = ''
+            $failed = @($ranked | Where-Object { $false -eq (Get-Verdict $bv $_.Url) })
+            foreach ($f in $failed) { $script:BrowserFailed[$f.Url] = $true }
+            # the test could not tell (or could not run): the best one that did not fail
+            $unsure = @($ranked | Where-Object { $bv.ContainsKey($_.Url) -and $null -eq (Get-Verdict $bv $_.Url) })
+            if ($unsure.Count -gt 0) { $pick = $unsure[0] }
+            elseif ($bv.Count -eq 0) { $pick = $ranked[0] }
+            if (-not $pick) {
+                Update-SavedFile -BadUrls @($failed | ForEach-Object { $_.Url })
+                Info ('[!] None of the best saved servers opens ' + $SiteHost + ' in a real browser.') 'Yellow'
+                Exit-Search 1
+            }
+        }
+    } else { $grade = '' }
+    if (-not $grade) { if ($pick.RootClean) { $grade = 'ROOT_VERIFIED' } else { $grade = 'FALLBACK' } }
     Info ('[*] Connecting through ' + (Get-ShowName $pick) + '   (ping ' + $pick.TcpMs + ' ms, ' + $good.Count + ' saved V2Ray servers work)') 'Green'
     Finish-With $pick $good $grade
 }
@@ -3051,15 +3132,16 @@ function Run-Quick {
 # ---------------- DIAGNOSE (key D after a launch) ----------------
 function Diag-Fetch([string]$url, [string]$px) {
     $tmp = Join-Path $WorkDir 'diag_body.tmp'
-    $cargs = @('-sL', '-o', $tmp, '-w', '%{http_code}|%{time_total}|%{url_effective}', '--connect-timeout', '7', '--max-time', '18', '--range', '0-65535', '-A', $UA)
+    $cargs = @('-sL', '-o', $tmp, '-w', '%{http_code}|%{time_total}|%{size_download}|%{url_effective}', '--connect-timeout', '7', '--max-time', '18', '--range', '0-65535', '-A', $UA)
     if ($px) { $cargs += @('-x', $px) }
     $cargs += $url
-    $out = ''; $unfinished = $false
-    try { $out = [string](& $CurlExe @cargs 2>$null); $unfinished = ($LASTEXITCODE -eq 28) } catch {}
+    $out = ''; $rc = 0
+    try { $out = [string](& $CurlExe @cargs 2>$null); $rc = $LASTEXITCODE } catch {}
     $f = $out.Split('|')
-    $code = '000'; $secs = ''; $eff = ''
+    $code = '000'; $secs = ''; $eff = ''; $got = 0
     if ($f.Count -ge 2) { $code = $f[0]; $secs = $f[1] }
-    if ($f.Count -ge 3) { $eff = $f[2] }
+    if ($f.Count -ge 3) { try { $got = [long]$f[2] } catch {} }
+    if ($f.Count -ge 4) { $eff = $f[3] }
     $body = ''
     try {
         if (Test-Path $tmp) {
@@ -3077,7 +3159,11 @@ function Diag-Fetch([string]$url, [string]$px) {
         $sec = ''
         try { $sec = ([double]::Parse($secs, $Invariant)).ToString('0.0', $Invariant) + 's' } catch {}
         $text = ('OK ' + $sec).Trim(); $color = 'Green'; $kind = 'ok'
-        if ($unfinished) { $text = 'SLOW (18s+ to load)'; $color = 'Yellow'; $kind = 'slow' }
+        if ($rc -eq 28) { $text = 'SLOW (18s+ to load)'; $color = 'Yellow'; $kind = 'slow' }
+        # broke off after a few KB: the browser would show nothing
+        if ($got -lt $StallBytes -and @(18, 28, 52, 55, 56, 92) -contains $rc) {
+            $text = 'STALLS after ' + [int]($got / 1024) + ' KB'; $color = 'Red'; $kind = 'stall'
+        }
     }
     return @{ Text = $text; Color = $color; Kind = $kind }
 }
@@ -3126,6 +3212,8 @@ function Run-Diag {
     Info 'What this means:' 'White'
     if (@('ok', 'slow') -notcontains $via['Google connectivity'].Kind) {
         Info '  * This proxy cannot reach normal HTTPS sites at all (dead, or HTTP-only). Press N for the next one.' 'Red'
+    } elseif (@($via.Values | Where-Object { $_.Kind -eq 'stall' }).Count -gt 0) {
+        Info '  * The data stops after the first few KB: this server is throttled on your line. Press N for the next one.' 'Red'
     } elseif ($via['YouTube home page'].Kind -eq 'blocked' -or $via['YouTube quick check'].Kind -eq 'blocked') {
         Info '  * YouTube / Google blocks this proxy IP (very common for free proxies). Press N for the next one.' 'Red'
     } elseif ($via['Arena home page'].Kind -eq 'blocked') {
@@ -3141,6 +3229,12 @@ function Run-Diag {
     if ($slowSeen) { Info '  * It is slow: pages can take a minute or more. Wait for them, or press N to try another one.' 'Yellow' }
     if ($direct['YouTube quick check'].Kind -eq 'ok') { Info '  * Note: your own connection already reaches YouTube without a proxy.' 'DarkGray' }
     if ($direct['Arena home page'].Kind -eq 'ok') { Info '  * Note: your own connection already reaches Arena without a proxy.' 'DarkGray' }
+    $xlog = @(Get-Content (Join-Path $WorkDir 'xray_session.log') -ErrorAction SilentlyContinue | Select-Object -Last 5)
+    if ($xlog.Count -gt 0) {
+        Write-Host ''
+        Info 'Last messages of the V2Ray engine (xray_session.log):' 'White'
+        foreach ($l in $xlog) { Write-Host ('  ' + $l) -ForegroundColor DarkGray }
+    }
 }
 
 # ---------------- CONNECTION INFO (shown for every proxy before the browser opens) ----------------
@@ -3186,13 +3280,13 @@ function Run-Info {
 
     # does it carry HTTPS traffic at all?
     $net = Diag-Fetch 'https://www.gstatic.com/generate_204' $px
-    $alive = $true; $slowPage = $false
+    $alive = $true; $slowPage = $false; $stalled = $false
     foreach ($st in $Sites) {
         $sr = Diag-Fetch $st.Root $px
         Write-Host ('Opens      : ' + (Fit-Text $st.Name 10)) -NoNewline
         Write-Host $sr.Text -ForegroundColor $sr.Color
         if ($sr.Kind -eq 'slow') { $slowPage = $true }
-        elseif ($sr.Kind -ne 'ok') { $alive = $false }
+        elseif ($sr.Kind -ne 'ok') { $alive = $false; if ($sr.Kind -eq 'stall') { $stalled = $true } }
     }
     Write-Host ('Internet   : ' + (Fit-Text 'Google' 10)) -NoNewline
     Write-Host $net.Text -ForegroundColor $net.Color
@@ -3272,7 +3366,8 @@ function Run-Info {
 
     Write-Host ''
     if (-not $alive) {
-        if ($net.Kind -eq 'ok') { Info ('[X] RESULT: this proxy reaches the internet but NOT ' + $SiteHost + ' (filtered or blocked through it) - useless for you.') 'Red' }
+        if ($stalled) { Info '[X] RESULT: the page stops after a few KB - this server is throttled on your line, nothing would load.' 'Red' }
+        elseif ($net.Kind -eq 'ok') { Info ('[X] RESULT: this proxy reaches the internet but NOT ' + $SiteHost + ' (filtered or blocked through it) - useless for you.') 'Red' }
         else { Info '[X] RESULT: this proxy did not carry an HTTPS request (it cannot even reach Google). Dead or blocked.' 'Red' }
         exit 1
     }
@@ -3281,6 +3376,7 @@ function Run-Info {
         exit 1
     }
     if ($slowPage -or ($mbit -ne $null -and $mbit -lt 0.5)) { Info '[!] RESULT: it works but is slow - pages may take a while to appear.' 'Yellow' }
+    elseif ($mbit -eq $null) { Info '[!] RESULT: the page answers but the download test failed - if pages do not load, try the next one.' 'Yellow' }
     else { Info '[OK] RESULT: the proxy carries HTTPS traffic.' 'Green' }
     exit 0
 }
@@ -3340,6 +3436,7 @@ function Get-SpeedKB($r) { if (-not $r) { return $null }; return $script:SpeedKB
 function Get-Replies($r) { if (-not $r) { return $null }; return $script:Replies[[string]$r.Url] }
 
 function Format-Speed([double]$kb) {
+    if ($kb -le 0) { return 'speed test failed' }
     if ($kb -ge 1024) { return (($kb / 1024).ToString('0.0', $Invariant) + ' MB/s') }
     return (([int]$kb).ToString() + ' KB/s')
 }
@@ -3355,10 +3452,10 @@ function ConvertTo-KBs([string]$curlOut) {
 }
 
 # 0 = close to the fastest one (or plenty: 250+ KB/s), 1 = usable,
-# 2 = not measured, 3 = much slower than the others
+# 2 = not measured, 3 = much slower than the others (or nothing downloaded)
 function Get-SpeedBand($r) {
     $k = Get-SpeedKB $r
-    if ($null -eq $k -or $k -lt 0) { if ($r.TooSlow) { return 3 }; return 2 }
+    if ($null -eq $k) { if ($r.TooSlow) { return 3 }; return 2 }
     if ($k -gt 0 -and $k -ge [Math]::Min($script:BestKB * 0.5, 250)) { return 0 }
     if ($k -gt 0 -and $k -ge [Math]::Min($script:BestKB * 0.2, 60)) { return 1 }
     return 3
@@ -3402,17 +3499,16 @@ function Measure-Speed([array]$Items) {
             $c = [string](& $curl -s -o NUL -w "%{http_code}" --connect-timeout 5 --max-time 6 -x $px -A $ua 'https://www.gstatic.com/generate_204' 2>$null)
             if ($c -eq '204') { $replies++ }
         }
-        $timedOut = $false
-        foreach ($u in @('https://speed.cloudflare.com/__down?bytes=400000', 'https://proof.ovh.net/files/1Mb.dat')) {
+        # two download sites, then the first one again: a single miss is often a fluke
+        foreach ($u in @('https://speed.cloudflare.com/__down?bytes=400000', 'https://proof.ovh.net/files/1Mb.dat', 'https://speed.cloudflare.com/__down?bytes=400000')) {
             $o = [string](& $curl -s -o NUL -w "%{http_code} %{size_download} %{time_starttransfer} %{time_total}" --connect-timeout 6 --max-time 8 -x $px -A $ua $u 2>$null)
             $rc = $LASTEXITCODE
             $f = $o.Split(' ')
             if ($f.Count -lt 4) { continue }
-            if ($rc -eq 28 -and [double]$f[1] -eq 0) { $timedOut = $true; continue }
-            if ($f[0] -eq '200' -and ($rc -eq 28 -or [double]$f[1] -ge 100000)) { return ('' + $replies + '|' + $o) }
+            if ($f[0] -eq '200' -and (($rc -eq 28 -and [double]$f[1] -gt 0) -or [double]$f[1] -ge 100000)) { return ('' + $replies + '|' + $o) }
         }
-        if ($timedOut) { return ('' + $replies + '|200 0 0 8') }
-        return ('' + $replies + '|')
+        # nothing could be downloaded: 0 KB/s, never ahead of a measured server
+        return ('' + $replies + '|200 0 0 8')
     }
     $pool = [RunspaceFactory]::CreateRunspacePool(1, 2)
     $pool.Open()
@@ -3444,6 +3540,7 @@ function Measure-Speed([array]$Items) {
         if ($kb -gt $script:BestKB) { $script:BestKB = $kb }
         $txt = 'speed unknown'; $col = 'Gray'
         if ($kb -ge 0) { $txt = Format-Speed $kb; $col = 'Green' }
+        if ($kb -eq 0) { $col = 'DarkYellow' }
         if ($kb -ge 0 -and $kb -lt $ComfortKBs) { $col = 'DarkYellow' }
         if ($null -ne $n -and $n -lt 3) { $txt = $txt + ', answered ' + $n + ' of 3'; $col = 'DarkYellow' }
         Write-Host ('    ' + (Get-ShowName $run.Item) + '  ->  ' + $txt) -ForegroundColor $col
@@ -4351,7 +4448,8 @@ function Find-V2Ray {
         foreach ($r in $res) { $Results[$r.Url] = $r }
         $n = @($Results.Values | Where-Object { Is-Proven $_ }).Count
         Send-Gui 'v2test' ($b + $part.Count) $limit $n
-        Info ('    Tested ' + ($b + $part.Count) + ' of ' + $limit + ' - working V2Ray servers: ' + $n) 'Gray'
+        $st = ''; if ($script:Stalled.Count -gt 0) { $st = '   (stalled after a few KB: ' + $script:Stalled.Count + ')' }
+        Info ('    Tested ' + ($b + $part.Count) + ' of ' + $limit + ' - working V2Ray servers: ' + $n + $st) 'Gray'
         if ($auto -and $res.Count -gt 0) {
             $pool += $res
             $script:FallbackPool += $res
@@ -4364,6 +4462,12 @@ function Find-V2Ray {
             if ($sel) { Finish-With $sel.Pick $cur $sel.Grade }
         }
         if ($script:StopRequested) { Info '    V2Ray test stopped by you.' 'Yellow'; break }
+        # many throttled ones and none that works yet: test the other reachable ones too
+        if (($b + $Batch) -ge $limit -and $limit -lt $ordered.Count -and $script:Stalled.Count -ge 5 -and
+            @($Results.Values | Where-Object { (Is-Proven $_) -and -not $script:BrowserFailed.ContainsKey($_.Url) }).Count -eq 0) {
+            $limit = $ordered.Count
+            Info ('[*] Many servers are throttled - testing the other reachable ones too (' + $limit + ' in all).') 'Yellow'
+        }
         if ($Enough -gt 0 -and ($b + $part.Count) -ge $Enough -and $n -gt 0) { break }
     }
     # only slow ones in all the V2Ray lists: use the best of them
@@ -4372,6 +4476,11 @@ function Find-V2Ray {
     if ($auto) { Select-WorkingV2Ray }
     Save-Found $false
     return $tested
+}
+
+function Show-StallNote {
+    if ($script:Stalled.Count -eq 0) { return }
+    Info ('[!] ' + $script:Stalled.Count + ' server(s) answered but stopped after a few KB (throttled on this line) - not used.') 'Yellow'
 }
 
 function Select-WorkingV2Ray {
@@ -4412,7 +4521,7 @@ function New-SessionConfigText($item, [string]$ip, [int]$port, [array]$ports) {
     $ob = @{ tag = 'out0'; protocol = 'freedom' }
     if ($item) { $ob = @{ tag = 'out0' }; foreach ($k in $item.Outbound.get_Keys()) { $ob[$k] = $item.Outbound[$k] } }
     return (ConvertTo-XJson @{
-        log = @{ loglevel = 'warning'; access = 'none' }
+        log = @{ loglevel = 'warning'; access = 'none'; error = (Join-Path $WorkDir 'xray_session.log') }
         stats = @{}
         policy = @{ system = @{ statsInboundUplink = $true; statsInboundDownlink = $true } }
         metrics = @{ listen = ('127.0.0.1:' + [int]$ports[2]) }
@@ -4425,6 +4534,7 @@ function New-SessionConfigText($item, [string]$ip, [int]$port, [array]$ports) {
 # HTTP/SOCKS proxy - with traffic counters; write the local addresses
 function Start-XraySession([string]$url) {
     Stop-XraySession
+    Remove-Item (Join-Path $WorkDir 'xray_session.log') -Force -ErrorAction SilentlyContinue
     $it = $null; $ip = ''; $port = 0; $scheme = 'socks5'
     if ($url -match '^xray://') {
         $it = Get-XrayItem ($url -replace '^xray://', '')
@@ -4619,7 +4729,7 @@ function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
 
 function Initialize-UiText {
     $script:UiText = @{
-        AppTitle    = 'Arena Proxy v8.1'
+        AppTitle    = 'Arena Proxy v8.2'
         VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
         Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
         QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u062f\u0631 \u0686\u0646\u062f \u062b\u0627\u0646\u06cc\u0647 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f\u060c \u062e\u0648\u062f\u0634 \u062c\u0633\u062a\u062c\u0648 \u0645\u06cc\u200c\u06a9\u0646\u062f.'
@@ -5394,14 +5504,15 @@ function Write-FirefoxPrefs([string]$dir, [string]$px) {
     $lines = @('user_pref("network.proxy.type", 1);',
         'user_pref("network.proxy.no_proxies_on", "localhost, 127.0.0.1");',
         'user_pref("network.proxy.socks_remote_dns", true);')
-    $h = $m.Groups[2].Value; $port = $m.Groups[3].Value
-    if ($m.Groups[1].Value -eq 'socks5') {
-        $lines += ('user_pref("network.proxy.socks", "' + $h + '");'), ('user_pref("network.proxy.socks_port", ' + $port + ');'),
-            'user_pref("network.proxy.socks_version", 5);'
-    } else {
-        $lines += ('user_pref("network.proxy.http", "' + $h + '");'), ('user_pref("network.proxy.http_port", ' + $port + ');'),
-            ('user_pref("network.proxy.ssl", "' + $h + '");'), ('user_pref("network.proxy.ssl_port", ' + $port + ');')
-    }
+    $socks = ''; $socksPort = 0; $web = ''; $webPort = 0
+    if ($m.Groups[1].Value -eq 'socks5') { $socks = $m.Groups[2].Value; $socksPort = $m.Groups[3].Value }
+    else { $web = $m.Groups[2].Value; $webPort = $m.Groups[3].Value }
+    # every kind is written: one left over from the last session would still be used
+    $lines += ('user_pref("network.proxy.socks", "' + $socks + '");'), ('user_pref("network.proxy.socks_port", ' + $socksPort + ');'),
+        'user_pref("network.proxy.socks_version", 5);', 'user_pref("network.proxy.socks5_remote_dns", true);',
+        ('user_pref("network.proxy.http", "' + $web + '");'), ('user_pref("network.proxy.http_port", ' + $webPort + ');'),
+        ('user_pref("network.proxy.ssl", "' + $web + '");'), ('user_pref("network.proxy.ssl_port", ' + $webPort + ');'),
+        'user_pref("network.proxy.share_proxy_settings", false);'
     $lines += 'user_pref("network.http.http3.enable", false);', 'user_pref("network.http.http3.enabled", false);',
         'user_pref("network.trr.mode", 5);', 'user_pref("media.peerconnection.ice.default_address_only", true);',
         'user_pref("media.peerconnection.ice.proxy_only_if_behind_proxy", true);'
@@ -6668,7 +6779,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v8.1: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.2: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
@@ -6856,14 +6967,20 @@ if ($script:FallbackPool.Count -gt 0) {
     foreach ($r in @($script:FallbackPool | Sort-Object -Property (@($byPage, $V2First) + $Ranking))) {
         if (-not $seenU.ContainsKey($r.Url)) { $seenU[$r.Url] = $true; $unique += $r }
     }
-    Write-Host ''
-    Info '[!] WARNING: no proxy passed the FULL strict test this time.' 'Yellow'
-    Info '[!] Launching the best reachable one anyway - if Cloudflare shows a' 'Yellow'
-    Info '[!] checkbox, tick it and WAIT. If it loops forever, answer N in' 'Yellow'
-    Info '[!] the launcher and it will try the next candidate proxy.' 'Yellow'
-    Finish-With $unique[0] $unique 'FALLBACK'
+    # never one that failed the browser or gave no page: only one whose page came
+    # without the title, or (Arena) a Cloudflare check a visible window may pass
+    $usable = @($unique | Where-Object { -not $script:BrowserFailed.ContainsKey($_.Url) -and ((Is-Proven $_) -or ($_.RootChallenge -and $SiteName -match 'Arena')) })
+    if ($usable.Count -gt 0) {
+        Write-Host ''
+        Info '[!] WARNING: no proxy passed the FULL strict test this time.' 'Yellow'
+        Info '[!] Launching the best candidate - if Cloudflare shows a checkbox,' 'Yellow'
+        Info '[!] tick it and WAIT. If pages do not load, answer N in the' 'Yellow'
+        Info '[!] launcher and it will try the next candidate proxy.' 'Yellow'
+        Finish-With $usable[0] $usable 'FALLBACK'
+    }
 }
 
 Write-Host ''
+Show-StallNote
 Info '[X] No working proxy found in any list this time.' 'Red'
 Exit-Search 1
