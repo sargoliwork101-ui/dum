@@ -5549,6 +5549,7 @@ function Connect-Proxy([string]$url, [array]$queue, [bool]$follow) {
     Remove-Item (Join-Path $WorkDir 'connect.txt'), (Join-Path $WorkDir 'connect_test.txt') -Force -ErrorAction SilentlyContinue
     $script:LblConn.Text = ($script:UiText.ConnStart -f (Format-Ltr $name))
     $script:LblInfo.Text = ''
+    $script:LblDetail.Text = ''   # what it said about the previous server
     Reset-Meter ''
     $engineArgs = @('-Mode', 'connect', '-Proxy', $url, '-ResultFile', (Join-Path $WorkDir 'connect.txt'))
     if ($keep) { $engineArgs += '-KeepLocal', $keep }
@@ -5755,6 +5756,7 @@ function Set-ConnIdle([string]$text) {
     $script:Connected = $false
     $script:LblConn.Text = $text
     $script:LblInfo.Text = ''
+    $script:LblDetail.Text = ''
     Reset-Meter ''
     $script:LocUntil = $null
     $script:Frm.Text = $script:UiText.AppTitle
