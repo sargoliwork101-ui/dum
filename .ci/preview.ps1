@@ -93,6 +93,12 @@ try {
     if (-not $p.WaitForExit(120000)) { Note 'scaled window did not finish - killed'; try { $p.Kill() } catch {} }
     Note ('scaled window exit code ' + $p.ExitCode)
     foreach ($l in @(Get-Content "$out\work\gui_error.txt" -ErrorAction SilentlyContinue)) { Note "gui_error: $l" }
+
+    # ---- 4) reopen the window while the browser is still connected ----
+    $env:PREVIEW_SHORT = 'restore'
+    $p = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList ($a.Replace('finder125.ps1', 'finder.ps1'))
+    if (-not $p.WaitForExit(60000)) { Note 'reopened window did not finish - killed'; try { $p.Kill() } catch {} }
+    Note ('reopened window exit code ' + $p.ExitCode)
     try { $stats.Kill() } catch {}
 }
 catch { Note ('HARNESS ERROR: ' + $_ + "`r`n" + $_.ScriptStackTrace) }

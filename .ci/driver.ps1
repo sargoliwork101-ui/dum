@@ -31,6 +31,12 @@ function script:State([string]$what) {
 function script:Press($button) { [void](Pump 1.2 $null); $button.PerformClick() }
 function script:Invoke-Preview {
     $go = Join-Path $env:PREVIEW_DIR 'go'
+    if ($env:PREVIEW_SHORT -eq 'restore') {
+        [void](Pump 4 $null)
+        Shot 'r-reopened'
+        State ('reopened while connected [' + $script:LblConn.Text + ']')
+        return
+    }
     if ($env:PREVIEW_SHORT) {
         Set-Content $go 1
         $script:BtnScan.PerformClick()
@@ -53,6 +59,15 @@ function script:Invoke-Preview {
     [void](Pump 20 { -not $script:SearchJob })
     Shot 'c-results'
     State 'results'
+    Add-Content $env:PREVIEW_LOG ('focus at start/after results: ' + $script:Frm.ActiveControl.GetType().Name)
+    [System.Windows.Forms.Clipboard]::SetText('-')
+    $script:Grid.Focus() | Out-Null
+    $script:Grid.CurrentCell = $script:Grid.Rows[1].Cells[4]
+    $script:Frm.Activate()
+    [System.Windows.Forms.SendKeys]::SendWait('^c')
+    [void](Pump 0.5 $null)
+    $clip = [System.Windows.Forms.Clipboard]::GetText()
+    Add-Content $env:PREVIEW_LOG ('copied row: ' + ($clip -replace "`t", ' | ') + '  (direction marks: ' + [regex]::Matches($clip, '[\u202A\u202C]').Count + ')')
     $script:BtnConnect.PerformClick()
     [void](Pump 30 { $script:Connected -and -not $script:ConnJob })
     [void](Pump 25 $null)
@@ -102,6 +117,17 @@ function script:Invoke-Preview {
     [void](Pump 20 { -not $script:SearchJob })
     Shot 'm-stopped'
     State 'after stop'
+    # cost of the custom drawing (the spinner repaints 25 times a second)
+    $bmp = New-Object System.Drawing.Bitmap(400, 200); $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+    foreach ($i in 0..59) { [void]$script:History.Add([double](500000 + 9000 * $i)) }
+    foreach ($item in @(@('Show-PowerButton', 146, 156), @('Show-MeterCard', 290, 156), @('Show-ProgressLine', 960, 4))) {
+        $script:PrgView = @{ On = $true; Marquee = $true; Value = 0; Max = 100 }
+        $rect = New-Object System.Drawing.Rectangle(0, 0, $item[1], $item[2])
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        for ($i = 0; $i -lt 200; $i++) { & $item[0] $gfx $rect }
+        Add-Content $env:PREVIEW_LOG ($item[0] + ': ' + [Math]::Round($sw.Elapsed.TotalMilliseconds / 200, 2) + ' ms')
+    }
+    $gfx.Dispose(); $bmp.Dispose()
     Add-Content $env:PREVIEW_LOG ('rows after stop: ' + $script:Grid.Rows.Count + ' saved tab: ' + $script:NavSaved.Text.Length)
     Add-Content $env:PREVIEW_LOG ('window errors: ' + (@($script:RtbLog.Text -split "`n" | Where-Object { $_ -match '\[window\]' }) -join ' / '))
 }

@@ -5667,6 +5667,7 @@ function Update-UiState {
         $tip = $u.QuickTip
         if ($state -eq 'search') { $tip = $u.StopTip } elseif ($state -eq 'on' -or $state -eq 'connecting') { $tip = $u.DisconnectTip }
         $script:Tips.SetToolTip($script:BtnPower, $tip)
+        $script:BtnPower.AccessibleName = $caption
         $script:BtnPower.Invalidate()
     }
 
@@ -6068,6 +6069,12 @@ function New-UiGrid([array]$columns, [string]$empty) {
     }
     $g.AccessibleDescription = $empty
     $g.Add_Paint({ param($src, $ev) try { Show-GridHint $src $ev.Graphics } catch {} })
+    $g.Add_KeyDown({ param($src, $ev)
+            if (-not $ev.Control -or $ev.KeyCode -ne 'C' -or -not $src.CurrentRow) { return }
+            $values = @(foreach ($cell in $src.CurrentRow.Cells) { $v = [string]$cell.Value; if ($v) { $v } })
+            try { [System.Windows.Forms.Clipboard]::SetText(($values -join "`t") -replace '[\u202A\u202C]', '') } catch {}
+            $ev.Handled = $true
+        })
     Set-DoubleBuffered $g
     return $g
 }
@@ -6551,6 +6558,7 @@ function Build-MainForm {
             $this.Activate()
             Set-Content -Path (Join-Path $WorkDir 'gui_ready.flag') -Value 'ready' -Encoding ASCII
             Invoke-UiAction { Load-SavedGrid; Load-Mine; Restore-Session }
+            $this.ActiveControl = $script:BtnPower
             $script:Timer.Start()
         })
     $frm.Add_FormClosing({ param($src, $ev)
