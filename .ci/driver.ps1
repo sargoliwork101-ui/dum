@@ -61,10 +61,10 @@ function script:Invoke-Preview {
     State 'results'
     Add-Content $env:PREVIEW_LOG ('focus at start/after results: ' + $script:Frm.ActiveControl.GetType().Name)
     [System.Windows.Forms.Clipboard]::SetText('-')
-    $script:Grid.Focus() | Out-Null
     $script:Grid.CurrentCell = $script:Grid.Rows[1].Cells[4]
-    $script:Frm.Activate()
-    [System.Windows.Forms.SendKeys]::SendWait('^c')
+    $keyDown = [System.Windows.Forms.Control].GetMethod('OnKeyDown', [System.Reflection.BindingFlags]'Instance, NonPublic')
+    [void]$keyDown.Invoke($script:Grid, [object[]]@(New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]'Control, C')))
+    Add-Content $env:PREVIEW_LOG ('main button has the focus: ' + ($script:Frm.ActiveControl -eq $script:BtnPower))
     [void](Pump 0.5 $null)
     $clip = [System.Windows.Forms.Clipboard]::GetText()
     Add-Content $env:PREVIEW_LOG ('copied row: ' + ($clip -replace "`t", ' | ') + '  (direction marks: ' + [regex]::Matches($clip, '[\u202A\u202C]').Count + ')')
