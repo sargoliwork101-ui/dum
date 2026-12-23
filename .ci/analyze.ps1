@@ -1,7 +1,7 @@
 # Temporary: measures every server the search called "working".
 param($Lib, $Work, $Curl, $Save, $ChromeExe, $List, $Report)
 $rep = $Report
-function R($s) { Add-Content -Path $rep -Value ([string]$s) -Encoding UTF8 }
+function Rep($s) { Add-Content -Path $rep -Value ([string]$s) -Encoding UTF8 }
 . $Lib -WorkDir $Work -CurlPath $Curl -SaveFile $Save -Exclude 'IR,CN,KP' -TestSite 'YOUTUBE' -Browser $ChromeExe -ResultFile "$Work\an_res.txt" -CacheFile "$Work\an_cache.txt"
 try {
     $rows = @()
@@ -12,11 +12,11 @@ try {
         $it = ConvertFrom-ShareLink $f[7] ($id.EndsWith('-f'))
         if ($it) { $it.Id = $id; $script:XrayMap[$id] = $it; $rows += New-Object PSObject -Property @{ Id = $id; Label = $it.Label; Cat = $f[1]; Ping = $f[2]; Status = $f[6] } }
     }
-    R ('working servers in the list: ' + $rows.Count)
+    Rep ('working servers in the list: ' + $rows.Count)
     $rows = @($rows | Select-Object -First 30)
     if ($rows.Count -eq 0) { return }
     Confirm-XrayPool @($rows | ForEach-Object { $_.Id })
-    R ('local ports opened: ' + $script:XrayPorts.Count)
+    Rep ('local ports opened: ' + $script:XrayPorts.Count)
 
     $measure = {
         param($curl, $px)
@@ -32,7 +32,7 @@ try {
         return ("g204=$g/3 range64k=[$range rc=$r1] ytfull=[$full rc=$r2] 1MB=[$big rc=$r3] parallel=$okPar/8 rc=$r4")
     }
     for ($round = 1; $round -le 2; $round++) {
-        R ('--- round ' + $round + ' at ' + (Get-Date).ToUniversalTime().ToString('HH:mm:ss'))
+        Rep ('--- round ' + $round + ' at ' + (Get-Date).ToUniversalTime().ToString('HH:mm:ss'))
         $pool = [RunspaceFactory]::CreateRunspacePool(1, 6); $pool.Open()
         $runs = @()
         foreach ($r in $rows) {
@@ -45,13 +45,13 @@ try {
         foreach ($run in $runs) {
             $o = ''; try { $o = [string](@($run.PS.EndInvoke($run.A))[0]) } catch { $o = "error $_" }
             $run.PS.Dispose()
-            R ('{0,-9} {1,5}ms {2,-22} {3} | {4}' -f $run.Row.Cat, $run.Row.Ping, $run.Row.Status, $run.Row.Label, $o)
+            Rep ('{0,-9} {1,5}ms {2,-22} {3} | {4}' -f $run.Row.Cat, $run.Row.Ping, $run.Row.Status, $run.Row.Label, $o)
         }
         $pool.Close()
         if ($round -eq 1) { Start-Sleep -Seconds 90 }
     }
 
-    R '--- headless chrome youtube through the first 8'
+    Rep '--- headless chrome youtube through the first 8'
     foreach ($r in @($rows | Select-Object -First 8)) {
         if (-not $script:XrayPorts.ContainsKey($r.Id)) { continue }
         $id = 'ci' + [guid]::NewGuid().ToString('N').Substring(0, 8)
@@ -65,8 +65,8 @@ try {
         Start-Sleep -Milliseconds 500
         $d = ''; try { $d = [IO.File]::ReadAllText($dom) } catch {}
         $jd = Judge-Dom $d $Sites[0]
-        R ('{0} -> len={1} t={2:0}s title="{3}" {4} judge={5} ({6})' -f $r.Label, $d.Length, $sw.Elapsed.TotalSeconds, [regex]::Match($d, '(?i)<title>([^<]*)').Groups[1].Value, [regex]::Match($d, 'ERR_[A-Z0-9_]+').Value, $jd[0], $jd[1])
+        Rep ('{0} -> len={1} t={2:0}s title="{3}" {4} judge={5} ({6})' -f $r.Label, $d.Length, $sw.Elapsed.TotalSeconds, [regex]::Match($d, '(?i)<title>([^<]*)').Groups[1].Value, [regex]::Match($d, 'ERR_[A-Z0-9_]+').Value, $jd[0], $jd[1])
         Remove-Item $tp, $dom, $er -Recurse -Force -ErrorAction SilentlyContinue
     }
     Stop-XrayPool
-} catch { R ('analysis error: ' + $_ + ' ' + $_.ScriptStackTrace) }
+} catch { Rep ('analysis error: ' + $_ + ' ' + $_.ScriptStackTrace) }

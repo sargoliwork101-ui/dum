@@ -43,6 +43,7 @@ try {
     function Run-Mode([string]$name, [hashtable]$params, [int]$timeoutSec) {
         $gl = "$out\$name.gui.log"
         $params['WorkDir'] = $work; $params['CurlPath'] = $curl; $params['SaveFile'] = "$app\Arena-Saved-Proxies.txt"
+        if ($params.ContainsKey('SaveFile2')) { $params['SaveFile'] = $params['SaveFile2']; $params.Remove('SaveFile2') }
         $params['ForGui'] = $true; $params['GuiLog'] = $gl
         $lit = @($params.Keys | ForEach-Object {
                 $v = $params[$_]
@@ -133,6 +134,35 @@ exit `$rc
         }
         Run-Mode 'stopv2' @{ Mode = 'stopv2' } 60
     }
+
+    # a server whose connections freeze after ~14 KB (graylisted address)
+    Note '===== frozen-server simulation'
+    $link = ''
+    foreach ($l in @(Get-Content "$out\search.gui.log.list" -Encoding UTF8)) { $f = $l -split "`t"; if ($f.Count -ge 8 -and $f[7] -match '^vless://[^@]+@(\d+\.\d+\.\d+\.\d+):(\d+)\?') { $link = $f[7]; $ip = $matches[1]; $pt = [int]$matches[2]; break } }
+    if ($link) {
+        Add-Content -Path "$env:SystemRoot\System32\drivers\etc\hosts" -Value "`r`n127.0.0.1 frozen.test" -Encoding ASCII
+        $rp = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$ws\.ci\throttle.ps1`" -Port 40443 -Target $ip -TargetPort $pt -Limit 14000" -PassThru -NoNewWindow
+        Start-Sleep -Seconds 5
+        $app2 = Join-Path $out 'app2'
+        New-Item -ItemType Directory -Force -Path $app2 | Out-Null
+        Copy-Item "$ws\Arena-Chrome-Proxy.bat" $app2
+        $frozen = $link -replace '@[^:/?]+:\d+', '@frozen.test:40443'
+        Set-Content -Path "$app2\Arena-My-Configs.txt" -Value $frozen -Encoding ASCII
+        $env:ARENA_SELF = "$app2\Arena-Chrome-Proxy.bat"
+        Run-Mode 'fz-quick' @{ Mode = 'quick'; ResultFile = "$work\fz_best.txt"; CacheFile = "$work\fz_cache.txt"; Browser = $chrome; TestSite = 'YOUTUBE'; Exclude = 'IR,CN,KP'; SaveFile2 = "$app2\Arena-Saved-Proxies.txt" } 300
+        $fzBest = [string]@(Get-Content "$work\fz_best.txt" -ErrorAction SilentlyContinue)[0]
+        Note ('frozen server chosen: ' + $fzBest)
+        if ($fzBest) {
+            Run-Mode 'fz-connect' @{ Mode = 'connect'; Proxy = $fzBest; ResultFile = "$work\connect.txt"; SaveFile2 = "$app2\Arena-Saved-Proxies.txt" } 120
+            $px = [string]@(Get-Content "$work\connect.txt" -ErrorAction SilentlyContinue)[0]
+            $tpx = [string]@(Get-Content "$work\connect_test.txt" -ErrorAction SilentlyContinue)[0]
+            Run-Mode 'fz-info' @{ Mode = 'info'; Proxy = $tpx; Exclude = 'IR,CN,KP'; Source = $fzBest; TestSite = 'YOUTUBE' } 200
+            Note ('frozen session chrome youtube -> ' + (Test-Page 'https://www.youtube.com/' $px 45))
+            Run-Mode 'fz-stop' @{ Mode = 'stopv2' } 60
+        }
+        $env:ARENA_SELF = "$app\Arena-Chrome-Proxy.bat"
+        try { $rp.Kill() } catch {}
+    } else { Note 'no plain vless server for the simulation' }
 
     # every server the search called working, measured more carefully
     Note '===== analysis of the working servers'
