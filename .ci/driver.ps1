@@ -24,29 +24,73 @@ function script:Shot([string]$name) {
     $bmp.Dispose()
     Add-Content $env:PREVIEW_LOG ('shot ' + $name + ' ' + $r.Width + 'x' + $r.Height)
 }
+function script:State([string]$what) {
+    Add-Content $env:PREVIEW_LOG ($what + ': power=' + $script:PowerState + ' connected=' + $script:Connected + ' search=' + [bool]$script:SearchJob +
+        ' anim=' + $script:AnimTimer.Enabled + ' works=' + $script:BtnWorks.Visible + ' disconnectBtn=' + $script:BtnDisconnect.Visible)
+}
+function script:Press($button) { [void](Pump 1.2 $null); $button.PerformClick() }
 function script:Invoke-Preview {
+    $go = Join-Path $env:PREVIEW_DIR 'go'
     Shot 'a-start'
+    State 'start'
     $script:BtnScan.PerformClick()
     [void](Pump 20 { $script:Grid.Rows.Count -ge 6 -and $script:LblStatus.Text -match '60' })
     Shot 'b-searching'
-    Set-Content (Join-Path $env:PREVIEW_DIR 'go') 1
+    State 'searching'
+    Set-Content $go 1
     [void](Pump 20 { -not $script:SearchJob })
     Shot 'c-results'
+    State 'results'
     $script:BtnConnect.PerformClick()
     [void](Pump 30 { $script:Connected -and -not $script:ConnJob })
-    [void](Pump 14 $null)
+    [void](Pump 25 $null)
     Shot 'd-connected'
-    $script:Tabs.SelectedTab = $script:TabSaved; Shot 'e-saved'
-    $script:Tabs.SelectedTab = $script:TabMine; Shot 'f-mine'
-    $script:Tabs.SelectedTab = $script:TabSettings; Shot 'g-settings'
-    $script:Tabs.SelectedTab = $script:TabLog; Shot 'h-log'
-    $script:Tabs.SelectedTab = $script:TabResults
+    State 'connected'
+    Show-Page 'saved'; Shot 'e-saved'
+    Show-Page 'mine'; Shot 'f-mine'
+    Show-Page 'settings'; Shot 'g-settings'
+    Show-Page 'log'; Shot 'h-log'
+    Show-Page 'results'
     $script:LblBanner.Visible = $true
+    $old = $script:Frm.Size
     $script:Frm.Size = $script:Frm.MinimumSize
     Shot 'i-minimum'
-    $script:BtnDisconnect.PerformClick()
+    $script:LblBanner.Visible = $false
+    $script:Frm.WindowState = 'Maximized'
+    Shot 'j-maximized'
+    $script:Frm.WindowState = 'Normal'
+    $script:Frm.Size = $old
+
+    # a scan while connected: the round button stops, disconnect gets its own button
+    Remove-Item $go -Force
+    $script:BtnScan.PerformClick()
+    [void](Pump 20 { $script:LblStatus.Text -match '60' })
+    Shot 'k-connected-searching'
+    State 'connected+searching'
+    Set-Content $go 1
+    [void](Pump 20 { -not $script:SearchJob })
+
+    # round button: disconnect, quick connect, disconnect, search, stop
+    Press $script:BtnPower
     [void](Pump 1 $null)
-    Add-Content $env:PREVIEW_LOG ('after disconnect: ' + $script:LblConn.Text)
+    Shot 'l-disconnected'
+    State ('after disconnect [' + $script:LblConn.Text.Length + ' chars]')
+    Press $script:BtnPower
+    [void](Pump 30 { $script:Connected -and -not $script:ConnJob })
+    State 'quick connect from the round button'
+    Press $script:BtnPower
+    State 'disconnect again'
+    Remove-Item $go -Force
+    Press $script:BtnPower
+    [void](Pump 4 $null)
+    State 'quick search running'
+    $script:BtnPower.PerformClick()   # a quick second click must be ignored
+    State 'after double click'
+    Press $script:BtnPower
+    [void](Pump 20 { -not $script:SearchJob })
+    Shot 'm-stopped'
+    State 'after stop'
+    Add-Content $env:PREVIEW_LOG ('rows after stop: ' + $script:Grid.Rows.Count + ' saved tab: ' + $script:NavSaved.Text.Length)
     Add-Content $env:PREVIEW_LOG ('window errors: ' + (@($script:RtbLog.Text -split "`n" | Where-Object { $_ -match '\[window\]' }) -join ' / '))
 }
 $script:Frm.TopMost = $true

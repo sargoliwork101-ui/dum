@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v8.0 (window + V2Ray + Quick Connect + Deep Scan + Location)
+title Arena.ai - Auto Proxy v8.1 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,10 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v8.0 WINDOW: everything now has buttons in one window (Persian):
+rem  - NEW v8.1 LOOK: a round main button (connect / stop / disconnect), a
+rem      live speed graph, colored quality labels; the tables, which stayed
+rem      hidden in v8.0, are visible again.
+rem  - v8.0 WINDOW: everything now has buttons in one window (Persian):
 rem      connect buttons, a table of found servers, the saved list, your own
 rem      V2Ray links, settings, live traffic and a log. This black window only
 rem      starts it and closes. Old text menu: run this file with "menu".
@@ -338,7 +341,7 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
-rem ---------------- The window (v8.0) ----------------
+rem ---------------- The window (v8.1) ----------------
 rem "Arena-Chrome-Proxy.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
@@ -376,7 +379,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.0%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.1%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -4607,7 +4610,7 @@ function Run-Meter([bool]$browsing) {
 }
 
 # ============================================================================
-#  v8.0 WINDOW INTERFACE (-Mode gui)
+#  v8.1 WINDOW INTERFACE (-Mode gui)
 #  The buttons start the same engine modes as the text menu, each one as a
 #  hidden child process; a timer reads what they print. Persian texts are
 #  written as \uXXXX so this file stays plain ASCII.
@@ -4616,7 +4619,7 @@ function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
 
 function Initialize-UiText {
     $script:UiText = @{
-        AppTitle    = 'Arena Proxy v8.0'
+        AppTitle    = 'Arena Proxy v8.1'
         VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
         Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
         QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u062f\u0631 \u0686\u0646\u062f \u062b\u0627\u0646\u06cc\u0647 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f\u060c \u062e\u0648\u062f\u0634 \u062c\u0633\u062a\u062c\u0648 \u0645\u06cc\u200c\u06a9\u0646\u062f.'
@@ -4630,9 +4633,18 @@ function Initialize-UiText {
         DeepTip     = Tx '\u0647\u0645\u0647\u200c\u06cc \u067e\u0631\u0648\u06a9\u0633\u06cc\u200c\u0647\u0627 \u062a\u0633\u062a \u0645\u06cc\u200c\u0634\u0648\u0646\u062f\u061b \u0645\u0645\u06a9\u0646 \u0627\u0633\u062a \u06f2\u06f0 \u062a\u0627 \u06f6\u06f0 \u062f\u0642\u06cc\u0642\u0647 \u06cc\u0627 \u0628\u06cc\u0634\u062a\u0631 \u0637\u0648\u0644 \u0628\u06a9\u0634\u062f.'
         TestSaved   = Tx '\u062a\u0633\u062a \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647\u200c\u0647\u0627'  # Test saved
         TestSavedTip = Tx '\u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u062f\u0648\u0628\u0627\u0631\u0647 \u062a\u0633\u062a \u0645\u06cc\u200c\u0634\u0648\u0646\u062f \u0648 \u0645\u06cc\u200c\u0634\u0648\u062f \u062e\u0631\u0627\u0628\u200c\u0647\u0627 \u0631\u0627 \u062d\u0630\u0641 \u06a9\u0631\u062f.'
-        Site        = Tx '\u0633\u0627\u06cc\u062a:'  # Site
-        Browser     = Tx '\u0645\u0631\u0648\u0631\u06af\u0631:'  # Browser
-        Ready       = Tx '\u0622\u0645\u0627\u062f\u0647. \u0628\u0631\u0627\u06cc \u0634\u0631\u0648\u0639 \u00ab\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'  # Ready
+        Site        = Tx '\u0633\u0627\u06cc\u062a'  # Site
+        Browser     = Tx '\u0645\u0631\u0648\u0631\u06af\u0631'  # Browser
+        Ready       = Tx '\u0622\u0645\u0627\u062f\u0647. \u0628\u0631\u0627\u06cc \u0634\u0631\u0648\u0639\u060c \u062f\u06a9\u0645\u0647\u200c\u06cc \u06af\u0631\u062f \u00ab\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'  # Ready
+        ChipIdle    = Tx '\u0622\u0645\u0627\u062f\u0647'
+        ChipSearch  = Tx '\u062f\u0631 \u062d\u0627\u0644 \u062c\u0633\u062a\u062c\u0648'
+        ChipConnect = Tx '\u062f\u0631 \u062d\u0627\u0644 \u0627\u062a\u0635\u0627\u0644'
+        ChipOn      = Tx '\u0645\u062a\u0635\u0644'
+        CancelConn  = Tx '\u0644\u063a\u0648'
+        SpeedTitle  = Tx '\u062f\u0627\u0646\u0644\u0648\u062f'
+        MeterSub    = Tx '\u0622\u067e\u0644\u0648\u062f {0}     \u062f\u0631\u06cc\u0627\u0641\u062a\u200c\u0634\u062f\u0647 {1}'
+        EmptyResults = Tx '\u0647\u0646\u0648\u0632 \u0646\u062a\u06cc\u062c\u0647\u200c\u0627\u06cc \u0646\u06cc\u0633\u062a.\n\u0628\u0631\u0627\u06cc \u062f\u06cc\u062f\u0646 \u0641\u0647\u0631\u0633\u062a \u0633\u0631\u0648\u0631\u0647\u0627 \u00ab\u0627\u0633\u06a9\u0646\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'
+        EmptySaved  = Tx '\u0647\u0646\u0648\u0632 \u0633\u0631\u0648\u0631\u06cc \u0630\u062e\u06cc\u0631\u0647 \u0646\u0634\u062f\u0647 \u0627\u0633\u062a.\n\u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u0633\u0627\u0644\u0645 \u0628\u0639\u062f \u0627\u0632 \u0647\u0631 \u062c\u0633\u062a\u062c\u0648 \u062e\u0648\u062f\u06a9\u0627\u0631 \u0627\u06cc\u0646\u062c\u0627 \u0630\u062e\u06cc\u0631\u0647 \u0645\u06cc\u200c\u0634\u0648\u0646\u062f.'
         Starting    = Tx '\u062f\u0631 \u062d\u0627\u0644 \u0634\u0631\u0648\u0639...'
         Stop        = Tx '\u062a\u0648\u0642\u0641'  # Stop
         StopTip     = Tx '\u062c\u0633\u062a\u062c\u0648 \u062a\u0645\u0627\u0645 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u0622\u0646\u0686\u0647 \u062a\u0627 \u062d\u0627\u0644\u0627 \u067e\u06cc\u062f\u0627 \u0634\u062f\u0647 \u0646\u0634\u0627\u0646 \u062f\u0627\u062f\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f.'
@@ -4684,16 +4696,15 @@ function Initialize-UiText {
         NotConn     = Tx '\u0645\u062a\u0635\u0644 \u0646\u06cc\u0633\u062a.'
         ConnStart   = Tx '\u062f\u0631 \u062d\u0627\u0644 \u0631\u0627\u0647\u200c\u0627\u0646\u062f\u0627\u0632\u06cc {0} ...'
         ConnCheck   = Tx '\u0628\u0631\u0631\u0633\u06cc \u0627\u062a\u0635\u0627\u0644 {0} (\u062a\u0627 \u062d\u062f\u0648\u062f \u06f3\u06f0 \u062b\u0627\u0646\u06cc\u0647)...'
-        Connected   = Tx '\u0645\u062a\u0635\u0644: {0}'
+        Connected   = '{0}'
         BrowserOpened = Tx '{0} \u0628\u0627\u0632 \u0634\u062f. \u0627\u06af\u0631 Cloudflare \u06a9\u0627\u062f\u0631 \u062a\u0623\u06cc\u06cc\u062f \u0646\u0634\u0627\u0646 \u062f\u0627\u062f\u060c \u062a\u06cc\u06a9 \u0628\u0632\u0646\u06cc\u062f \u0648 \u0635\u0628\u0631 \u06a9\u0646\u06cc\u062f.'
         Lost        = Tx '\u0627\u062a\u0635\u0627\u0644 \u0642\u0637\u0639 \u0634\u062f (\u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0633\u062a\u0647 \u0634\u062f \u06cc\u0627 \u0645\u0648\u062a\u0648\u0631 \u0645\u062a\u0648\u0642\u0641 \u0634\u062f).'
-        Meter       = Tx '\u062f\u0627\u0646\u0644\u0648\u062f {0}    \u0622\u067e\u0644\u0648\u062f {1}    \u062f\u0631\u06cc\u0627\u0641\u062a\u200c\u0634\u062f\u0647 {2}    {3}'
         MWait       = Tx '\u0645\u0646\u062a\u0638\u0631 \u062f\u0627\u062f\u0647...'
-        MNothing    = Tx '\u0647\u06cc\u0686 \u062f\u0627\u062f\u0647\u200c\u0627\u06cc \u0646\u0631\u0633\u06cc\u062f\u0647! \u0627\u062d\u062a\u0645\u0627\u0644\u0627 \u0627\u06cc\u0646 \u0633\u0631\u0648\u0631 \u06a9\u0627\u0631 \u0646\u0645\u06cc\u200c\u06a9\u0646\u062f (\u00ab\u0628\u0639\u062f\u06cc\u00bb).'
+        MNothing    = Tx '\u062f\u0627\u062f\u0647\u200c\u0627\u06cc \u0646\u0631\u0633\u06cc\u062f\u0647! \u00ab\u0628\u0639\u062f\u06cc\u00bb \u0631\u0627 \u0627\u0645\u062a\u062d\u0627\u0646 \u06a9\u0646\u06cc\u062f.'
         MFlow       = Tx '\u062f\u0627\u062f\u0647 \u062f\u0631 \u062d\u0627\u0644 \u0631\u0633\u06cc\u062f\u0646 \u0627\u0633\u062a'
         MQuiet      = Tx '\u0641\u0639\u0644\u0627 \u0633\u0627\u06a9\u062a'
         MQuietFor   = Tx '\u0633\u0627\u06a9\u062a \u0627\u0632 {0} \u062b\u0627\u0646\u06cc\u0647 \u067e\u06cc\u0634'
-        NoMeter     = Tx '\u0622\u0645\u0627\u0631 \u0644\u062d\u0638\u0647\u200c\u0627\u06cc \u0628\u0631\u0627\u06cc \u0627\u06cc\u0646 \u0627\u062a\u0635\u0627\u0644 \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a (\u0645\u0648\u062a\u0648\u0631 V2Ray \u062f\u0627\u0646\u0644\u0648\u062f \u0646\u0634\u062f\u0647).'
+        NoMeter     = Tx '\u0622\u0645\u0627\u0631 \u0632\u0646\u062f\u0647 \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a'
         Works       = Tx '\u06a9\u0627\u0631 \u0645\u06cc\u200c\u06a9\u0646\u062f'  # Y
         WorksTip    = Tx '\u0627\u06cc\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0641\u0639\u0647\u200c\u06cc \u0628\u0639\u062f \u0627\u0648\u0644 \u0627\u0645\u062a\u062d\u0627\u0646 \u0645\u06cc\u200c\u0634\u0648\u062f.'
         Next        = Tx '\u0628\u0639\u062f\u06cc'  # N
@@ -4742,7 +4753,7 @@ function Initialize-UiText {
         AlreadyOpen = Tx '\u0628\u0631\u0646\u0627\u0645\u0647 \u0627\u0632 \u0642\u0628\u0644 \u0628\u0627\u0632 \u0627\u0633\u062a.'
         TextMenu    = Tx '\u0645\u0646\u0648\u06cc \u0645\u062a\u0646\u06cc \u0642\u062f\u06cc\u0645\u06cc'  # old text menu
         TextMenuTip = Tx '\u067e\u0646\u062c\u0631\u0647 \u0628\u0633\u062a\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u0647\u0645\u0627\u0646 \u0645\u0646\u0648\u06cc \u0645\u062a\u0646\u06cc \u0646\u0633\u062e\u0647\u200c\u06cc \u0642\u0628\u0644 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f.'
-        ConnRunning = Tx '\u0645\u062a\u0635\u0644 (\u0627\u0632 \u0642\u0628\u0644): {0}'
+        ConnRunning = '{0}'
         InfoLine    = Tx '\u0645\u062d\u0644 \u062e\u0631\u0648\u062c: {0}     \u067e\u06cc\u0646\u06af: {1}     \u0633\u0631\u0639\u062a: {2}'
         NotMeasured = Tx '\u0627\u0646\u062f\u0627\u0632\u0647\u200c\u06af\u06cc\u0631\u06cc \u0646\u0634\u062f'
         SReal       = Tx '\u0635\u0641\u062d\u0647\u200c\u06cc \u0648\u0627\u0642\u0639\u06cc \u0628\u0627\u0632 \u0634\u062f'
@@ -4779,7 +4790,7 @@ function Get-UiInfo([string]$line) {
     if (-not $m.Success) { return $line }
     $speed = $m.Groups[3].Value.Trim()
     if ($speed -eq 'not measured') { $speed = $script:UiText.NotMeasured }
-    return ($script:UiText.InfoLine -f $m.Groups[1].Value.Trim(), $m.Groups[2].Value.Trim(), $speed)
+    return ($script:UiText.InfoLine -f (Format-Ltr $m.Groups[1].Value.Trim()), (Format-Ltr $m.Groups[2].Value.Trim()), (Format-Ltr $speed))
 }
 
 # ---------------- small helpers ----------------
@@ -4950,16 +4961,15 @@ function Stop-ArenaWindows {
 function Set-UiStatus([string]$text) { $script:LblStatus.Text = $text }
 
 function Set-UiProgress([int]$value, [int]$max) {
-    $bar = $script:Prg
-    if ($max -le 0) { $bar.Style = 'Marquee'; return }
-    $bar.Style = 'Blocks'
-    $bar.Maximum = $max
-    $bar.Value = [Math]::Max(0, [Math]::Min($value, $max))
+    if ($max -le 0) { $script:PrgView = @{ On = $true; Marquee = $true; Value = 0; Max = 100 } }
+    else { $script:PrgView = @{ On = $true; Marquee = $false; Value = [Math]::Max(0, [Math]::Min($value, $max)); Max = $max } }
+    $script:Prg.Invalidate()
+    Update-UiAnimation
 }
 function Clear-UiProgress {
-    $script:Prg.Style = 'Blocks'
-    $script:Prg.Maximum = 100
-    $script:Prg.Value = 0
+    $script:PrgView = @{ On = $false; Marquee = $false; Value = 0; Max = 100 }
+    $script:Prg.Invalidate()
+    Update-UiAnimation
 }
 
 # ---------------- results table ----------------
@@ -4975,24 +4985,33 @@ function Get-CatText([string]$cat) {
     return $script:UiText.CatLive
 }
 
-function Get-CatBack([string]$cat) {
+# badge colors (background, text) of the quality column
+function Get-CatColors([string]$cat) {
     switch ($cat) {
-        'VERIFIED' { return [System.Drawing.Color]::FromArgb(211, 242, 211) }
-        'EXCELLENT' { return [System.Drawing.Color]::FromArgb(218, 244, 248) }
-        'GOOD' { return [System.Drawing.Color]::FromArgb(228, 238, 253) }
-        'USABLE' { return [System.Drawing.Color]::FromArgb(255, 245, 212) }
-        'BLOCKED' { return [System.Drawing.Color]::FromArgb(252, 228, 228) }
-        'DEAD' { return [System.Drawing.Color]::FromArgb(238, 238, 238) }
+        'VERIFIED' { return @((New-UiColor 209 250 229), (New-UiColor 6 118 71)) }
+        'EXCELLENT' { return @((New-UiColor 207 250 254), (New-UiColor 14 116 144)) }
+        'GOOD' { return @((New-UiColor 219 234 254), (New-UiColor 29 78 216)) }
+        'USABLE' { return @((New-UiColor 254 243 199), (New-UiColor 161 72 9)) }
+        'BLOCKED' { return @((New-UiColor 254 226 226), (New-UiColor 185 28 28)) }
+        'DEAD' { return @((New-UiColor 238 240 244), (New-UiColor 107 114 128)) }
     }
-    return [System.Drawing.Color]::FromArgb(232, 248, 232)
+    return @((New-UiColor 220 252 231), (New-UiColor 21 128 61))
+}
+
+function Get-PingColor([int]$ping) {
+    if ($ping -le 0 -or $ping -ge 99999) { return $script:Look.Muted }
+    if ($ping -lt 150) { return (New-UiColor 21 128 61) }
+    if ($ping -lt 350) { return (New-UiColor 180 83 9) }
+    return (New-UiColor 185 28 28)
 }
 
 function Add-ResultRow([string]$url, [string]$cat, [int]$ping, [string]$country, [string]$name, [string]$status, [string]$link) {
     if (-not $url) { return }
-    $i = $script:Grid.Rows.Add('', (Get-CatText $cat), $ping, $country, $name, (Get-UiStatus $status))
+    $i = $script:Grid.Rows.Add('', (Get-CatText $cat), $ping, (Format-Ltr $country), (Format-Ltr $name), (Get-UiStatus $status))
     $row = $script:Grid.Rows[$i]
     $row.Tag = $url
-    $row.DefaultCellStyle.BackColor = Get-CatBack $cat
+    $row.Cells[2].Style.ForeColor = Get-PingColor $ping
+    if ($cat -eq 'DEAD' -or $cat -eq 'BLOCKED') { $row.DefaultCellStyle.ForeColor = $script:Look.Muted }
     $script:Rows[$url] = New-Object PSObject -Property @{ Cat = $cat; Link = $link; Name = $name }
 }
 
@@ -5020,7 +5039,10 @@ function Set-BestRow([string]$url) {
     foreach ($row in $script:Grid.Rows) {
         if ([string]$row.Tag -ne $url) { continue }
         $row.Cells[0].Value = [string][char]0x25CF
+        $row.Cells[0].Style.ForeColor = $script:Look.Green
+        $row.Cells[0].Style.SelectionForeColor = $script:Look.Green
         $row.DefaultCellStyle.Font = $script:FontBold
+        $row.DefaultCellStyle.BackColor = New-UiColor 236 253 243
         try { $script:Grid.CurrentCell = $row.Cells[1] } catch {}
         return
     }
@@ -5078,12 +5100,13 @@ function Load-SavedGrid {
         if ($it.Link) { $name = Get-SavedLabel $it ($n -le 300) }
         $ping = [string]$it.Ping + ' ms'
         if ($it.Ping -ge 99999) { $ping = 'x' }
-        $i = $script:GridSaved.Rows.Add($ping, $it.Cc, $it.Date, $name)
+        $i = $script:GridSaved.Rows.Add((Format-Ltr $ping), $it.Cc, (Format-Ltr $it.Date), (Format-Ltr $name))
         $script:GridSaved.Rows[$i].Tag = $it.Url
-        if ($it.Ping -ge 99999) { $script:GridSaved.Rows[$i].DefaultCellStyle.ForeColor = [System.Drawing.Color]::Gray }
+        $script:GridSaved.Rows[$i].Cells[0].Style.ForeColor = Get-PingColor ([int]$it.Ping)
+        if ($it.Ping -ge 99999) { $script:GridSaved.Rows[$i].DefaultCellStyle.ForeColor = $script:Look.Muted }
         $script:SavedRows[$it.Url] = $it
     }
-    $script:TabSaved.Text = ($script:UiText.TabSaved -f $items.Count)
+    $script:NavSaved.Text = ($script:UiText.TabSaved -f $items.Count)
 }
 
 function Connect-Saved {
@@ -5147,7 +5170,7 @@ function Start-Search([string]$searchMode) {
     $script:BtnStop.Text = $script:UiText.Stop
     Set-UiStatus $script:UiText.Starting
     Set-UiProgress 0 0
-    $script:Tabs.SelectedTab = $script:TabResults
+    Show-Page 'results'
 }
 
 # first click: the search ends and keeps what it found; second click: kill it
@@ -5259,8 +5282,8 @@ function Invoke-EngineEvent([array]$f) {
         'saved' { Set-UiStatus ($u.StSaved -f $f[1]); Set-UiProgress 0 0 }
         'autosave' {
             $script:LblDetail.Text = ($u.StAutoSave -f $f[1], $f[2])
-            if ($script:Tabs.SelectedTab -eq $script:TabSaved) { Load-SavedGrid }
-            else { $script:TabSaved.Text = ($u.TabSaved -f (Read-SavedMap).Count) }
+            if ($script:Page -eq 'saved') { Load-SavedGrid }
+            else { $script:NavSaved.Text = ($u.TabSaved -f (Read-SavedMap).Count) }
         }
         'waitp' {
             $script:ClassicUntil = (Get-Date).AddSeconds([int]$f[1])
@@ -5289,7 +5312,7 @@ function Add-EngineLine($job, [string]$line) {
     $color = ''; $text = $line
     if ($i -ge 0) { $color = $line.Substring(0, $i); $text = $line.Substring($i + 1) }
     Add-Log $text $color
-    if ($job -eq $script:SearchJob -and $text.Trim() -and $text -notmatch '^[-=\s]+$') { $script:LblDetail.Text = $text.Trim() }
+    if ($job -eq $script:SearchJob -and $text.Trim() -and $text -notmatch '^[-=\s]+$') { $script:LblDetail.Text = Format-Ltr ($text.Trim() -replace '^\[.\]\s*', '') }
 }
 
 # ---------------- connecting ----------------
@@ -5314,9 +5337,9 @@ function Connect-Proxy([string]$url, [array]$queue, [bool]$auto) {
     elseif ($url -like 'xray://*') { $x = Get-XrayItem $url.Substring(7); if ($x) { $name = 'V2Ray ' + $x.Label } }
     $script:Cur = @{ Url = $url; Name = $name; Proxy = ''; TProxy = '' }
     Remove-Item (Join-Path $WorkDir 'connect.txt'), (Join-Path $WorkDir 'connect_test.txt') -Force -ErrorAction SilentlyContinue
-    $script:LblConn.Text = ($script:UiText.ConnStart -f $name)
+    $script:LblConn.Text = ($script:UiText.ConnStart -f (Format-Ltr $name))
     $script:LblInfo.Text = ''
-    $script:LblMeter.Text = ''
+    Reset-Meter ''
     $script:ConnJob = Start-Engine 'connect' @('-Mode', 'connect', '-Proxy', $url, '-ResultFile', (Join-Path $WorkDir 'connect.txt')) 'On-ConnectDone'
 }
 
@@ -5339,7 +5362,7 @@ function On-ConnectDone($job) {
     $script:Cur.Proxy = $px
     $script:Cur.TProxy = $tp
     Remove-Item (Join-Path $WorkDir 'proxy_info.txt') -Force -ErrorAction SilentlyContinue
-    $script:LblConn.Text = ($script:UiText.ConnCheck -f $script:Cur.Name)
+    $script:LblConn.Text = ($script:UiText.ConnCheck -f (Format-Ltr $script:Cur.Name))
     $script:ConnJob = Start-Engine 'info' @('-Mode', 'info', '-Proxy', $tp, '-Exclude', (Get-UiExclude), '-Source', $url, '-TestSite', $script:Cfg.TESTSITE) 'On-InfoDone'
 }
 
@@ -5457,9 +5480,8 @@ function Set-Connected {
     $script:HadEngine = Test-Path (Join-Path $WorkDir 'xray_session.stats')
     $script:MeterNext = Get-Date
     try { Set-Content -Path (Join-Path $WorkDir 'gui_session.txt') -Value @($script:Cur.Url, $script:Cur.Name, $script:Cur.Proxy, $script:Cur.TProxy) -Encoding UTF8 } catch {}
-    $script:LblConn.Text = ($script:UiText.Connected -f $script:Cur.Name)
-    $script:LblMeter.Text = ''
-    if (-not $script:HadEngine) { $script:LblMeter.Text = $script:UiText.NoMeter }
+    $script:LblConn.Text = ($script:UiText.Connected -f (Format-Ltr $script:Cur.Name))
+    if ($script:HadEngine) { Reset-Meter '' } else { Reset-Meter $script:UiText.NoMeter }
     Set-UiStatus ($script:UiText.BrowserOpened -f (Get-UiBrowser).Name)
 }
 
@@ -5467,7 +5489,7 @@ function Set-ConnIdle([string]$text) {
     $script:Connected = $false
     $script:LblConn.Text = $text
     $script:LblInfo.Text = ''
-    $script:LblMeter.Text = ''
+    Reset-Meter ''
     $script:LocUntil = $null
     $script:Frm.Text = $script:UiText.AppTitle
     Remove-Item (Join-Path $WorkDir 'gui_session.txt') -Force -ErrorAction SilentlyContinue
@@ -5492,7 +5514,7 @@ function Restore-Session {
     if ($script:QueueIx -lt 0) { $script:Queue = @($f[0]) + $script:Queue; $script:QueueIx = 0 }
     Set-Connected
     Set-UiStatus $script:UiText.Ready
-    $script:LblConn.Text = ($script:UiText.ConnRunning -f $script:Cur.Name)
+    $script:LblConn.Text = ($script:UiText.ConnRunning -f (Format-Ltr $script:Cur.Name))
     $script:LblInfo.Text = Get-UiInfo (Get-FirstLine (Join-Path $WorkDir 'proxy_info.txt'))
 }
 
@@ -5531,7 +5553,7 @@ function Start-Diag {
     $script:DiagJob = Start-Engine 'diag' @('-Mode', 'diag', '-Proxy', $script:Cur.TProxy, '-Source', $script:Cur.Url,
         '-Browser', (Get-UiTestBrowser), '-TestSite', $script:Cfg.TESTSITE) 'On-DiagDone'
     Set-UiStatus $script:UiText.DiagStarted
-    $script:Tabs.SelectedTab = $script:TabLog
+    Show-Page 'log'
 }
 function On-DiagDone($job) { $script:DiagJob = $null }
 
@@ -5571,7 +5593,11 @@ function Update-UiMeter {
     if ($m.Kind -eq 'wait') { $state = $u.MWait }
     elseif ($m.Kind -eq 'nothing') { $state = $u.MNothing }
     elseif ($m.Kind -eq 'quiet') { $state = $u.MQuiet; if ($null -ne $m.QuietSec) { $state = $u.MQuietFor -f $m.QuietSec } }
-    $script:LblMeter.Text = ($u.Meter -f (Format-Bits $m.Rd), (Format-Bits $m.Ru), (Format-Bytes $now.Down), $state)
+    $script:MeterView = @{ Down = (Format-Bits $m.Rd); State = $state; Kind = $m.Kind
+        Sub = ($u.MeterSub -f (Format-Ltr (Format-Bits $m.Ru)), (Format-Ltr (Format-Bytes $now.Down))) }
+    [void]$script:History.Add([double]$m.Rd)
+    while ($script:History.Count -gt 60) { $script:History.RemoveAt(0) }
+    $script:PnlMeter.Invalidate()
     $script:Frm.Text = 'DOWN ' + (Format-Bits $m.Rd) + ' - ' + $u.AppTitle
 }
 
@@ -5610,19 +5636,47 @@ function Invoke-UiTick {
 }
 
 function Update-UiState {
+    $u = $script:UiText
+    $k = $script:Look
     $busy = [bool]$script:SearchJob
-    foreach ($b in @($script:BtnQuick, $script:BtnAuto, $script:BtnScan, $script:BtnDeep, $script:BtnSaved, $script:BtnSavedTest)) { $b.Enabled = -not $busy }
-    foreach ($c in @($script:CmbSite)) { $c.Enabled = -not $busy }
+    $connecting = [bool]$script:ConnJob
+    foreach ($b in @($script:BtnAuto, $script:BtnScan, $script:BtnDeep, $script:BtnSaved, $script:BtnSavedTest)) { $b.Enabled = -not $busy }
+    $script:CmbSite.Enabled = -not $busy
     $script:BtnStop.Visible = $busy
     $script:BtnSkip.Visible = ($busy -and @('top100', 'deep') -contains $script:SearchMode -and -not $script:SearchStopped)
     $script:BtnClassic.Visible = ($busy -and [bool]$script:ClassicUntil)
-    $connecting = [bool]$script:ConnJob
-    $script:BtnWorks.Enabled = $script:Connected
-    $script:BtnNext.Enabled = ($script:Connected -and -not $connecting)
-    $script:BtnDiag.Enabled = ($script:Connected -and -not $script:DiagJob)
-    $script:BtnDisconnect.Enabled = ($script:Connected -or $connecting)
+    $script:BtnWorks.Visible = $script:Connected
+    $script:BtnNext.Visible = $script:Connected
+    $script:BtnNext.Enabled = -not $connecting
+    $script:BtnDiag.Visible = $script:Connected
+    $script:BtnDiag.Enabled = -not $script:DiagJob
+    # while searching, the round button means "stop", so disconnect gets its own button
+    $script:BtnDisconnect.Visible = ($script:Connected -and $busy)
     $script:BtnConnect.Enabled = (-not $connecting -and $script:Grid.Rows.Count -gt 0)
     $script:BtnSavedConnect.Enabled = (-not $connecting -and $script:GridSaved.Rows.Count -gt 0)
+
+    # the round button
+    $state = 'idle'; $caption = $u.Quick
+    if ($busy) { $state = 'search'; $caption = $u.Stop; if ($script:SearchStopped) { $caption = $u.Cancel } }
+    elseif ($connecting) { $state = 'connecting'; $caption = $u.CancelConn }
+    elseif ($script:Connected) { $state = 'on'; $caption = $u.Disconnect }
+    if ($state -ne $script:PowerState -or $caption -ne $script:PowerCaption) {
+        $script:PowerState = $state
+        $script:PowerCaption = $caption
+        $tip = $u.QuickTip
+        if ($state -eq 'search') { $tip = $u.StopTip } elseif ($state -eq 'on' -or $state -eq 'connecting') { $tip = $u.DisconnectTip }
+        $script:Tips.SetToolTip($script:BtnPower, $tip)
+        $script:BtnPower.Invalidate()
+    }
+
+    # the small state line above the server name
+    $chip = $u.ChipIdle; $color = $k.Faint
+    if ($connecting) { $chip = $u.ChipConnect; $color = $k.Sky }
+    elseif ($script:Connected) { $chip = $u.ChipOn; $color = $k.Green }
+    elseif ($busy) { $chip = $u.ChipSearch; $color = $k.Amber }
+    $script:LblState.Text = ([string][char]0x25CF) + ' ' + $chip
+    $script:LblState.ForeColor = $color
+    Update-UiAnimation
 }
 
 # every button runs through here, so an error shows up in the log
@@ -5631,13 +5685,275 @@ function Invoke-UiAction($action) {
     finally { Update-UiState }
 }
 
-# ---------------- building the window ----------------
-function New-UiButton([string]$text, [scriptblock]$onClick, [string]$tip) {
+# ---------------- look: colors and drawing ----------------
+function New-UiColor([int]$r, [int]$g, [int]$b) { return [System.Drawing.Color]::FromArgb($r, $g, $b) }
+
+function Initialize-UiLook {
+    $script:Look = @{
+        Body = (New-UiColor 240 242 247); Card = (New-UiColor 255 255 255); Line = (New-UiColor 224 228 237)
+        Head = (New-UiColor 247 248 252); Soft = (New-UiColor 234 238 255); Text = (New-UiColor 24 31 46)
+        Muted = (New-UiColor 103 112 133); Accent = (New-UiColor 79 104 236); AccentDark = (New-UiColor 62 84 206)
+        Hero = (New-UiColor 21 26 45); Panel = (New-UiColor 31 38 64); Button = (New-UiColor 45 54 88)
+        Hover = (New-UiColor 61 72 114); Faint = (New-UiColor 152 164 194); Sky = (New-UiColor 129 154 255)
+        Green = (New-UiColor 34 197 94); Amber = (New-UiColor 245 166 35); Red = (New-UiColor 248 113 113)
+    }
+}
+
+# English or numbers inside Persian text keep their left-to-right order
+function Format-Ltr([string]$s) {
+    if (-not $s) { return '' }
+    return (([string][char]0x202A) + $s + [char]0x202C)
+}
+
+function New-UiRound([System.Drawing.Rectangle]$r, [int]$radius) {
+    $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+    $d = 2 * $radius
+    $path.AddArc($r.X, $r.Y, $d, $d, 180, 90)
+    $path.AddArc($r.Right - $d, $r.Y, $d, $d, 270, 90)
+    $path.AddArc($r.Right - $d, $r.Bottom - $d, $d, $d, 0, 90)
+    $path.AddArc($r.X, $r.Bottom - $d, $d, $d, 90, 90)
+    $path.CloseFigure()
+    return $path
+}
+
+# GDI text (shapes Persian correctly); by default one right-to-left line
+function Write-UiText($g, [string]$text, $font, $color, [int]$x, [int]$y, [int]$w, [int]$h, [string]$flags) {
+    if (-not $flags) { $flags = 'Right, VerticalCenter, RightToLeft, SingleLine, EndEllipsis, NoPrefix' }
+    $rect = New-Object System.Drawing.Rectangle($x, $y, $w, $h)
+    [System.Windows.Forms.TextRenderer]::DrawText($g, $text, $font, $rect, $color, [System.Windows.Forms.TextFormatFlags]$flags)
+}
+
+function Set-DoubleBuffered($control) {
+    try { [System.Windows.Forms.Control].GetProperty('DoubleBuffered', [System.Reflection.BindingFlags]'Instance, NonPublic').SetValue($control, $true, $null) } catch {}
+}
+
+# the window icon: the same power sign as the main button
+function New-UiIcon {
+    $bmp = New-Object System.Drawing.Bitmap(64, 64)
+    $g = [System.Drawing.Graphics]::FromImage($bmp)
+    $g.SmoothingMode = 'AntiAlias'
+    $br = New-Object System.Drawing.SolidBrush($script:Look.Accent)
+    $g.FillEllipse($br, 1, 1, 62, 62)
+    $br.Dispose()
+    $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, 7)
+    $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+    $g.DrawArc($pen, 17, 19, 30, 30, -60, 300)
+    $g.DrawLine($pen, 32, 12, 32, 31)
+    $pen.Dispose()
+    $g.Dispose()
+    return [System.Drawing.Icon]::FromHandle($bmp.GetHicon())
+}
+
+# ---------------- the round main button ----------------
+# one button, by state: quick connect / stop / cancel / disconnect
+function Invoke-PowerButton {
+    $now = Get-Date
+    if (($now - $script:PowerAt).TotalMilliseconds -lt 1000) { return }   # a double click counts once
+    $script:PowerAt = $now
+    if ($script:SearchJob) { Stop-Search }
+    elseif ($script:ConnJob -or $script:Connected) { Disconnect-Proxy }
+    else { Start-Search 'quick' }
+}
+
+function Show-PowerButton($g, $area) {
+    $k = $script:Look
+    $g.SmoothingMode = 'AntiAlias'
+    $g.Clear($k.Hero)
+    $capH = Px 26
+    $d = [Math]::Min($area.Width - (Px 20), $area.Height - $capH - (Px 18))
+    if ($d -lt 20) { return }
+    $x = [int](($area.Width - $d) / 2)
+    $y = [int](($area.Height - $capH - $d - (Px 4)) / 2)
+    $state = $script:PowerState
+    $color = $k.Accent
+    if ($state -eq 'search') { $color = $k.Amber } elseif ($state -eq 'on') { $color = $k.Green }
+
+    $pad = Px 6
+    $br = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(45, $color))
+    $g.FillEllipse($br, ($x - $pad), ($y - $pad), ($d + 2 * $pad), ($d + 2 * $pad))
+    $br.Dispose()
+    $br = New-Object System.Drawing.SolidBrush($k.Hero)
+    $g.FillEllipse($br, $x, $y, $d, $d)
+    $br.Dispose()
+
+    $pw = Px 5
+    $ring = New-Object System.Drawing.Rectangle(($x + $pw), ($y + $pw), ($d - 2 * $pw), ($d - 2 * $pw))
+    $spin = ($state -eq 'search' -or $state -eq 'connecting')
+    $track = $color
+    if ($spin) { $track = $k.Button }
+    $pen = New-Object System.Drawing.Pen($track, $pw)
+    $g.DrawEllipse($pen, $ring)
+    $pen.Dispose()
+    if ($spin) {
+        $pen = New-Object System.Drawing.Pen($color, $pw)
+        $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+        $g.DrawArc($pen, $ring, $script:Spin, 100)
+        $pen.Dispose()
+    }
+
+    $fill = $k.Panel
+    if ($script:PowerHover) { $fill = $k.Button }
+    if ($state -eq 'on') { $fill = New-UiColor 20 94 60; if ($script:PowerHover) { $fill = New-UiColor 25 116 73 } }
+    $in = 2 * $pw
+    $br = New-Object System.Drawing.SolidBrush($fill)
+    $g.FillEllipse($br, ($x + $in), ($y + $in), ($d - 2 * $in), ($d - 2 * $in))
+    $br.Dispose()
+
+    $cx = $x + $d / 2.0; $cy = $y + $d / 2.0; $r = $d * 0.17
+    $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::White, (Px 5))
+    $pen.StartCap = 'Round'; $pen.EndCap = 'Round'
+    if ($state -eq 'search') {
+        $side = $r * 1.4
+        $br = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
+        $g.FillRectangle($br, [single]($cx - $side / 2), [single]($cy - $side / 2), [single]$side, [single]$side)
+        $br.Dispose()
+    } elseif ($state -eq 'connecting') {
+        $s = $r * 0.75
+        $g.DrawLine($pen, [single]($cx - $s), [single]($cy - $s), [single]($cx + $s), [single]($cy + $s))
+        $g.DrawLine($pen, [single]($cx + $s), [single]($cy - $s), [single]($cx - $s), [single]($cy + $s))
+    } else {
+        $g.DrawArc($pen, [single]($cx - $r), [single]($cy - $r), [single](2 * $r), [single](2 * $r), [single](-60), [single]300)
+        $g.DrawLine($pen, [single]$cx, [single]($cy - $r * 1.3), [single]$cx, [single]($cy - $r * 0.2))
+    }
+    $pen.Dispose()
+    Write-UiText $g $script:PowerCaption $script:FontTitle ([System.Drawing.Color]::White) 0 ($y + $d + (Px 7)) $area.Width $capH 'HorizontalCenter, VerticalCenter, RightToLeft, SingleLine, NoPrefix'
+}
+
+function New-UiPower {
+    $b = New-Object System.Windows.Forms.Button
+    $b.Dock = 'Fill'
+    $b.Margin = New-Object System.Windows.Forms.Padding(0)
+    $b.FlatStyle = 'Flat'
+    $b.FlatAppearance.BorderSize = 0
+    $b.BackColor = $script:Look.Hero
+    $b.FlatAppearance.MouseOverBackColor = $script:Look.Hero
+    $b.FlatAppearance.MouseDownBackColor = $script:Look.Hero
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $b.Add_Click({ Invoke-UiAction { Invoke-PowerButton } })
+    $b.Add_MouseEnter({ $script:PowerHover = $true; $this.Invalidate() })
+    $b.Add_MouseLeave({ $script:PowerHover = $false; $this.Invalidate() })
+    $b.Add_Paint({ param($src, $ev) try { Show-PowerButton $ev.Graphics $src.ClientRectangle } catch {} })
+    return $b
+}
+
+# ---------------- live speed card with its graph ----------------
+function Reset-Meter([string]$note) {
+    $script:MeterView = $null
+    $script:MeterNote = $note
+    $script:History.Clear()
+    $script:PnlMeter.Invalidate()
+}
+
+function Show-MeterCard($g, $area) {
+    $k = $script:Look
+    $g.SmoothingMode = 'AntiAlias'
+    $g.Clear($k.Hero)
+    $path = New-UiRound (New-Object System.Drawing.Rectangle(0, 0, ($area.Width - 1), ($area.Height - 1))) (Px 12)
+    $br = New-Object System.Drawing.SolidBrush($k.Panel)
+    $g.FillPath($br, $path)
+    $br.Dispose(); $path.Dispose()
+
+    $pad = Px 12
+    $w = $area.Width - 2 * $pad
+    $v = $script:MeterView
+    $big = [string][char]0x2014
+    $sub = ''; $state = $script:MeterNote; $color = $k.Faint
+    if ($v) {
+        $big = $v.Down; $sub = $v.Sub; $state = $v.State
+        if ($v.Kind -eq 'flow') { $color = $k.Green } elseif ($v.Kind -eq 'nothing') { $color = $k.Red } else { $color = $k.Amber }
+    } elseif (-not $state) {
+        if ($script:Connected) { $state = $script:UiText.MWait } else { $state = $script:UiText.NotConn }
+    }
+    # label on the right, what the data is doing on the left
+    Write-UiText $g $script:UiText.SpeedTitle $script:FontSmall $k.Faint $pad (Px 7) $w (Px 18) ''
+    Write-UiText $g $state $script:FontSmall $color $pad (Px 7) ($w - (Px 50)) (Px 18) 'Left, VerticalCenter, RightToLeft, SingleLine, EndEllipsis, NoPrefix'
+    Write-UiText $g $big $script:FontBig ([System.Drawing.Color]::White) $pad (Px 23) $w (Px 36) 'Right, VerticalCenter, SingleLine, NoPrefix'
+    Write-UiText $g $sub $script:FontSmall $k.Faint $pad (Px 59) $w (Px 18) ''
+
+    # download rate of the last minute, newest on the right
+    $top = Px 82
+    $h = $area.Height - $top - (Px 8)
+    if ($h -lt (Px 10)) { return }
+    $pen = New-Object System.Drawing.Pen([System.Drawing.Color]::FromArgb(50, $k.Faint), 1)
+    $g.DrawLine($pen, $pad, ($top + $h), ($pad + $w), ($top + $h))
+    $pen.Dispose()
+    $n = $script:History.Count
+    if ($n -lt 2) { return }
+    $max = 125000.0   # full height is at least 1 Mbit/s
+    foreach ($value in $script:History) { if ($value -gt $max) { $max = $value } }
+    $step = $w / 59.0
+    $line = New-Object 'System.Drawing.PointF[]' $n
+    for ($i = 0; $i -lt $n; $i++) {
+        $ptx = $pad + $w - ($n - 1 - $i) * $step
+        $pty = $top + $h - ([double]$script:History[$i] / $max) * ($h - 2)
+        $line[$i] = New-Object System.Drawing.PointF([single]$ptx, [single]$pty)
+    }
+    $shape = New-Object 'System.Drawing.PointF[]' ($n + 2)
+    [Array]::Copy($line, $shape, $n)
+    $shape[$n] = New-Object System.Drawing.PointF([single]($pad + $w), [single]($top + $h))
+    $shape[$n + 1] = New-Object System.Drawing.PointF($line[0].X, [single]($top + $h))
+    $br = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(55, $k.Sky))
+    $g.FillPolygon($br, $shape)
+    $br.Dispose()
+    $pen = New-Object System.Drawing.Pen($k.Sky, (Px 2))
+    $g.DrawLines($pen, $line)
+    $pen.Dispose()
+}
+
+# ---------------- thin progress line ----------------
+function Show-ProgressLine($g, $area) {
+    $g.Clear($script:Look.Body)
+    $p = $script:PrgView
+    if (-not $p.On) { return }
+    $w = $area.Width; $h = $area.Height
+    $br = New-Object System.Drawing.SolidBrush($script:Look.Line)
+    $g.FillRectangle($br, 0, 0, $w, $h)
+    $br.Dispose()
+    $br = New-Object System.Drawing.SolidBrush($script:Look.Accent)
+    if ($p.Marquee) {
+        $seg = [int]($w * 0.25)
+        $pos = [int](($script:Spin / 360.0) * ($w + $seg))
+        $g.FillRectangle($br, ($w - $pos), 0, $seg, $h)
+    } else {
+        $fw = [int]($w * $p.Value / $p.Max)
+        $g.FillRectangle($br, ($w - $fw), 0, $fw, $h)
+    }
+    $br.Dispose()
+}
+
+function Update-UiAnimation {
+    if (-not $script:AnimTimer) { return }
+    $on = ($script:PowerState -eq 'search' -or $script:PowerState -eq 'connecting' -or $script:PrgView.Marquee)
+    if ($script:AnimTimer.Enabled -ne $on) { $script:AnimTimer.Enabled = $on }
+}
+
+# ---------------- building blocks ----------------
+function Set-UiButtonLook($b, [string]$kind) {
+    $k = $script:Look
+    $b.FlatStyle = 'Flat'
+    $b.UseVisualStyleBackColor = $false
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $b.FlatAppearance.BorderSize = 0
+    switch ($kind) {
+        'primary' { $b.BackColor = $k.Accent; $b.ForeColor = $k.Card; $b.FlatAppearance.MouseOverBackColor = $k.AccentDark }
+        'hero' { $b.BackColor = $k.Button; $b.ForeColor = $k.Card; $b.FlatAppearance.MouseOverBackColor = $k.Hover }
+        'warn' { $b.BackColor = (New-UiColor 254 243 199); $b.ForeColor = (New-UiColor 146 64 14); $b.FlatAppearance.MouseOverBackColor = (New-UiColor 253 230 138) }
+        default {
+            $b.BackColor = $k.Card; $b.ForeColor = $k.Text; $b.FlatAppearance.BorderSize = 1
+            $b.FlatAppearance.BorderColor = $k.Line; $b.FlatAppearance.MouseOverBackColor = $k.Soft
+        }
+    }
+}
+
+function New-UiButton([string]$text, [scriptblock]$onClick, [string]$tip, [string]$kind) {
     $b = New-Object System.Windows.Forms.Button
     $b.Text = $text
     $b.AutoSize = $true
-    $b.MinimumSize = New-Object System.Drawing.Size((Px 90), (Px 32))
-    $b.Margin = New-Object System.Windows.Forms.Padding((Px 3))
+    $b.AutoSizeMode = 'GrowAndShrink'
+    $b.MinimumSize = New-Object System.Drawing.Size((Px 76), (Px 32))
+    $b.Padding = New-Object System.Windows.Forms.Padding((Px 6), 0, (Px 6), 0)
+    $b.Margin = New-Object System.Windows.Forms.Padding((Px 3), 0, (Px 3), 0)
+    Set-UiButtonLook $b $kind
     $b.Tag = $onClick
     $b.Add_Click({ Invoke-UiAction $this.Tag })
     if ($tip) { $script:Tips.SetToolTip($b, $tip) }
@@ -5648,39 +5964,77 @@ function New-UiLabel([string]$text) {
     $l = New-Object System.Windows.Forms.Label
     $l.Text = $text
     $l.AutoSize = $true
-    $l.Margin = New-Object System.Windows.Forms.Padding((Px 3), (Px 9), (Px 3), (Px 3))
+    $l.UseMnemonic = $false
+    $l.Margin = New-Object System.Windows.Forms.Padding((Px 8), (Px 7), (Px 3), 0)
     return $l
 }
 
-# a row of controls that wraps when the window is narrow
-function New-UiFlow {
+# a label filling its cell (the text sits on the right in this right-to-left window)
+function New-UiLine([string]$text, $font, $color) {
+    $l = New-Object System.Windows.Forms.Label
+    $l.Text = $text
+    $l.AutoSize = $false
+    $l.Dock = 'Fill'
+    $l.Margin = New-Object System.Windows.Forms.Padding(0)
+    $l.TextAlign = 'MiddleLeft'
+    $l.AutoEllipsis = $true
+    $l.UseMnemonic = $false
+    if ($font) { $l.Font = $font }
+    if ($color) { $l.ForeColor = $color }
+    return $l
+}
+
+function New-UiPanel([string]$dock, $color) {
+    $p = New-Object System.Windows.Forms.Panel
+    $p.Dock = $dock
+    $p.Margin = New-Object System.Windows.Forms.Padding(0)
+    if ($color) { $p.BackColor = $color }
+    return $p
+}
+
+# one line of controls
+function New-UiRow {
     $p = New-Object System.Windows.Forms.FlowLayoutPanel
-    $p.AutoSize = $true
-    $p.AutoSizeMode = 'GrowAndShrink'
-    $p.WrapContents = $true
+    $p.WrapContents = $false
     $p.Dock = 'Fill'
     $p.Margin = New-Object System.Windows.Forms.Padding(0)
     return $p
 }
 
-# a one-column table: rows of fixed (auto) height, one of them takes the rest
-function New-UiStack([int]$rows, [int]$fillRow) {
+# a table with fixed sizes, -1 = takes the rest (no auto-sizing, so nothing can collapse)
+function New-UiTable([array]$cols, [array]$rows) {
     $t = New-Object System.Windows.Forms.TableLayoutPanel
     $t.Dock = 'Fill'
-    $t.ColumnCount = 1
-    $t.RowCount = $rows
-    [void]$t.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 100)))
-    for ($i = 0; $i -lt $rows; $i++) {
-        if ($i -eq $fillRow) { [void]$t.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Percent, 100))) }
-        else { [void]$t.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::AutoSize))) }
+    $t.Margin = New-Object System.Windows.Forms.Padding(0)
+    $t.ColumnCount = $cols.Count
+    $t.RowCount = $rows.Count
+    foreach ($w in $cols) {
+        if ($w -lt 0) { [void]$t.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 100))) }
+        else { [void]$t.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Absolute, $w))) }
+    }
+    foreach ($h in $rows) {
+        if ($h -lt 0) { [void]$t.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Percent, 100))) }
+        else { [void]$t.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::Absolute, $h))) }
     }
     return $t
 }
 
-function New-UiGrid([array]$columns) {
+function New-UiCombo {
+    $c = New-Object System.Windows.Forms.ComboBox
+    $c.DropDownStyle = 'DropDownList'
+    $c.RightToLeft = 'No'
+    $c.FlatStyle = 'Flat'
+    $c.Dock = 'Fill'
+    $c.Margin = New-Object System.Windows.Forms.Padding((Px 3), (Px 2), (Px 3), 0)
+    return $c
+}
+
+# ---------------- tables ----------------
+function New-UiGrid([array]$columns, [string]$empty) {
+    $k = $script:Look
     $g = New-Object System.Windows.Forms.DataGridView
     $g.Dock = 'Fill'
-    $g.RightToLeft = 'No'
+    $g.RightToLeft = 'Yes'
     $g.ReadOnly = $true
     $g.AllowUserToAddRows = $false
     $g.AllowUserToDeleteRows = $false
@@ -5688,70 +6042,175 @@ function New-UiGrid([array]$columns) {
     $g.RowHeadersVisible = $false
     $g.MultiSelect = $false
     $g.SelectionMode = 'FullRowSelect'
-    $g.BackgroundColor = [System.Drawing.Color]::White
+    $g.BorderStyle = 'None'
+    $g.BackgroundColor = $k.Card
+    $g.CellBorderStyle = 'SingleHorizontal'
+    $g.GridColor = $k.Body
+    $g.EnableHeadersVisualStyles = $false
+    $g.ColumnHeadersBorderStyle = 'None'
+    $g.ColumnHeadersHeightSizeMode = 'DisableResizing'
+    $g.ColumnHeadersHeight = (Px 34)
+    $h = $g.ColumnHeadersDefaultCellStyle
+    $h.BackColor = $k.Head; $h.ForeColor = $k.Muted; $h.SelectionBackColor = $k.Head; $h.SelectionForeColor = $k.Muted
+    $h.Font = $script:FontSmallBold
+    $h.WrapMode = 'False'
+    $c = $g.DefaultCellStyle
+    $c.BackColor = $k.Card; $c.ForeColor = $k.Text; $c.SelectionBackColor = $k.Soft; $c.SelectionForeColor = $k.Text
+    $c.Padding = New-Object System.Windows.Forms.Padding((Px 4), 0, (Px 4), 0)
     $g.AutoSizeColumnsMode = 'Fill'
-    $g.RowTemplate.Height = (Px 24)
-    foreach ($c in $columns) {
-        $i = $g.Columns.Add($c[0], $c[1])
-        $g.Columns[$i].FillWeight = $c[2]
-        $g.Columns[$i].MinimumWidth = (Px $c[3])
+    $g.RowTemplate.Height = (Px 30)
+    foreach ($col in $columns) {
+        $i = $g.Columns.Add($col[0], $col[1])
+        $g.Columns[$i].FillWeight = $col[2]
+        $g.Columns[$i].MinimumWidth = (Px $col[3])
     }
+    $g.AccessibleDescription = $empty
+    $g.Add_Paint({ param($src, $ev) try { Show-GridHint $src $ev.Graphics } catch {} })
+    Set-DoubleBuffered $g
     return $g
 }
 
-function New-UiTab([string]$text, $content) {
-    $t = New-Object System.Windows.Forms.TabPage
-    $t.Text = $text
-    $t.UseVisualStyleBackColor = $true
-    $t.Padding = New-Object System.Windows.Forms.Padding((Px 6))
-    $t.Controls.Add($content)
-    $script:Tabs.TabPages.Add($t)
-    return $t
+# an empty table says what to do
+function Show-GridHint($grid, $g) {
+    if ($grid.Rows.Count -gt 0) { return }
+    $top = $grid.ColumnHeadersHeight
+    $h = Px 56
+    $y = $top + [Math]::Max(0, [int](($grid.ClientSize.Height - $top - $h) / 2))
+    Write-UiText $g ([string]$grid.AccessibleDescription) $script:Frm.Font $script:Look.Muted (Px 10) $y ($grid.ClientSize.Width - (Px 20)) $h 'HorizontalCenter, RightToLeft, WordBreak, NoPrefix'
 }
 
-function Build-ResultsTab {
-    $script:Grid = New-UiGrid @(@('mark', '', 4, 24), @('cat', $script:UiText.ColClass, 13, 80), @('ping', $script:UiText.ColPing, 8, 50),
-        @('country', $script:UiText.ColCountry, 17, 90), @('server', $script:UiText.ColServer, 30, 160), @('status', $script:UiText.ColStatus, 34, 140))
+# the quality column is drawn as a colored badge
+function Show-CatBadge($grid, $ev) {
+    $url = [string]$grid.Rows[$ev.RowIndex].Tag
+    $cat = ''
+    if ($script:Rows.ContainsKey($url)) { $cat = $script:Rows[$url].Cat }
+    $ev.PaintBackground($ev.CellBounds, $true)
+    $text = [string]$ev.FormattedValue
+    $cell = $ev.CellBounds
+    $w = [Math]::Min([System.Windows.Forms.TextRenderer]::MeasureText($text, $script:FontSmallBold).Width + (Px 16), $cell.Width - (Px 4))
+    $h = Px 21
+    $rect = New-Object System.Drawing.Rectangle(($cell.X + [int](($cell.Width - $w) / 2)), ($cell.Y + [int](($cell.Height - $h) / 2)), $w, $h)
+    $colors = Get-CatColors $cat
+    $g = $ev.Graphics
+    $old = $g.SmoothingMode
+    $g.SmoothingMode = 'AntiAlias'
+    $path = New-UiRound $rect ([int][Math]::Floor($h / 2))
+    $br = New-Object System.Drawing.SolidBrush($colors[0])
+    $g.FillPath($br, $path)
+    $br.Dispose(); $path.Dispose()
+    $g.SmoothingMode = $old
+    Write-UiText $g $text $script:FontSmallBold $colors[1] $rect.X $rect.Y $rect.Width $rect.Height 'HorizontalCenter, VerticalCenter, RightToLeft, SingleLine, NoPrefix'
+    $ev.Handled = $true
+}
+
+# ---------------- pages ----------------
+function New-UiNav([string]$key, [string]$text) {
+    $k = $script:Look
+    $b = New-Object System.Windows.Forms.Button
+    $b.Text = $text
+    $b.Tag = $key
+    $b.AutoSize = $true
+    $b.MinimumSize = New-Object System.Drawing.Size((Px 92), (Px 40))
+    $b.Margin = New-Object System.Windows.Forms.Padding(0)
+    $b.Padding = New-Object System.Windows.Forms.Padding((Px 8), 0, (Px 8), 0)
+    $b.FlatStyle = 'Flat'
+    $b.FlatAppearance.BorderSize = 0
+    $b.FlatAppearance.MouseOverBackColor = $k.Head
+    $b.BackColor = $k.Card
+    $b.ForeColor = $k.Muted
+    $b.Font = $script:FontBold
+    $b.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $b.Add_Click({ $page = [string]$this.Tag; Invoke-UiAction { Show-Page $page } })
+    $b.Add_Paint({ param($src, $ev)
+            if ($script:Page -ne [string]$src.Tag) { return }
+            $br = New-Object System.Drawing.SolidBrush($script:Look.Accent)
+            $ev.Graphics.FillRectangle($br, (Px 12), ($src.Height - (Px 3)), ($src.Width - (Px 24)), (Px 3))
+            $br.Dispose()
+        })
+    return $b
+}
+
+function Show-Page([string]$name) {
+    $script:Page = $name
+    foreach ($key in @($script:Pages.Keys)) { if ($key -ne $name) { $script:Pages[$key].Visible = $false } }
+    $script:Pages[$name].Visible = $true
+    foreach ($b in $script:NavButtons) {
+        if ([string]$b.Tag -eq $name) { $b.ForeColor = $script:Look.Accent } else { $b.ForeColor = $script:Look.Muted }
+        $b.Invalidate()
+    }
+    if ($name -eq 'saved') { Load-SavedGrid }
+}
+
+function Add-UiPage([string]$key, $content) {
+    $p = New-UiPanel 'Fill' $script:Look.Card
+    $p.Padding = New-Object System.Windows.Forms.Padding((Px 8), (Px 4), (Px 8), (Px 8))
+    $p.Controls.Add($content)
+    $p.Visible = $false
+    $script:PageHost.Controls.Add($p)
+    $script:Pages[$key] = $p
+}
+
+function Build-ResultsPage {
+    $u = $script:UiText
+    $script:Grid = New-UiGrid @(@('mark', '', 4, 26), @('cat', $u.ColClass, 13, 96), @('ping', $u.ColPing, 8, 54),
+        @('country', $u.ColCountry, 17, 96), @('server', $u.ColServer, 32, 170), @('status', $u.ColStatus, 32, 150)) $u.EmptyResults
     $script:Grid.Columns[2].ValueType = [int]
     $script:Grid.Add_CellDoubleClick({ param($src, $ev)
             if ($ev.RowIndex -ge 0) { Invoke-UiAction { $row = $script:Grid.CurrentRow; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } }
         })
-    $bar = New-UiFlow
-    $script:BtnConnect = New-UiButton $script:UiText.Connect { $row = $script:Grid.CurrentRow; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } ''
+    $script:Grid.Add_CellPainting({ param($src, $ev)
+            if ($ev.RowIndex -ge 0 -and $ev.ColumnIndex -eq 1) { try { Show-CatBadge $src $ev } catch {} }
+        })
+    $bar = New-UiRow
+    $bar.Dock = 'Bottom'
+    $bar.Height = (Px 42)
+    $bar.Padding = New-Object System.Windows.Forms.Padding(0, (Px 8), 0, 0)
+    $script:BtnConnect = New-UiButton $u.Connect { $row = $script:Grid.CurrentRow; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } '' 'primary'
     $bar.Controls.Add($script:BtnConnect)
-    $bar.Controls.Add((New-UiLabel $script:UiText.GridHint))
-    $s = New-UiStack 2 0
-    $s.Controls.Add($script:Grid, 0, 0)
-    $s.Controls.Add($bar, 0, 1)
-    $script:TabResults = New-UiTab $script:UiText.TabResults $s
+    $hint = New-UiLabel $u.GridHint
+    $hint.ForeColor = $script:Look.Muted
+    $bar.Controls.Add($hint)
+    $p = New-UiPanel 'Fill' $script:Look.Card
+    $p.Controls.Add($script:Grid)
+    $p.Controls.Add($bar)
+    Add-UiPage 'results' $p
 }
 
-function Build-SavedTab {
-    $script:GridSaved = New-UiGrid @(@('ping', $script:UiText.ColPing, 10, 60), @('cc', $script:UiText.ColCountry, 8, 40),
-        @('date', $script:UiText.ColDate, 20, 110), @('server', $script:UiText.ColServer, 62, 200))
+function Build-SavedPage {
+    $u = $script:UiText
+    $script:GridSaved = New-UiGrid @(@('ping', $u.ColPing, 10, 70), @('cc', $u.ColCountry, 8, 56),
+        @('date', $u.ColDate, 20, 120), @('server', $u.ColServer, 62, 220)) $u.EmptySaved
     foreach ($c in $script:GridSaved.Columns) { $c.SortMode = 'NotSortable' }
     $script:GridSaved.Add_CellDoubleClick({ param($src, $ev) if ($ev.RowIndex -ge 0) { Invoke-UiAction { Connect-Saved } } })
-    $bar = New-UiFlow
-    $script:BtnSavedConnect = New-UiButton $script:UiText.SavedConnect { Connect-Saved } ''
-    $script:BtnSavedTest = New-UiButton $script:UiText.TestSaved { Start-Search 'saved' } $script:UiText.TestSavedTip
+    $bar = New-UiRow
+    $bar.Dock = 'Bottom'
+    $bar.Height = (Px 42)
+    $bar.Padding = New-Object System.Windows.Forms.Padding(0, (Px 8), 0, 0)
+    $script:BtnSavedConnect = New-UiButton $u.SavedConnect { Connect-Saved } '' 'primary'
+    $script:BtnSavedTest = New-UiButton $u.TestSaved { Start-Search 'saved' } $u.TestSavedTip
     $bar.Controls.Add($script:BtnSavedConnect)
     $bar.Controls.Add($script:BtnSavedTest)
-    $bar.Controls.Add((New-UiButton $script:UiText.SavedReload { Load-SavedGrid } ''))
-    $bar.Controls.Add((New-UiButton $script:UiText.SavedOpen { if (Test-Path $SaveFile) { [void][System.Diagnostics.Process]::Start('notepad.exe', ('"' + $SaveFile + '"')) } } ''))
-    $path = New-Object System.Windows.Forms.Label
-    $path.Text = $script:UiText.SavedFile + ' ' + [string]$SaveFile
-    $path.AutoSize = $true
-    $path.ForeColor = [System.Drawing.Color]::Gray
-    $s = New-UiStack 3 0
-    $s.Controls.Add($script:GridSaved, 0, 0)
-    $s.Controls.Add($bar, 0, 1)
-    $s.Controls.Add($path, 0, 2)
-    $script:TabSaved = New-UiTab ($script:UiText.TabSaved -f 0) $s
+    $bar.Controls.Add((New-UiButton $u.SavedReload { Load-SavedGrid } ''))
+    $bar.Controls.Add((New-UiButton $u.SavedOpen { if (Test-Path $SaveFile) { [void][System.Diagnostics.Process]::Start('notepad.exe', ('"' + $SaveFile + '"')) } } ''))
+    $path = New-UiLabel ($u.SavedFile + ' ' + (Format-Ltr ([string]$SaveFile)))
+    $path.ForeColor = $script:Look.Muted
+    $bar.Controls.Add($path)
+    $p = New-UiPanel 'Fill' $script:Look.Card
+    $p.Controls.Add($script:GridSaved)
+    $p.Controls.Add($bar)
+    Add-UiPage 'saved' $p
 }
 
-function Build-MineTab {
-    $help = New-UiLabel $script:UiText.MineHelp
-    $help.Dock = 'Fill'
+function Build-MinePage {
+    $k = $script:Look; $u = $script:UiText
+    $t = New-UiTable @(-1) @((Px 44), -1, (Px 42))
+    $help = New-UiLine $u.MineHelp $null $k.Muted
+    $help.AutoEllipsis = $false
+    $t.Controls.Add($help, 0, 0)
+    $frame = New-UiPanel 'Fill' $k.Line
+    $frame.Padding = New-Object System.Windows.Forms.Padding(1)
+    $inner = New-UiPanel 'Fill' $k.Card
+    $inner.Padding = New-Object System.Windows.Forms.Padding((Px 6))
     $script:TxtMine = New-Object System.Windows.Forms.TextBox
     $script:TxtMine.Multiline = $true
     $script:TxtMine.ScrollBars = 'Both'
@@ -5759,36 +6218,36 @@ function Build-MineTab {
     $script:TxtMine.AcceptsReturn = $true
     $script:TxtMine.MaxLength = 0
     $script:TxtMine.RightToLeft = 'No'
+    $script:TxtMine.BorderStyle = 'None'
+    $script:TxtMine.Font = New-Object System.Drawing.Font('Consolas', 9.5)
     $script:TxtMine.Dock = 'Fill'
-    $bar = New-UiFlow
-    $bar.Controls.Add((New-UiButton $script:UiText.Save { Save-Mine } ''))
-    $s = New-UiStack 3 1
-    $s.Controls.Add($help, 0, 0)
-    $s.Controls.Add($script:TxtMine, 0, 1)
-    $s.Controls.Add($bar, 0, 2)
-    $script:TabMine = New-UiTab $script:UiText.TabMine $s
+    $inner.Controls.Add($script:TxtMine)
+    $frame.Controls.Add($inner)
+    $t.Controls.Add($frame, 0, 1)
+    $bar = New-UiRow
+    $bar.Padding = New-Object System.Windows.Forms.Padding(0, (Px 8), 0, 0)
+    $bar.Controls.Add((New-UiButton $u.Save { Save-Mine } '' 'primary'))
+    $t.Controls.Add($bar, 0, 2)
+    Add-UiPage 'mine' $t
 }
 
-function Build-SettingsTab {
-    $u = $script:UiText
-    $t = New-Object System.Windows.Forms.TableLayoutPanel
+function Build-SettingsPage {
+    $k = $script:Look; $u = $script:UiText
+    $t = New-UiTable @((Px 190), -1) @((Px 40), (Px 40), (Px 40), (Px 40), (Px 50))
     $t.Dock = 'Top'
-    $t.AutoSize = $true
-    $t.ColumnCount = 2
-    $t.RowCount = 5
-    [void]$t.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::AutoSize)))
-    [void]$t.ColumnStyles.Add((New-Object System.Windows.Forms.ColumnStyle([System.Windows.Forms.SizeType]::Percent, 100)))
-    for ($i = 0; $i -lt 5; $i++) { [void]$t.RowStyles.Add((New-Object System.Windows.Forms.RowStyle([System.Windows.Forms.SizeType]::AutoSize))) }
+    $t.Height = (Px 210)
 
-    $t.Controls.Add((New-UiLabel $u.SetLoc), 0, 0)
+    $t.Controls.Add((New-UiLine $u.SetLoc $script:FontBold $null), 0, 0)
     $script:ChkLoc = New-Object System.Windows.Forms.CheckBox
     $script:ChkLoc.Text = $u.SetLocMatch
     $script:ChkLoc.AutoSize = $true
+    $script:ChkLoc.Anchor = 'Left'
     $script:ChkLoc.Checked = ($script:Cfg.LOCSPOOF -eq '1')
     $t.Controls.Add($script:ChkLoc, 1, 0)
 
-    $t.Controls.Add((New-UiLabel $u.SetScope), 0, 1)
-    $f = New-UiFlow
+    $t.Controls.Add((New-UiLine $u.SetScope $script:FontBold $null), 0, 1)
+    $f = New-UiRow
+    $f.Padding = New-Object System.Windows.Forms.Padding(0, (Px 8), 0, 0)
     $script:RadBrowser = New-Object System.Windows.Forms.RadioButton
     $script:RadBrowser.Text = $u.ScopeBrowser
     $script:RadBrowser.AutoSize = $true
@@ -5800,8 +6259,9 @@ function Build-SettingsTab {
     $f.Controls.Add($script:RadWindows)
     $t.Controls.Add($f, 1, 1)
 
-    $t.Controls.Add((New-UiLabel $u.SetCountry), 0, 2)
-    $f2 = New-UiFlow
+    $t.Controls.Add((New-UiLine $u.SetCountry $script:FontBold $null), 0, 2)
+    $f2 = New-UiRow
+    $f2.Padding = New-Object System.Windows.Forms.Padding(0, (Px 7), 0, 0)
     $script:CmbCountry = New-Object System.Windows.Forms.ComboBox
     $script:CmbCountry.DropDownStyle = 'DropDown'
     $script:CmbCountry.Width = (Px 180)
@@ -5814,17 +6274,20 @@ function Build-SettingsTab {
     }
     $f2.Controls.Add($script:CmbCountry)
     $hint = New-UiLabel $u.CountryHelp
-    $hint.ForeColor = [System.Drawing.Color]::Gray
+    $hint.ForeColor = $k.Muted
+    $hint.Margin = New-Object System.Windows.Forms.Padding((Px 8), (Px 4), (Px 3), 0)
     $f2.Controls.Add($hint)
     $t.Controls.Add($f2, 1, 2)
 
     $script:ChkExcl = New-Object System.Windows.Forms.CheckBox
     $script:ChkExcl.Text = $u.SetExcl
     $script:ChkExcl.AutoSize = $true
+    $script:ChkExcl.Anchor = 'Left'
     $script:ChkExcl.Checked = ($script:Cfg.EXCL -eq 'ON')
     $t.Controls.Add($script:ChkExcl, 1, 3)
 
     $script:BtnText = New-UiButton $u.TextMenu { Open-TextMenu } $u.TextMenuTip
+    $script:BtnText.Anchor = 'Left'
     $t.Controls.Add($script:BtnText, 1, 4)
 
     # the handlers come last, so filling in the saved values does not fire them
@@ -5843,191 +6306,229 @@ function Build-SettingsTab {
                 if ($cc -ne $script:Cfg.WANTCC) { $script:Cfg.WANTCC = $cc; Save-UiSettings }
             } })
 
-    $p = New-Object System.Windows.Forms.Panel
-    $p.Dock = 'Fill'
+    $p = New-UiPanel 'Fill' $k.Card
     $p.AutoScroll = $true
     $p.Controls.Add($t)
-    $script:TabSettings = New-UiTab $u.TabSettings $p
+    Add-UiPage 'settings' $p
 }
 
-function Build-LogTab {
+function Build-LogPage {
+    $dark = New-UiColor 17 20 32
     $script:RtbLog = New-Object System.Windows.Forms.RichTextBox
     $script:RtbLog.Dock = 'Fill'
     $script:RtbLog.ReadOnly = $true
     $script:RtbLog.RightToLeft = 'No'
     $script:RtbLog.WordWrap = $false
-    $script:RtbLog.BackColor = [System.Drawing.Color]::FromArgb(24, 24, 24)
+    $script:RtbLog.BorderStyle = 'None'
+    $script:RtbLog.BackColor = $dark
     $script:RtbLog.ForeColor = [System.Drawing.Color]::Gainsboro
     $script:RtbLog.Font = New-Object System.Drawing.Font('Consolas', 9)
-    $script:TabLog = New-UiTab $script:UiText.TabLog $script:RtbLog
+    $p = New-UiPanel 'Fill' $dark
+    $p.Padding = New-Object System.Windows.Forms.Padding((Px 8))
+    $p.Controls.Add($script:RtbLog)
+    Add-UiPage 'log' $p
 }
 
-function Build-ActionBar {
-    $u = $script:UiText
-    $bar = New-UiFlow
-    $script:BtnQuick = New-UiButton $u.Quick { Start-Search 'quick' } $u.QuickTip
-    $script:BtnQuick.FlatStyle = 'Flat'
-    $script:BtnQuick.BackColor = [System.Drawing.Color]::FromArgb(34, 139, 84)
-    $script:BtnQuick.ForeColor = [System.Drawing.Color]::White
-    $script:BtnQuick.Font = $script:FontBold
-    $script:BtnQuick.MinimumSize = New-Object System.Drawing.Size((Px 130), (Px 34))
-    $bar.Controls.Add($script:BtnQuick)
-    $script:BtnLast = New-UiButton $u.Last { Open-Last } $u.LastTip
-    $bar.Controls.Add($script:BtnLast)
-    $script:BtnAuto = New-UiButton $u.Auto { Start-Search 'fast' } $u.AutoTip
-    $bar.Controls.Add($script:BtnAuto)
-    $script:BtnScan = New-UiButton $u.Scan { Start-Search 'top100' } $u.ScanTip
-    $bar.Controls.Add($script:BtnScan)
-    $script:BtnDeep = New-UiButton $u.Deep { Start-Search 'deep' } $u.DeepTip
-    $bar.Controls.Add($script:BtnDeep)
-    $script:BtnSaved = New-UiButton $u.TestSaved { Start-Search 'saved' } $u.TestSavedTip
-    $bar.Controls.Add($script:BtnSaved)
+function Build-Pages {
+    $k = $script:Look; $u = $script:UiText
+    $wrap = New-UiPanel 'Fill' $k.Body
+    $wrap.Padding = New-Object System.Windows.Forms.Padding((Px 12), (Px 8), (Px 12), (Px 12))
+    $frame = New-UiPanel 'Fill' $k.Line
+    $frame.Padding = New-Object System.Windows.Forms.Padding(1)
+    $card = New-UiPanel 'Fill' $k.Card
+    $script:PageHost = New-UiPanel 'Fill' $k.Card
+    $rule = New-UiPanel 'Top' $k.Line
+    $rule.Height = 1
+    $nav = New-UiRow
+    $nav.Dock = 'Top'
+    $nav.Height = (Px 40)
+    $script:NavButtons = @()
+    foreach ($x in @(@('results', $u.TabResults), @('saved', ($u.TabSaved -f 0)), @('mine', $u.TabMine), @('settings', $u.TabSettings), @('log', $u.TabLog))) {
+        $b = New-UiNav $x[0] $x[1]
+        $nav.Controls.Add($b)
+        $script:NavButtons += $b
+    }
+    $script:NavSaved = $script:NavButtons[1]
+    $script:Pages = @{}
+    Build-ResultsPage
+    Build-SavedPage
+    Build-MinePage
+    Build-SettingsPage
+    Build-LogPage
+    $card.Controls.Add($script:PageHost)
+    $card.Controls.Add($rule)
+    $card.Controls.Add($nav)
+    $frame.Controls.Add($card)
+    $wrap.Controls.Add($frame)
+    Show-Page 'results'
+    return $wrap
+}
 
-    # site and browser get their own row, so nothing has to wrap in a narrow window
-    $opts = New-UiFlow
-    $opts.Controls.Add((New-UiLabel $u.Site))
-    $script:CmbSite = New-Object System.Windows.Forms.ComboBox
-    $script:CmbSite.DropDownStyle = 'DropDownList'
-    $script:CmbSite.RightToLeft = 'No'
-    $script:CmbSite.Width = (Px 130)
-    $script:CmbSite.Margin = New-Object System.Windows.Forms.Padding((Px 3), (Px 7), (Px 3), (Px 3))
+# ---------------- top: main button, connection, live speed ----------------
+function Build-Hero {
+    $k = $script:Look; $u = $script:UiText
+    $hero = New-UiPanel 'Top' $k.Hero
+    $hero.Height = (Px 176)
+    $hero.Padding = New-Object System.Windows.Forms.Padding((Px 12), (Px 10), (Px 12), (Px 10))
+    $t = New-UiTable @((Px 146), -1, (Px 290)) @(-1)
+
+    $script:BtnPower = New-UiPower
+    $t.Controls.Add($script:BtnPower, 0, 0)
+
+    $info = New-UiTable @(-1) @((Px 22), (Px 32), (Px 24), -1, (Px 36))
+    $info.Padding = New-Object System.Windows.Forms.Padding((Px 10), (Px 6), (Px 10), 0)
+    $script:LblState = New-UiLine '' $script:FontBold $k.Faint
+    $script:LblConn = New-UiLine $u.NotConn $script:FontHead ([System.Drawing.Color]::White)
+    $script:LblInfo = New-UiLine '' $null $k.Faint
+    $info.Controls.Add($script:LblState, 0, 0)
+    $info.Controls.Add($script:LblConn, 0, 1)
+    $info.Controls.Add($script:LblInfo, 0, 2)
+    $f = New-UiRow
+    $script:BtnWorks = New-UiButton $u.Works { Confirm-Works } $u.WorksTip 'hero'
+    $script:BtnNext = New-UiButton $u.Next { Invoke-NextProxy } $u.NextTip 'hero'
+    $script:BtnDiag = New-UiButton $u.Diag { Start-Diag } $u.DiagTip 'hero'
+    $script:BtnDisconnect = New-UiButton $u.Disconnect { Disconnect-Proxy } $u.DisconnectTip 'hero'
+    foreach ($b in @($script:BtnWorks, $script:BtnNext, $script:BtnDiag, $script:BtnDisconnect)) { $b.Visible = $false; $f.Controls.Add($b) }
+    $info.Controls.Add($f, 0, 4)
+    $t.Controls.Add($info, 1, 0)
+
+    $script:PnlMeter = New-UiPanel 'Fill' $k.Hero
+    Set-DoubleBuffered $script:PnlMeter
+    $script:PnlMeter.Add_Paint({ param($src, $ev) try { Show-MeterCard $ev.Graphics $src.ClientRectangle } catch {} })
+    $script:PnlMeter.Add_Resize({ $this.Invalidate() })
+    $t.Controls.Add($script:PnlMeter, 2, 0)
+
+    $hero.Controls.Add($t)
+    $script:Hero = $hero
+    return $hero
+}
+
+# ---------------- other actions, site and browser ----------------
+function Build-Toolbar {
+    $k = $script:Look; $u = $script:UiText
+    $wrap = New-UiPanel 'Top' $k.Body
+    $wrap.Height = (Px 62)
+    $wrap.Padding = New-Object System.Windows.Forms.Padding((Px 12), (Px 8), (Px 12), 0)
+    $t = New-UiTable @(-1, (Px 286)) @(-1)
+    $bar = New-UiRow
+    $bar.Padding = New-Object System.Windows.Forms.Padding(0, (Px 17), 0, 0)
+    $script:BtnLast = New-UiButton $u.Last { Open-Last } $u.LastTip
+    $script:BtnAuto = New-UiButton $u.Auto { Start-Search 'fast' } $u.AutoTip
+    $script:BtnScan = New-UiButton $u.Scan { Start-Search 'top100' } $u.ScanTip
+    $script:BtnDeep = New-UiButton $u.Deep { Start-Search 'deep' } $u.DeepTip
+    $script:BtnSaved = New-UiButton $u.TestSaved { Start-Search 'saved' } $u.TestSavedTip
+    foreach ($b in @($script:BtnLast, $script:BtnAuto, $script:BtnScan, $script:BtnDeep, $script:BtnSaved)) { $bar.Controls.Add($b) }
+    $t.Controls.Add($bar, 0, 0)
+
+    $p = New-UiTable @((Px 122), -1) @((Px 18), -1)
+    $p.Controls.Add((New-UiLine $u.Site $script:FontSmall $k.Muted), 0, 0)
+    $p.Controls.Add((New-UiLine $u.Browser $script:FontSmall $k.Muted), 1, 0)
+    $script:CmbSite = New-UiCombo
     foreach ($x in @('YouTube', 'Arena', 'YouTube + Arena')) { [void]$script:CmbSite.Items.Add($x) }
     $keys = @('YOUTUBE', 'ARENA', 'BOTH')
     $script:CmbSite.SelectedIndex = [Math]::Max(0, [Array]::IndexOf($keys, [string]$script:Cfg.TESTSITE))
     $script:CmbSite.Add_SelectedIndexChanged({ Invoke-UiAction { $script:Cfg.TESTSITE = @('YOUTUBE', 'ARENA', 'BOTH')[$script:CmbSite.SelectedIndex]; Save-UiSettings } })
-    $opts.Controls.Add($script:CmbSite)
-
-    $opts.Controls.Add((New-UiLabel $u.Browser))
-    $script:CmbBrowser = New-Object System.Windows.Forms.ComboBox
-    $script:CmbBrowser.DropDownStyle = 'DropDownList'
-    $script:CmbBrowser.RightToLeft = 'No'
-    $script:CmbBrowser.Width = (Px 140)
-    $script:CmbBrowser.Margin = New-Object System.Windows.Forms.Padding((Px 3), (Px 7), (Px 3), (Px 3))
+    $p.Controls.Add($script:CmbSite, 0, 1)
+    $script:CmbBrowser = New-UiCombo
     foreach ($b in $script:Browsers) { [void]$script:CmbBrowser.Items.Add($b.Name) }
     for ($i = 0; $i -lt $script:Browsers.Count; $i++) { if ($script:Browsers[$i].Key -eq (Get-UiBrowser).Key) { $script:CmbBrowser.SelectedIndex = $i } }
     $script:CmbBrowser.Add_SelectedIndexChanged({ Invoke-UiAction { $script:Cfg.BROWSER = $script:Browsers[$script:CmbBrowser.SelectedIndex].Key; Save-UiSettings } })
-    $opts.Controls.Add($script:CmbBrowser)
-    $s = New-UiStack 2 -1
-    $s.AutoSize = $true
-    $s.Margin = New-Object System.Windows.Forms.Padding(0)
-    $s.Controls.Add($bar, 0, 0)
-    $s.Controls.Add($opts, 0, 1)
-    return $s
+    $p.Controls.Add($script:CmbBrowser, 1, 1)
+    $t.Controls.Add($p, 1, 0)
+    $wrap.Controls.Add($t)
+    return $wrap
 }
 
+# ---------------- what is happening now ----------------
 function Build-StatusArea {
-    $u = $script:UiText
-    $s = New-UiStack 4 -1
-    $s.Dock = 'Fill'
-    $s.AutoSize = $true
-    $s.Margin = New-Object System.Windows.Forms.Padding((Px 3))
-    $script:LblStatus = New-UiLabel $u.Ready
-    $script:LblStatus.Font = $script:FontBold
-    $s.Controls.Add($script:LblStatus, 0, 0)
-    $script:Prg = New-Object System.Windows.Forms.ProgressBar
-    $script:Prg.Dock = 'Fill'
-    $script:Prg.RightToLeftLayout = $true
-    $script:Prg.Height = (Px 12)
-    $script:Prg.MarqueeAnimationSpeed = 30
-    $s.Controls.Add($script:Prg, 0, 1)
-    $script:LblDetail = New-Object System.Windows.Forms.Label
-    $script:LblDetail.Dock = 'Fill'
-    $script:LblDetail.Height = (Px 18)
-    $script:LblDetail.AutoEllipsis = $true
-    $script:LblDetail.ForeColor = [System.Drawing.Color]::Gray
-    $s.Controls.Add($script:LblDetail, 0, 2)
-    $f = New-UiFlow
+    $k = $script:Look; $u = $script:UiText
+    $wrap = New-UiPanel 'Top' $k.Body
+    $wrap.Height = (Px 52)
+    $wrap.Padding = New-Object System.Windows.Forms.Padding((Px 14), (Px 4), (Px 14), 0)
+    $t = New-UiTable @(-1, (Px 330)) @((Px 23), (Px 20))
+    $script:LblStatus = New-UiLine $u.Ready $script:FontBold $k.Text
+    $script:LblDetail = New-UiLine '' $script:FontSmall $k.Muted
+    $t.Controls.Add($script:LblStatus, 0, 0)
+    $t.Controls.Add($script:LblDetail, 0, 1)
+    $f = New-UiRow
+    $f.FlowDirection = 'RightToLeft'   # in this right-to-left window: starts at the far edge
+    $f.Padding = New-Object System.Windows.Forms.Padding(0, (Px 6), 0, 0)
     $script:BtnStop = New-UiButton $u.Stop { Stop-Search } $u.StopTip
     $script:BtnSkip = New-UiButton $u.Skip { Skip-Stage } $u.SkipTip
-    $script:BtnClassic = New-UiButton ($u.Classic -f 10) { Add-Classic } ''
-    $script:BtnClassic.BackColor = [System.Drawing.Color]::FromArgb(255, 236, 179)
+    $script:BtnClassic = New-UiButton ($u.Classic -f 10) { Add-Classic } '' 'warn'
     foreach ($b in @($script:BtnStop, $script:BtnSkip, $script:BtnClassic)) { $b.Visible = $false; $f.Controls.Add($b) }
-    $s.Controls.Add($f, 0, 3)
-    return $s
+    $t.Controls.Add($f, 1, 0)
+    $t.SetRowSpan($f, 2)
+    $script:Prg = New-UiPanel 'Bottom' $k.Body
+    $script:Prg.Height = (Px 4)
+    Set-DoubleBuffered $script:Prg
+    $script:Prg.Add_Paint({ param($src, $ev) try { Show-ProgressLine $ev.Graphics $src.ClientRectangle } catch {} })
+    $script:Prg.Add_Resize({ $this.Invalidate() })
+    $wrap.Controls.Add($t)
+    $wrap.Controls.Add($script:Prg)
+    return $wrap
 }
 
-function Build-ConnectionArea {
-    $u = $script:UiText
-    $g = New-Object System.Windows.Forms.GroupBox
-    $g.Text = $u.ConnTitle
-    $g.Dock = 'Fill'
-    $g.Height = (Px 150)
-    $g.MinimumSize = New-Object System.Drawing.Size((Px 200), (Px 150))
-    $s = New-UiStack 4 -1
-    $script:LblConn = New-UiLabel $u.NotConn
-    $script:LblConn.Font = $script:FontBold
-    $s.Controls.Add($script:LblConn, 0, 0)
-    $script:LblInfo = New-Object System.Windows.Forms.Label
-    $script:LblInfo.Dock = 'Fill'
-    $script:LblInfo.Height = (Px 18)
-    $script:LblInfo.AutoEllipsis = $true
-    $s.Controls.Add($script:LblInfo, 0, 1)
-    $script:LblMeter = New-Object System.Windows.Forms.Label
-    $script:LblMeter.Dock = 'Fill'
-    $script:LblMeter.Height = (Px 22)
-    $script:LblMeter.AutoEllipsis = $true
-    $script:LblMeter.Font = $script:FontBig
-    $script:LblMeter.ForeColor = [System.Drawing.Color]::FromArgb(20, 100, 160)
-    $s.Controls.Add($script:LblMeter, 0, 2)
-    $f = New-UiFlow
-    $script:BtnWorks = New-UiButton $u.Works { Confirm-Works } $u.WorksTip
-    $script:BtnNext = New-UiButton $u.Next { Invoke-NextProxy } $u.NextTip
-    $script:BtnDiag = New-UiButton $u.Diag { Start-Diag } $u.DiagTip
-    $script:BtnDisconnect = New-UiButton $u.Disconnect { Disconnect-Proxy } $u.DisconnectTip
-    foreach ($b in @($script:BtnWorks, $script:BtnNext, $script:BtnDiag, $script:BtnDisconnect)) { $f.Controls.Add($b) }
-    $s.Controls.Add($f, 0, 3)
-    $g.Controls.Add($s)
-    return $g
+# a small screen (or large text) gets a lower top part, so the table keeps room
+function Set-UiCompact {
+    $h = Px 176
+    if ($script:Frm.ClientSize.Height -lt (Px 640)) { $h = Px 150 }
+    if ($script:Hero.Height -ne $h) { $script:Hero.Height = $h }
 }
 
 function Build-MainForm {
-    $u = $script:UiText
+    $k = $script:Look; $u = $script:UiText
     $frm = New-Object System.Windows.Forms.Form
     $script:Frm = $frm
     $frm.SuspendLayout()
     $frm.Text = $u.AppTitle
     $frm.RightToLeft = 'Yes'
     $frm.RightToLeftLayout = $true
+    $frm.BackColor = $k.Body
+    $frm.ForeColor = $k.Text
     $frm.Font = New-Object System.Drawing.Font('Segoe UI', 9.5)
     $script:FontBold = New-Object System.Drawing.Font($frm.Font, [System.Drawing.FontStyle]::Bold)
-    $script:FontBig = New-Object System.Drawing.Font('Segoe UI', 10.5)
+    $script:FontSmall = New-Object System.Drawing.Font('Segoe UI', 8.5)
+    $script:FontSmallBold = New-Object System.Drawing.Font('Segoe UI', 8.5, [System.Drawing.FontStyle]::Bold)
+    $script:FontTitle = New-Object System.Drawing.Font('Segoe UI', 10.5, [System.Drawing.FontStyle]::Bold)
+    $script:FontHead = New-Object System.Drawing.Font('Segoe UI', 13, [System.Drawing.FontStyle]::Bold)
+    $script:FontBig = New-Object System.Drawing.Font('Segoe UI', 19)
+    try { $frm.Icon = New-UiIcon } catch {}
     $frm.StartPosition = 'CenterScreen'
     $area = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    $frm.ClientSize = New-Object System.Drawing.Size([Math]::Min((Px 940), $area.Width - (Px 20)), [Math]::Min((Px 680), $area.Height - (Px 50)))
-    $frm.MinimumSize = New-Object System.Drawing.Size([Math]::Min((Px 760), $area.Width), [Math]::Min((Px 560), $area.Height))
+    $frm.ClientSize = New-Object System.Drawing.Size([Math]::Min((Px 1000), $area.Width - (Px 20)), [Math]::Min((Px 720), $area.Height - (Px 48)))
+    $frm.MinimumSize = New-Object System.Drawing.Size([Math]::Min((Px 880), $area.Width), [Math]::Min((Px 600), $area.Height))
     $script:Tips = New-Object System.Windows.Forms.ToolTip
 
     $script:LblBanner = New-Object System.Windows.Forms.Label
     $script:LblBanner.Text = $u.VpnWarn
-    $script:LblBanner.Dock = 'Fill'
-    $script:LblBanner.AutoSize = $true
-    $script:LblBanner.BackColor = [System.Drawing.Color]::FromArgb(255, 224, 130)
-    $script:LblBanner.Padding = New-Object System.Windows.Forms.Padding((Px 6))
+    $script:LblBanner.Dock = 'Top'
+    $script:LblBanner.Height = (Px 30)
+    $script:LblBanner.TextAlign = 'MiddleCenter'
+    $script:LblBanner.BackColor = New-UiColor 254 240 190
+    $script:LblBanner.ForeColor = New-UiColor 120 53 15
     $script:LblBanner.Visible = $false
 
-    $script:Tabs = New-Object System.Windows.Forms.TabControl
-    $script:Tabs.Dock = 'Fill'
-    $script:Tabs.RightToLeftLayout = $true
-
-    $main = New-UiStack 5 3
-    $main.Padding = New-Object System.Windows.Forms.Padding((Px 6))
-    $main.Controls.Add($script:LblBanner, 0, 0)
-    $main.Controls.Add((Build-ActionBar), 0, 1)
-    $main.Controls.Add((Build-StatusArea), 0, 2)
-    $main.Controls.Add($script:Tabs, 0, 3)
-    Build-ResultsTab
-    Build-SavedTab
-    Build-MineTab
-    Build-SettingsTab
-    Build-LogTab
-    $main.Controls.Add((Build-ConnectionArea), 0, 4)
-    $frm.Controls.Add($main)
-    $script:Tabs.Add_SelectedIndexChanged({ Invoke-UiAction { if ($script:Tabs.SelectedTab -eq $script:TabSaved) { Load-SavedGrid } } })
+    # docked parts: the last one added sits at the very top
+    $frm.Controls.Add((Build-Pages))
+    $frm.Controls.Add((Build-StatusArea))
+    $frm.Controls.Add((Build-Toolbar))
+    $frm.Controls.Add((Build-Hero))
+    $frm.Controls.Add($script:LblBanner)
+    Set-UiCompact
     $frm.ResumeLayout($true)
+    $frm.Add_Resize({ Set-UiCompact })
 
     $script:Timer = New-Object System.Windows.Forms.Timer
     $script:Timer.Interval = 250
     $script:Timer.Add_Tick({ Invoke-UiTick })
+    $script:AnimTimer = New-Object System.Windows.Forms.Timer
+    $script:AnimTimer.Interval = 40
+    $script:AnimTimer.Add_Tick({
+            $script:Spin = ($script:Spin + 9) % 360
+            if ($script:PowerState -eq 'search' -or $script:PowerState -eq 'connecting') { $script:BtnPower.Invalidate() }
+            if ($script:PrgView.Marquee) { $script:Prg.Invalidate() }
+        })
     $frm.Add_Shown({
             # the launcher starts us hidden: make sure the window really shows
             $this.WindowState = 'Minimized'
@@ -6044,6 +6545,7 @@ function Build-MainForm {
                     Stop-SearchNow
                 }
                 $script:Timer.Stop()
+                $script:AnimTimer.Stop()
                 if ($script:ConnJob) { Stop-UiJob $script:ConnJob; if (-not $script:Connected) { Stop-XraySession } }
                 Stop-UiJob $script:DiagJob
                 Save-UiSettings
@@ -6057,14 +6559,17 @@ function Start-Gui {
     if (-not ('System.Drawing.Font' -as [type])) { Add-Type -AssemblyName System.Drawing -ErrorAction Stop }
     # sharp text on high-DPI screens (the sizes are scaled by hand with Px)
     try {
-        $api = Add-Type -Name ArenaDpi -Namespace ArenaUi -PassThru -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware();'
+        $api = Add-Type -Name ArenaDpi -Namespace ArenaUi -PassThru -MemberDefinition '[System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] public static extern int SetCurrentProcessExplicitAppUserModelID(string id);'
         [void]$api::SetProcessDPIAware()
+        # own taskbar button (with the window's icon) instead of the PowerShell one
+        [void]$api::SetCurrentProcessExplicitAppUserModelID('ArenaProxy.Window')
     } catch {}
     [System.Windows.Forms.Application]::EnableVisualStyles()
     try { [System.Windows.Forms.Application]::SetCompatibleTextRenderingDefault($false) } catch {}
     $script:UiScale = 1.0
     try { $gfx = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $script:UiScale = [double]$gfx.DpiX / 96; $gfx.Dispose() } catch {}
     Initialize-UiText
+    Initialize-UiLook
     $first = $false
     $script:UiMutex = New-Object System.Threading.Mutex($true, 'Local\ArenaProxyGui', [ref]$first)
     if (-not $first) {
@@ -6084,6 +6589,11 @@ function Start-Gui {
     $script:SearchJob = $null; $script:ConnJob = $null; $script:DiagJob = $null
     $script:Connected = $false; $script:Cur = $null; $script:Queue = @(); $script:QueueIx = 0
     $script:ClassicUntil = $null; $script:LocUntil = $null
+    $script:PowerState = 'idle'; $script:PowerCaption = ''; $script:PowerHover = $false; $script:PowerAt = [datetime]::MinValue
+    $script:Spin = 0; $script:AnimTimer = $null; $script:Page = ''
+    $script:History = New-Object System.Collections.ArrayList
+    $script:MeterView = $null; $script:MeterNote = ''
+    $script:PrgView = @{ On = $false; Marquee = $false; Value = 0; Max = 100 }
     $script:GuiDir = Join-Path $WorkDir 'gui'
     if ($GuiLog) { $script:GuiDir = Split-Path $GuiLog -Parent }
     if (-not (Test-Path $script:GuiDir)) { New-Item -ItemType Directory -Path $script:GuiDir -Force | Out-Null }
@@ -6131,7 +6641,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v8.0: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.1: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,

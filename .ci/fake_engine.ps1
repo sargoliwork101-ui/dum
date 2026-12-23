@@ -26,7 +26,8 @@ if (@('quick', 'fast', 'full', 'top100', 'deep', 'saved') -contains $Mode) {
     Ev 'v2test' 60 120 6
     Out-Line 'Green|    [PASS] V2Ray vless-ws+tls de1.fastnet.example.com:443'
     Out-Line 'Gray|    batch 61-120 of 640...'
-    for ($i = 0; $i -lt 300 -and -not (Test-Path (Join-Path $dir 'go')); $i++) { Start-Sleep -Milliseconds 200 }
+    for ($i = 0; $i -lt 300 -and -not (Test-Path (Join-Path $dir 'go')) -and -not (Test-Path ($GuiLog + '.stop')); $i++) { Start-Sleep -Milliseconds 200 }
+    if (Test-Path ($GuiLog + '.stop')) { $rows = @($rows | Select-Object -First 6) }
     [IO.File]::WriteAllText($GuiLog + '.list', ($rows -join "`n"), $enc)
     Set-Content -Path $ResultFile -Value $rows[0].Split("`t")[0] -Encoding ASCII
     Out-Line 'Green|[*] Selected: V2Ray vless-ws+tls de1.fastnet.example.com:443'

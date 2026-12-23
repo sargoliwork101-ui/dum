@@ -15,6 +15,24 @@ try {
     try { Set-DisplayResolution -Width 1600 -Height 900 -Force | Out-Null } catch { Note "resolution: $_" }
     Note ('screen ' + [System.Windows.Forms.Screen]::PrimaryScreen.Bounds + ' work ' + [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea)
 
+    # ---- 0) static checks with the real parser ----
+    $bat0 = [IO.File]::ReadAllText("$ws\Arena-Chrome-Proxy.bat")
+    $code0 = $bat0.Substring($bat0.IndexOf('###' + 'PSCODE###') + 12)
+    $tok = $null; $err = $null
+    $ast = [System.Management.Automation.Language.Parser]::ParseInput($code0, [ref]$tok, [ref]$err)
+    Note ('syntax errors: ' + @($err).Count)
+    foreach ($e in @($err) | Select-Object -First 5) { Note ('  ' + $e.Extent.StartLineNumber + ': ' + $e.Message) }
+    $funcs = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.FunctionDefinitionAst] }, $true) | ForEach-Object { $_.Name })
+    Note ('functions: ' + $funcs.Count + ', duplicate names: ' + (@($funcs | Group-Object | Where-Object { $_.Count -gt 1 } | ForEach-Object { $_.Name }) -join ' '))
+    $names = @($ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() } | Where-Object { $_ } | Sort-Object -Unique)
+    Note ('unresolved commands: ' + (@($names | Where-Object { $funcs -notcontains $_ -and -not (Get-Command $_ -ErrorAction SilentlyContinue) }) -join ' '))
+    if (Get-Module -ListAvailable PSScriptAnalyzer) {
+        $rules = @{ IncludeRules = @('PSUseCompatibleSyntax'); Rules = @{ PSUseCompatibleSyntax = @{ Enable = $true; TargetVersions = @('3.0', '5.1') } } }
+        $found = @(Invoke-ScriptAnalyzer -ScriptDefinition $code0 -Settings $rules)
+        Note ('PS 3.0 syntax problems: ' + $found.Count)
+        foreach ($f0 in $found | Select-Object -First 5) { Note ('  ' + $f0.Line + ': ' + $f0.Message) }
+    } else { Note 'PSScriptAnalyzer not available' }
+
     # ---- 1) the real launcher, exactly as a user would run it ----
     $ld = Join-Path $env:RUNNER_TEMP 'launcher'
     New-Item -ItemType Directory -Force -Path $ld | Out-Null
@@ -58,7 +76,7 @@ try {
     foreach ($v in 'ARENA_P_CHROME', 'ARENA_P_EDGE', 'ARENA_P_FIREFOX') { Set-Item "env:$v" "$env:SystemRoot\System32\where.exe" }
     $a = "-NoProfile -ExecutionPolicy Bypass -STA -File `"$out\app\finder.ps1`" -Mode gui -WorkDir `"$out\work`" -SaveFile `"$out\app\Arena-Saved-Proxies.txt`" -ForGui -GuiLog `"$out\work\gui\window.log`""
     $p = Start-Process powershell.exe -PassThru -WindowStyle Hidden -ArgumentList $a
-    if (-not $p.WaitForExit(150000)) { Note 'window did not finish - killed'; try { $p.Kill() } catch {} }
+    if (-not $p.WaitForExit(240000)) { Note 'window did not finish - killed'; try { $p.Kill() } catch {} }
     Note ('window exit code ' + $p.ExitCode)
     foreach ($l in @(Get-Content "$out\work\gui_error.txt" -ErrorAction SilentlyContinue)) { Note "gui_error: $l" }
     try { $stats.Kill() } catch {}
