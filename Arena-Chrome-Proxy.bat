@@ -1559,6 +1559,13 @@ function Judge-Dom {
     return @($false, ('page loaded but the ' + $site.Name + ' page did not render'))
 }
 
+# a helper process of the browser can outlive it and still hold the redirected
+# output file: read it in shared mode (ReadAllText fails with "in use")
+function Read-Shared([string]$path) {
+    $fs = New-Object System.IO.FileStream($path, 'Open', 'Read', ([System.IO.FileShare]'ReadWrite, Delete'))
+    try { return (New-Object System.IO.StreamReader($fs)).ReadToEnd() } finally { $fs.Close() }
+}
+
 # Does the hidden-browser test work on this PC at all? Asked once, with a page
 # that needs no network. When it does not, it gives no verdicts, so that good
 # servers are not thrown away because of it.
@@ -1575,7 +1582,7 @@ function Test-HeadlessWorks {
         $argsStr = '--headless --disable-gpu --no-first-run --user-data-dir="' + $tp + '" --timeout=10000 --dump-dom "data:text/html,<title>arena-selftest</title>"'
         $proc = Start-Process -FilePath $Browser -ArgumentList $argsStr -PassThru -NoNewWindow -RedirectStandardOutput $domFile -RedirectStandardError $errFile
         if (-not $proc.WaitForExit(30000)) { try { $proc.Kill() } catch {} }
-        $ok = ([IO.File]::ReadAllText($domFile) -match 'arena-selftest')
+        $ok = ((Read-Shared $domFile) -match 'arena-selftest')
     } catch {}
     Stop-TestBrowser $tp
     Start-Sleep -Milliseconds 400
@@ -1647,7 +1654,7 @@ function Verify-InBrowser {
                 if (-not $exited) { $reason = 'timeout (proxy too slow / stuck)'; try { $j.Proc.Kill() } catch {} }
                 else {
                     $dom = ''
-                    try { if (Test-Path $j.Dom) { $dom = [IO.File]::ReadAllText($j.Dom) } } catch {}
+                    try { if (Test-Path $j.Dom) { $dom = Read-Shared $j.Dom } } catch {}
                     $jr = Judge-Dom $dom $j.Job.Site
                     $pass = [bool]$jr[0]; $reason = [string]$jr[1]
                 }
