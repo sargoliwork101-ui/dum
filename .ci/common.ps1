@@ -51,7 +51,7 @@ Set-Content "$out\install.ps1" ('. "' + $lib + '" -WorkDir "' + $work + '" -Curl
 Note ('xray install: ' + ((& $ps -NoProfile -ExecutionPolicy Bypass -File "$out\install.ps1" 2>&1) -join ' '))
 
 function Reset-State([string]$savedFrom) {
-    Remove-Item $saved, $cache, "$work\xray_registry.txt" -Force -ErrorAction SilentlyContinue
+    Remove-Item $saved, $cache, "$work\xray_registry.txt", "$work\speeds.txt" -Force -ErrorAction SilentlyContinue
     if ($savedFrom) { Copy-Item $savedFrom $saved -Force }
 }
 

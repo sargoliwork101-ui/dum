@@ -27,7 +27,13 @@ function script:Shot([string]$name) {
     $script:Frm.TopMost = $false
 }
 function script:Press { $script:PowerAt = [datetime]::MinValue; $script:BtnPower.PerformClick() }
-function script:Wait-Search { [void](Pump 420 { -not $script:SearchJob }); [void](Pump 3 $null); [void](Pump 200 { -not $script:ConnJob }); [void](Pump 4 $null) }
+function script:Wait-Search {
+    $w = [Diagnostics.Stopwatch]::StartNew()
+    [void](Pump 420 { -not $script:SearchJob }); $a = [int]$w.Elapsed.TotalSeconds
+    [void](Pump 3 $null); [void](Pump 200 { $script:Connected }); $b = [int]$w.Elapsed.TotalSeconds
+    [void](Pump 200 { -not $script:ConnJob }); [void](Pump 4 $null)
+    Rep ('  search ended after ' + $a + 's, connected after ' + $b + 's, connection check done after ' + [int]$w.Elapsed.TotalSeconds + 's')
+}
 function script:Show-Said { Rep ('  statuses: ' + ($script:Said -join ' || ')); $script:Said.Clear() }
 function script:Fresh { Copy-Item $env:SLOW_SAVED $SaveFile -Force; Remove-Item $script:CacheFile -Force -ErrorAction SilentlyContinue }
 function script:Off { if ($script:Connected) { Press; [void](Pump 15 { -not $script:Connected }); [void](Pump 3 $null) } }
@@ -54,6 +60,8 @@ try {
     Off
 
     Rep '===== 2: quick connect again, now the fast one is saved'
+    $memo = Join-Path $WorkDir 'speeds.txt'
+    Rep ('  remembered speeds: ' + @(Get-Content $memo -ErrorAction SilentlyContinue).Count + ', saved V2Ray servers: ' + @(Get-Content $SaveFile | Where-Object { $_ -match '^xray://' }).Count)
     Remove-Item $script:CacheFile -Force -ErrorAction SilentlyContinue
     $sw = [Diagnostics.Stopwatch]::StartNew()
     Press
