@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v8.4 (window + V2Ray + Quick Connect + Deep Scan + Location)
+title Arena.ai - Auto Proxy v8.5 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,10 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v8.4 SEARCH SETTINGS: a tab in the window to tick what a search
+rem  - NEW v8.5 SPEED: a fast server is searched for before connecting (not
+rem      the first one that merely works), the fastest few are timed again with
+rem      a longer download, and slow saved servers make quick connect look on.
+rem  - v8.4 SEARCH SETTINGS: a tab in the window to tick what a search
 rem      looks at - V2Ray (which types, which lists), HTTP, SOCKS5.
 rem  - v8.3 SAME WINDOW: another server no longer means closing the
 rem      browser. The window asks, and on "keep" only the server behind the
@@ -353,7 +356,7 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
-rem ---------------- The window (v8.4) ----------------
+rem ---------------- The window (v8.5) ----------------
 rem "Arena-Chrome-Proxy.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
@@ -391,7 +394,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.4%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.5%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -481,7 +484,7 @@ if not exist "%PS1FILE%" goto PS1_FAILED
 if exist "%RESULT%" del "%RESULT%" >nul 2>&1
 if /i "%MODE%"=="quick" (
     echo %KC%[*]%K0% QUICK CONNECT: testing your saved V2Ray servers at the same time...
-    echo     Usually 5 to 40 seconds.
+    echo     Usually 5 to 40 seconds - longer when the saved ones are slow.
 )
 if /i "%MODE%"=="saved" echo %KC%[*]%K0% Testing your saved proxies, V2Ray first...
 if /i "%MODE%"=="deep" (
@@ -1110,6 +1113,7 @@ if ($Sites.Count -gt 1) { $Root2 = $Sites[1].Root; $TitleRx2 = $Sites[1].TitleRx
 $script:BrowserTestsDone = 0
 $script:BrowserTestCap = 12
 $script:BrowserFailed = @{}
+$script:BrowserPassed = @{}
 $script:HeadlessOk = $null   # does the hidden-browser test work on this PC?
 $script:Stalled = @{}        # url -> it answered but stopped after a few KB
 $StallBytes = 65536          # a page that breaks off before this is throttled
@@ -1774,10 +1778,15 @@ function Test-BrowserCandidate($r) {
 # none opens the page, the search goes on.
 function Select-Verified {
     param([array]$Pool)
-    if (@($Pool | Where-Object { $_.RootClean -and (Test-Comfy $_) }).Count -eq 0) {
-        Measure-Speed @($Pool | Where-Object { $_.RootClean -and $null -eq (Get-SpeedKB $_) } | Sort-Object -Property $TimeOrder | Select-Object -First 8)
+    if (@($Pool | Where-Object { $_.RootClean -and -not $script:BrowserFailed.ContainsKey($_.Url) -and (Test-Fast $_) }).Count -eq 0) {
+        # the newly found ones first: a fast server is not always a quick one to
+        # answer, so it must not wait behind older ones
+        $un = @($Pool | Where-Object { $_.RootClean -and $null -eq (Get-SpeedKB $_) } | Sort-Object -Property $TimeOrder)
+        Measure-Speed @(@(@($un | Where-Object { -not $script:Offered.ContainsKey($_.Url) }) + @($un | Where-Object { $script:Offered.ContainsKey($_.Url) })) | Select-Object -First 16)
+        foreach ($r in $un) { $script:Offered[$r.Url] = $true }
     }
     if (Test-KeepLooking $Pool) { return $null }
+    Invoke-SpeedRace @(Get-Finalists $Pool)
     $sorted = @($Pool | Sort-Object -Property $Ranking)
     # real page received: those with a measured speed first. Without any, a
     # browser pass is the only other strong proof
@@ -1785,6 +1794,10 @@ function Select-Verified {
         @($sorted | Where-Object { $_.RootClean -and $null -eq (Get-SpeedKB $_) }))
     if ($todo.Count -eq 0) { $todo = $sorted }
     $todo = @($todo | Where-Object { -not $script:BrowserFailed.ContainsKey($_.Url) })
+    # it passed the browser earlier (while looking for faster) and still leads
+    if ($todo.Count -gt 0 -and $script:BrowserPassed.ContainsKey($todo[0].Url)) {
+        return New-Object PSObject -Property @{ Pick = $todo[0]; Grade = 'BROWSER_VERIFIED' }
+    }
 
     $unsure = @()
     $next = 0
@@ -1801,6 +1814,7 @@ function Select-Verified {
             $v = Get-Verdict $bv $r.Url
             if ($true -eq $v) {
                 Info ('    [PASS] ' + (Get-ShowName $r) + ' -> ' + $bv[$r.Url].Reason) 'Green'
+                $script:BrowserPassed[$r.Url] = $true
                 if (-not $pass) { $pass = $r }
             } elseif ($false -eq $v) {
                 $script:BrowserFailed[$r.Url] = $true
@@ -1809,11 +1823,16 @@ function Select-Verified {
         }
         if ($pass) {
             Measure-Speed @($pass)
+            # only a slow one passed (the faster ones failed): look further first
+            if (-not (Test-Fast $pass) -and (Test-KeepLooking $Pool)) { return $null }
             return New-Object PSObject -Property @{ Pick = $pass; Grade = 'BROWSER_VERIFIED' }
         }
         if ($script:BrowserCheckStopped) { break }
     }
-    # not confirmed by the browser: the best one that did not fail it
+    # not confirmed by the browser now: one that passed before, else the best one
+    # that did not fail it
+    $ok = @($todo | Where-Object { $script:BrowserPassed.ContainsKey($_.Url) } | Select-Object -First 1)
+    if ($ok.Count -gt 0) { return New-Object PSObject -Property @{ Pick = $ok[0]; Grade = 'BROWSER_VERIFIED' } }
     $left = @(@($unsure) + @($todo | Select-Object -Skip $next))
     if ($left.Count -eq 0 -or -not $left[0].RootClean) { return $null }
     return New-Object PSObject -Property @{ Pick = $left[0]; Grade = 'ROOT_VERIFIED' }
@@ -2440,6 +2459,7 @@ function Finish-TopList {
 
     # ---- time a real download on the best working ones ----
     Measure-Speed @($display | Where-Object { $_.CatRank -le 2 } | Sort-Object -Property $TimeOrder | Select-Object -First 16)
+    Invoke-SpeedRace @(Get-Finalists @($display | Where-Object { $_.CatRank -le 2 }))
     foreach ($it in $display) {
         $k = Get-SpeedKB $it
         $m = Get-Replies $it
@@ -2492,10 +2512,10 @@ function Finish-TopList {
         Info '    (real-browser check skipped: no Chromium browser was found)' 'DarkGray'
     }
 
-    if ($Grouped) { $display = @($display | Sort-Object -Property CatRank, $V2First, $ByHealth, $SlowFastest, $ByBand, TcpMs) }
+    if ($Grouped) { $display = @($display | Sort-Object -Property CatRank, $V2First, $ByHealth, $SlowFastest, $ByBand, $FastFirst, TcpMs) }
     else {
-        $display = @(@($display | Where-Object { $_.Proto -eq 'xray' } | Sort-Object -Property $V2First, CatRank, $ByHealth, $SlowFastest, $ByBand, TcpMs) +
-            @($display | Where-Object { $_.Proto -ne 'xray' } | Sort-Object -Property CatRank, $ByHealth, $SlowFastest, $ByBand, TcpMs))
+        $display = @(@($display | Where-Object { $_.Proto -eq 'xray' } | Sort-Object -Property $V2First, CatRank, $ByHealth, $SlowFastest, $ByBand, $FastFirst, TcpMs) +
+            @($display | Where-Object { $_.Proto -ne 'xray' } | Sort-Object -Property CatRank, $ByHealth, $SlowFastest, $ByBand, $FastFirst, TcpMs))
     }
     Update-SavedFile -Good @($display | Where-Object { (Is-Proven $_) -and $_.BrowserOK -ne $false })
     if ($SaveFile -and ($script:LastAdded + $script:LastUpdated) -gt 0) {
@@ -3166,11 +3186,19 @@ function Run-Quick {
     $order = @($good | Sort-Object -Property $TimeOrder)
     for ($k = 0; $k -lt $order.Count -and $k -lt 16; $k += 8) {
         Measure-Speed @($order[$k..([Math]::Min($k + 8, $order.Count) - 1)])
-        if (@($good | Where-Object { Test-Comfy $_ }).Count -gt 0) { break }
+        if (@($good | Where-Object { Test-Fast $_ }).Count -gt 0) { break }
     }
-    if (@($good | Where-Object { Test-Comfy $_ }).Count -eq 0) {
-        Info '[!] The saved V2Ray servers are slow right now - using the best one (a fresh search may find faster ones).' 'Yellow'
+    if (@($good | Where-Object { Test-Fast $_ }).Count -eq 0 -and -not $script:GuiStop) {
+        # all saved ones are slow right now: look in the V2Ray lists for a faster
+        # one. The saved ones stay in - they are used if nothing beats them
+        Info '[*] The saved V2Ray servers are slow right now - looking for a faster one...' 'Yellow'
+        Send-Gui 'faster'
+        $script:FallbackPool += $good
+        $script:Deferred = $true
+        $script:LookUntil = (Get-Date).AddSeconds($LookSeconds)
+        return
     }
+    Invoke-SpeedRace @(Get-Finalists $good)
     # checked ones first, the others after them
     $ranked = @(@($good | Where-Object { $null -ne (Get-SpeedKB $_) } | Sort-Object -Property $Ranking) + @($good | Where-Object { $null -eq (Get-SpeedKB $_) } | Sort-Object -Property $Ranking))
     $pick = $ranked[0]
@@ -3495,20 +3523,33 @@ $script:XrayExe = ''; $script:XrayFailed = $false
 $script:XrayMap = @{}; $script:XrayPorts = @{}; $script:XrayProc = $null
 $script:Own = $null
 # sort key: your own V2Ray servers, then other V2Ray servers, then classic proxies
-$V2First = @{ Expression = { if ($_.Proto -ne 'xray') { 2 } elseif ((Get-OwnServers).ContainsKey([string]$_.Addr)) { 0 } else { 1 } } }
+function Get-Kind($r) {
+    if ($r.Proto -ne 'xray') { return 2 }
+    if ((Get-OwnServers).ContainsKey([string]$r.Addr)) { return 0 }
+    return 1
+}
+$V2First = @{ Expression = { Get-Kind $_ } }
 
 # ---------------- Which server is best ----------------
 # A slow server is NEVER thrown away: it often still gets the job done, and on a
 # slow connection every server looks slow. These checks only decide the ORDER:
 #  - stability: 3 small requests - a server that misses them goes down the list
-#  - speed: a short download, compared with the other servers (not a fixed number)
-#  - then your own V2Ray servers, other V2Ray, classic proxies, and the test score
-$ComfortKBs = 60            # while every good server is slower than this, look a bit further
+#  - your own V2Ray servers first, then other V2Ray, then classic proxies
+#  - speed: a short download; a clearly faster server goes first, and the
+#    fastest few are timed once more (longer) before one is chosen
+# While nothing fast is found, more servers are tested (for a limited time).
+$ComfortKBs = 60            # below this a server is called slow
+$FastKBs = 250              # look further until a server is this fast (see Get-WantKBs)
+$LookSeconds = 120          # ... but at most this long after the first slow ones
+if ($Mode -eq 'quick') { $FastKBs = 150; $LookSeconds = 75 }
 $script:SpeedKB = @{}       # url -> KB/s (-1 = could not be measured)
+$script:RaceKB = @{}        # url -> KB/s of the second, longer download
+$script:Offered = @{}       # url -> it was up for measuring before
 $script:Replies = @{}       # url -> small requests answered (of 3)
 $script:BestKB = 0          # the fastest one measured on this connection
 $script:LineKB = $null      # your own connection without a proxy (-1 = unknown)
-$script:SlowRounds = 0; $script:Deferred = $false; $script:NothingLeft = $false
+$script:LookUntil = $null; $script:ChooseNow = $false
+$script:Deferred = $false; $script:NothingLeft = $false
 
 function Get-SpeedKB($r) { if (-not $r) { return $null }; return $script:SpeedKB[[string]$r.Url] }
 function Get-Replies($r) { if (-not $r) { return $null }; return $script:Replies[[string]$r.Url] }
@@ -3552,17 +3593,67 @@ function Get-Health($r) {
 $ByHealth = @{ Expression = { Get-Health $_ } }
 $SlowFastest = @{ Expression = { if ((Get-Health $_) -ge 2) { -1 * [int](Get-SpeedKB $_) } else { 0 } } }
 $ByBand = @{ Expression = { Get-SpeedBand $_ } }
-$Ranking = @($ByHealth, $SlowFastest, $V2First, $ByBand, 'Score')
+# among stable servers of one kind a clearly faster one goes first (within about
+# 30% they count as equal - then the one that answers quicker)
+$FastFirst = @{ Expression = { $k = Get-SpeedKB $_; if ($k -gt 0) { [int][Math]::Floor([Math]::Log($k) / [Math]::Log(1.3)) } else { 0 } }; Descending = $true }
+$Ranking = @($ByHealth, $SlowFastest, $V2First, $ByBand, $FastFirst, 'Score')
 # which ones to check first: your own, then those whose page finished, V2Ray first
 $TimeOrder = @(@{ Expression = { if ($_.Proto -eq 'xray' -and (Get-OwnServers).ContainsKey([string]$_.Addr)) { 0 } elseif ($_.TooSlow) { 2 } else { 1 } } }, $V2First, 'Score')
 
-# stable and fast enough that looking further is not needed
-function Test-Comfy($r) {
-    $k = Get-SpeedKB $r
-    return ($null -ne $k -and $k -ge $ComfortKBs -and (Get-Health $r) -le 1)
+# the speed worth looking for: $FastKBs, or a quarter of your own line when that
+# is slower (three are timed at once: a server as fast as your line shows a third)
+function Get-WantKBs {
+    if ($null -eq $script:LineKB) { $script:LineKB = Measure-Line }
+    if ($script:LineKB -gt 0) { return [Math]::Min($FastKBs, [Math]::Max(20, [int]($script:LineKB / 4))) }
+    return $FastKBs
 }
 
-# stability + speed of each proxy, two at a time (results are kept)
+# stable and fast enough that looking further is not needed
+function Test-Fast($r) {
+    $k = Get-SpeedKB $r
+    return ($null -ne $k -and $k -gt 0 -and (Get-Health $r) -le 1 -and $k -ge (Get-WantKBs))
+}
+
+# the best few of one kind (own V2Ray, V2Ray or classic), stable and measured
+function Get-Finalists([array]$Pool) {
+    $ok = @($Pool | Where-Object { $_.RootClean -and $null -ne (Get-SpeedKB $_) -and -not $script:BrowserFailed.ContainsKey($_.Url) } | Sort-Object -Property $Ranking)
+    if ($ok.Count -eq 0 -or (Get-Health $ok[0]) -gt 1) { return @() }
+    $kind = Get-Kind $ok[0]
+    return @($ok | Where-Object { (Get-Health $_) -le 1 -and (Get-Kind $_) -eq $kind } | Select-Object -First 4)
+}
+
+# The finalists once more, one at a time (so they do not share your line) and
+# with a longer download: the choice then rests on real speed, not on a burst.
+function Invoke-SpeedRace([array]$Items) {
+    if ($Items.Count -lt 2 -or $script:GuiStop -or $script:StopRequested) { return }
+    $todo = @($Items | Where-Object { -not $script:RaceKB.ContainsKey([string]$_.Url) })
+    if ($todo.Count -eq 0) { return }
+    Send-Gui 'speed'
+    $xids = @($todo | Where-Object { [string]$_.Url -like 'xray://*' } | ForEach-Object { ([string]$_.Url).Substring(7) })
+    if ($xids.Count -gt 0) { Confirm-XrayPool $xids }
+    Info ('[*] Timing the fastest ' + $Items.Count + ' once more, one at a time...') 'White'
+    foreach ($it in $todo) {
+        if (Test-StopKey) { break }
+        $url = [string]$it.Url
+        if ($url -like 'xray://*') {
+            $id = $url.Substring(7)
+            if (-not $script:XrayPorts.ContainsKey($id)) { continue }
+            $px = 'socks5h://127.0.0.1:' + $script:XrayPorts[$id]
+        } else { $px = $url -replace '^socks5://', 'socks5h://' }
+        $o = [string](& $CurlExe -s -o NUL -w '%{http_code} %{size_download} %{time_starttransfer} %{time_total}' --connect-timeout 6 --max-time 7 -x $px -A $UA 'https://speed.cloudflare.com/__down?bytes=2000000' 2>$null)
+        # no answer from the speed site: the first measurement stays
+        if ($o -notmatch '^200 ') { continue }
+        $kb = ConvertTo-KBs $o
+        if ($kb -lt 0) { continue }
+        $script:RaceKB[$url] = $kb
+        $script:SpeedKB[$url] = $kb
+        if ($kb -gt $script:BestKB) { $script:BestKB = $kb }
+        $col = 'Green'; if ($kb -lt $ComfortKBs) { $col = 'DarkYellow' }
+        Write-Host ('    ' + (Get-ShowName $it) + '  ->  ' + (Format-Speed $kb)) -ForegroundColor $col
+    }
+}
+
+# stability + speed of each proxy, three at a time (results are kept)
 function Measure-Speed([array]$Items) {
     $todo = @($Items | Where-Object { $_ -and -not $script:SpeedKB.ContainsKey([string]$_.Url) })
     if ($todo.Count -eq 0 -or $script:GuiStop) { return }
@@ -3588,7 +3679,7 @@ function Measure-Speed([array]$Items) {
         # nothing could be downloaded: 0 KB/s, never ahead of a measured server
         return ('' + $replies + '|200 0 0 8')
     }
-    $pool = [RunspaceFactory]::CreateRunspacePool(1, 2)
+    $pool = [RunspaceFactory]::CreateRunspacePool(1, 3)
     $pool.Open()
     $runs = @()
     foreach ($it in $todo) {
@@ -3637,29 +3728,18 @@ function Measure-Line {
     return $kb
 }
 
-# Only slow servers so far? Then test a few more before choosing. Nothing is
-# thrown away: after two extra rounds the best of everything found is used.
+# Nothing fast found yet? Then test more servers before choosing - for a limited
+# time. Nothing is thrown away: then the best of everything found is used.
 function Test-KeepLooking([array]$Pool) {
-    if ($script:NothingLeft -or $script:SlowRounds -ge 2) { return $false }
-    $checked = @($Pool | Where-Object { $_.RootClean -and $null -ne (Get-SpeedKB $_) })
+    if ($script:NothingLeft -or $script:ChooseNow -or $script:GuiStop) { return $false }
+    if ($script:LookUntil -and (Get-Date) -ge $script:LookUntil) { return $false }
+    $checked = @($Pool | Where-Object { $_.RootClean -and $null -ne (Get-SpeedKB $_) -and -not $script:BrowserFailed.ContainsKey($_.Url) })
     if ($checked.Count -eq 0) { return $false }
-    $best = 0
-    foreach ($r in $checked) {
-        if ((Get-Health $r) -gt 1) { continue }
-        $k = Get-SpeedKB $r
-        if ($k -lt 0) { return $false }
-        if ($k -gt $best) { $best = $k }
-    }
-    if ($best -ge $ComfortKBs) { return $false }
-    if ($best -gt 0) {
-        # "slow" is judged against your own line: two are timed at once, so a server
-        # as fast as your line shows about half of it - a third of it is enough
-        if ($null -eq $script:LineKB) { $script:LineKB = Measure-Line }
-        if ($script:LineKB -gt 0 -and $best -ge ($script:LineKB / 3)) { return $false }
-    }
-    $script:SlowRounds++
+    if (@($checked | Where-Object { Test-Fast $_ }).Count -gt 0) { return $false }
+    if (-not $script:LookUntil) { $script:LookUntil = (Get-Date).AddSeconds($LookSeconds) }
     $script:Deferred = $true
-    Info '[*] No fast and stable server yet - testing a few more before choosing (nothing is thrown away)...' 'Yellow'
+    Send-Gui 'faster'
+    Info '[*] No fast server yet - testing more before choosing (nothing is thrown away)...' 'Yellow'
     return $true
 }
 
@@ -3675,7 +3755,7 @@ function Get-Found {
 
 # after looking further: connect to the best of everything found
 function Select-BestFound {
-    $script:SlowRounds = 2
+    $script:ChooseNow = $true
     $all = @(Get-Found)
     if (@($all | Where-Object { $_.RootClean }).Count -eq 0) { return }
     Info '[*] Choosing the best of all the servers found...' 'White'
@@ -4550,6 +4630,9 @@ function Find-V2Ray {
             $sel = Select-Verified $cur
             $script:NothingLeft = $false
             if ($sel) { Finish-With $sel.Pick $cur $sel.Grade }
+        } elseif ($auto -and $script:LookUntil -and (Get-Date) -ge $script:LookUntil) {
+            # looked long enough for a faster one: take the best found so far
+            Select-BestFound
         }
         if ($script:StopRequested) { Info '    V2Ray test stopped by you.' 'Yellow'; break }
         # many throttled ones and none that works yet: test the other reachable ones too
@@ -4839,10 +4922,10 @@ function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
 
 function Initialize-UiText {
     $script:UiText = @{
-        AppTitle    = 'Arena Proxy v8.4'
+        AppTitle    = 'Arena Proxy v8.5'
         VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
         Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
-        QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u062f\u0631 \u0686\u0646\u062f \u062b\u0627\u0646\u06cc\u0647 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f\u060c \u062e\u0648\u062f\u0634 \u062c\u0633\u062a\u062c\u0648 \u0645\u06cc\u200c\u06a9\u0646\u062f.'
+        QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f \u06cc\u0627 \u0647\u0645\u0647 \u06a9\u0646\u062f \u0628\u0648\u062f\u0646\u062f\u060c \u062e\u0648\u062f\u0634 \u062f\u0646\u0628\u0627\u0644 \u0633\u0631\u0648\u0631 \u0633\u0631\u06cc\u0639\u200c\u062a\u0631 \u0645\u06cc\u200c\u06af\u0631\u062f\u062f.'
         Last        = Tx '\u0622\u062e\u0631\u06cc\u0646 \u0627\u062a\u0635\u0627\u0644'  # Reopen last (instant)
         LastTip     = Tx '\u0647\u0645\u0627\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0641\u0639\u0647\u200c\u06cc \u0642\u0628\u0644 \u0631\u0627 \u0628\u062f\u0648\u0646 \u062a\u0633\u062a \u062f\u0648\u0628\u0627\u0631\u0647 \u0628\u0627\u0632 \u0645\u06cc\u200c\u06a9\u0646\u062f.'
         Auto        = Tx '\u0627\u0646\u062a\u062e\u0627\u0628 \u062e\u0648\u062f\u06a9\u0627\u0631'  # Auto pick
@@ -4883,6 +4966,9 @@ function Initialize-UiText {
         StPing      = Tx '\u067e\u06cc\u0646\u06af \u067e\u0631\u0648\u06a9\u0633\u06cc\u200c\u0647\u0627\u06cc HTTP/SOCKS: {0} \u0627\u0632 {1}'
         StTest      = Tx '\u062a\u0633\u062a \u0627\u062a\u0635\u0627\u0644: {0} \u0627\u0632 {1}'
         StSpeed     = Tx '\u0633\u0646\u062c\u0634 \u0633\u0631\u0639\u062a \u0648 \u067e\u0627\u06cc\u062f\u0627\u0631\u06cc \u0628\u0647\u062a\u0631\u06cc\u0646\u200c\u0647\u0627...'
+        StFaster    = Tx '\u062a\u0627 \u0627\u06cc\u0646\u062c\u0627 \u0641\u0642\u0637 \u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u06a9\u0646\u062f\u061b \u062f\u0646\u0628\u0627\u0644 \u0633\u0631\u0648\u0631 \u0633\u0631\u06cc\u0639\u200c\u062a\u0631 \u0645\u06cc\u200c\u06af\u0631\u062f\u06cc\u0645...'
+        StFasterTest = Tx '\u062f\u0646\u0628\u0627\u0644 \u0633\u0631\u0648\u0631 \u0633\u0631\u06cc\u0639\u200c\u062a\u0631: {0} \u0627\u0632 {1} - \u0633\u0627\u0644\u0645: {2}  (\u062a\u0648\u0642\u0641 = \u0627\u062a\u0635\u0627\u0644 \u0628\u0647 \u0628\u0647\u062a\u0631\u06cc\u0646)'
+        StopBestTip = Tx '\u062c\u0633\u062a\u062c\u0648 \u062a\u0645\u0627\u0645 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u0628\u0647 \u0633\u0631\u06cc\u0639\u200c\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631\u06cc \u06a9\u0647 \u062a\u0627 \u0627\u06cc\u0646\u062c\u0627 \u067e\u06cc\u062f\u0627 \u0634\u062f\u0647 \u0648\u0635\u0644 \u0645\u06cc\u200c\u0634\u0648\u062f.'
         StBrowser   = Tx '\u062a\u0623\u06cc\u06cc\u062f \u062f\u0631 \u0645\u0631\u0648\u0631\u06af\u0631 \u067e\u0646\u0647\u0627\u0646: {0} \u0627\u0632 {1} (\u0645\u0648\u0641\u0642: {2})'
         StRank      = Tx '\u0645\u0631\u062a\u0628\u200c\u0633\u0627\u0632\u06cc \u0646\u062a\u0627\u06cc\u062c...'
         StQuick     = Tx '\u062a\u0633\u062a \u0633\u0631\u0648\u0631\u0647\u0627\u06cc V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647...'
@@ -5461,6 +5547,7 @@ function Start-Search([string]$searchMode) {
     if ($script:SearchJob) { return }
     $script:SearchMode = $searchMode
     $script:SearchStopped = $false
+    $script:Faster = $false   # set while a faster server than the first is searched
     $script:BadCount = 0
     $script:ProgBase = 0; $script:ProgTotal = 0; $script:StageFmt = ''
     Save-UiSettings
@@ -5528,7 +5615,8 @@ function On-SearchDone($job) {
     Load-SavedGrid
     if ($best) { Set-BestRow $best }
     if ($searchMode -eq 'saved' -and $script:BadCount -gt 0) { Invoke-DeleteBad $job }
-    if ($script:SearchStopped) {
+    # stopped while looking for a faster one: connect to the best of them
+    if ($script:SearchStopped -and -not ($script:Faster -and $best)) {
         $script:LblDetail.Text = ''
         if ($script:Grid.Rows.Count -gt 0) { Set-UiStatus $script:UiText.Stopped }
         else { Set-UiStatus $script:UiText.StoppedEmpty }
@@ -5545,7 +5633,7 @@ function On-SearchDone($job) {
         return
     }
     # like the text menu: no saved server works -> search fresh ones
-    if ($searchMode -eq 'quick') {
+    if ($searchMode -eq 'quick' -and -not $script:Faster) {
         Start-Search 'full'
         Set-UiStatus $script:UiText.QuickToFull
         return
@@ -5576,7 +5664,8 @@ function Invoke-EngineEvent([array]$f) {
         'v2ping' { Set-UiStatus ($u.StV2Ping -f $f[1]); Set-UiProgress 0 0 }
         'v2test' {
             $script:ProgBase = [int]$f[1]; $script:ProgTotal = [int]$f[2]; $script:StageFmt = 'v2'; $script:V2Ok = $f[3]
-            Set-UiStatus ($u.StV2Test -f $f[1], $f[2], $f[3]); Set-UiProgress ([int]$f[1]) ([int]$f[2])
+            $fmt = $u.StV2Test; if ($script:Faster) { $fmt = $u.StFasterTest }
+            Set-UiStatus ($fmt -f $f[1], $f[2], $f[3]); Set-UiProgress ([int]$f[1]) ([int]$f[2])
         }
         'test' {
             $script:ProgBase = [int]$f[1]; $script:ProgTotal = [int]$f[2]; $script:StageFmt = 'test'
@@ -5584,12 +5673,16 @@ function Invoke-EngineEvent([array]$f) {
         }
         'prog' {
             $done = [Math]::Min($script:ProgBase + [int]$f[1], $script:ProgTotal)
-            if ($script:StageFmt -eq 'v2') { Set-UiStatus ($u.StV2Test -f $done, $script:ProgTotal, $script:V2Ok); Set-UiProgress $done $script:ProgTotal }
+            if ($script:StageFmt -eq 'v2') {
+                $fmt = $u.StV2Test; if ($script:Faster) { $fmt = $u.StFasterTest }
+                Set-UiStatus ($fmt -f $done, $script:ProgTotal, $script:V2Ok); Set-UiProgress $done $script:ProgTotal
+            }
             elseif ($script:StageFmt -eq 'test') { Set-UiStatus ($u.StTest -f $done, $script:ProgTotal); Set-UiProgress $done $script:ProgTotal }
         }
         'lists' { Set-UiStatus $u.StLists; Set-UiProgress 0 0 }
         'ping' { Set-UiStatus ($u.StPing -f $f[1], $f[2]); Set-UiProgress ([int]$f[1]) ([int]$f[2]) }
         'speed' { Set-UiStatus $u.StSpeed; Set-UiProgress 0 0 }
+        'faster' { $script:Faster = $true; $script:PowerState = ''; Set-UiStatus $u.StFaster; Set-UiProgress 0 0 }
         'browser' { Set-UiStatus ($u.StBrowser -f $f[1], $f[2], $f[3]); Set-UiProgress ([int]$f[1]) ([int]$f[2]) }
         'rank' { Set-UiStatus $u.StRank; Set-UiProgress 0 0 }
         'quick' { Set-UiStatus $u.StQuick; Set-UiProgress 0 0 }
@@ -6064,7 +6157,7 @@ function Update-UiState {
         $script:PowerState = $state
         $script:PowerCaption = $caption
         $tip = $u.QuickTip
-        if ($state -eq 'search') { $tip = $u.StopTip } elseif ($state -eq 'on' -or $state -eq 'connecting') { $tip = $u.DisconnectTip }
+        if ($state -eq 'search') { $tip = $u.StopTip; if ($script:Faster) { $tip = $u.StopBestTip } } elseif ($state -eq 'on' -or $state -eq 'connecting') { $tip = $u.DisconnectTip }
         if ($state -eq 'connecting' -and $script:KeptWindow) { $tip = $u.CancelKeepTip }
         $script:Tips.SetToolTip($script:BtnPower, $tip)
         $script:BtnPower.AccessibleName = $caption
@@ -7173,7 +7266,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy $KeepLocal }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v8.4: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.5: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
@@ -7272,6 +7365,8 @@ $v2Results = @{}
 $null = Find-V2Ray -Results $v2Results -ListCap 600 -PingCap 600 -TestCap 240 -Batch 30 -auto $true
 # stopped in the window: keep what was found, search no further
 if ($script:GuiStop) { if ($script:FallbackPool.Count -gt 0) { Select-BestFound }; Exit-Search 1 }
+# quick connect held slow saved ones back and the lists had nothing: use them
+if ($Mode -eq 'quick' -and $script:Deferred) { Select-BestFound }
 
 # 3) no V2Ray server worked: now the saved / last working HTTP/SOCKS proxies
 $cands = @(Get-SavedClassic 24)
