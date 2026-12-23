@@ -1800,11 +1800,13 @@ function Select-Verified {
     }
 
     $unsure = @()
-    $next = 0
-    while ($next -lt $todo.Count -and $script:BrowserTestsDone -lt $script:BrowserTestCap -and (Test-HeadlessWorks)) {
-        $n = [Math]::Min(3, [Math]::Min($todo.Count - $next, $script:BrowserTestCap - $script:BrowserTestsDone))
-        $part = @($todo[$next..($next + $n - 1)])
-        $next += $n
+    $queue = $todo
+    while ($queue.Count -gt 0 -and $script:BrowserTestsDone -lt $script:BrowserTestCap -and (Test-HeadlessWorks)) {
+        $part = @($queue | Select-Object -First ([Math]::Min(3, $script:BrowserTestCap - $script:BrowserTestsDone)))
+        # fast ones are not checked together with slow ones (see Run-Quick)
+        if (Test-Fast $part[0]) { $part = @($part | Where-Object { Test-Fast $_ }) }
+        $queue = @($queue | Where-Object { $part -notcontains $_ })
+        $n = $part.Count
         $script:BrowserTestsDone += $n
         Info ('[*] Real-browser test of ' + $n + ' server(s), ' + $script:BrowserTestsDone + '/' + $script:BrowserTestCap + ' (up to ~45s)...')
         Save-Found $false
@@ -1833,7 +1835,7 @@ function Select-Verified {
     # that did not fail it
     $ok = @($todo | Where-Object { $script:BrowserPassed.ContainsKey($_.Url) } | Select-Object -First 1)
     if ($ok.Count -gt 0) { return New-Object PSObject -Property @{ Pick = $ok[0]; Grade = 'BROWSER_VERIFIED' } }
-    $left = @(@($unsure) + @($todo | Select-Object -Skip $next))
+    $left = @(@($unsure) + @($queue))
     if ($left.Count -eq 0 -or -not $left[0].RootClean) { return $null }
     return New-Object PSObject -Property @{ Pick = $left[0]; Grade = 'ROOT_VERIFIED' }
 }
@@ -3151,8 +3153,9 @@ function Run-Quick {
     # the ones timed fast before go first: a fast server is not always one of
     # the quickest to answer
     $memo = Read-SpeedMemo
+    $want = Get-WantKBs
     $byMemo = @{ Expression = { $memo[[string]$_.Url] }; Descending = $true }
-    $first = @($entries | Where-Object { $memo[[string]$_.Url] -ge $ComfortKBs } | Sort-Object -Property $byMemo | Select-Object -First 10)
+    $first = @($entries | Where-Object { $memo[[string]$_.Url] -ge $want } | Sort-Object -Property $byMemo | Select-Object -First 10)
     $entries = @(@(@($first) + @($entries | Where-Object { $first -notcontains $_ })) | Select-Object -First 30)
     $urls = @((Get-OwnServers).get_Keys() | Select-Object -First 12 | ForEach-Object { 'xray://' + $_ })
     $urls += @($first | ForEach-Object { $_.Url })
@@ -3189,11 +3192,13 @@ function Run-Quick {
     Update-SavedFile -Good $good -BadUrls $bad -DeleteBad $false
     Show-StallNote
     if ($good.Count -eq 0) { Info '[!] No saved V2Ray server works right now.' 'Yellow'; Exit-Search 1 }
-    $order = @(@($good | Where-Object { $memo[[string]$_.Url] -ge $ComfortKBs } | Sort-Object -Property $byMemo) +
-        @($good | Where-Object { -not ($memo[[string]$_.Url] -ge $ComfortKBs) } | Sort-Object -Property $TimeOrder))
+    # the ones that were fast before alone first: they answer the question soonest
+    $known = @($good | Where-Object { $memo[[string]$_.Url] -ge $want } | Sort-Object -Property $byMemo | Select-Object -First 3)
+    Measure-Speed $known
+    $order = @($good | Where-Object { $known -notcontains $_ } | Sort-Object -Property $TimeOrder)
     for ($k = 0; $k -lt $order.Count -and $k -lt 16; $k += 8) {
-        Measure-Speed @($order[$k..([Math]::Min($k + 8, $order.Count) - 1)])
         if (@($good | Where-Object { Test-Fast $_ }).Count -gt 0) { break }
+        Measure-Speed @($order[$k..([Math]::Min($k + 8, $order.Count) - 1)])
     }
     if (@($good | Where-Object { Test-Fast $_ }).Count -eq 0 -and -not $script:GuiStop) {
         # all saved ones are slow right now: look in the V2Ray lists for a faster
@@ -3213,8 +3218,13 @@ function Run-Quick {
         # the best 4, then 4 more: a server that fails here is never used
         $bv = @{}
         $pick = $null
-        for ($k = 0; $k -lt $ranked.Count -and $k -lt 8 -and -not $pick; $k += 4) {
-            $part = @($ranked[$k..([Math]::Min($k + 4, $ranked.Count) - 1)])
+        $queue = @($ranked | Select-Object -First 8)
+        while ($queue.Count -gt 0 -and -not $pick) {
+            $part = @($queue | Select-Object -First 4)
+            # fast ones are not checked together with slow ones, whose pages
+            # take long to load and keep the computer busy
+            if (Test-Fast $part[0]) { $part = @($part | Where-Object { Test-Fast $_ }) }
+            $queue = @($queue | Where-Object { $part -notcontains $_ })
             Info ('[*] Checking ' + $part.Count + ' of the best in a real browser (' + $SiteHost + ')...') 'White'
             $one = Verify-InBrowser $part 4 50
             foreach ($u in @($one.Keys)) { $bv[$u] = $one[$u] }
@@ -3652,7 +3662,11 @@ function Get-Finalists([array]$Pool) {
     $ok = @($Pool | Where-Object { $_.RootClean -and $null -ne (Get-SpeedKB $_) -and -not $script:BrowserFailed.ContainsKey($_.Url) } | Sort-Object -Property $Ranking)
     if ($ok.Count -eq 0 -or (Get-Health $ok[0]) -gt 1) { return @() }
     $kind = Get-Kind $ok[0]
-    return @($ok | Where-Object { (Get-Health $_) -le 1 -and (Get-Kind $_) -eq $kind } | Select-Object -First 4)
+    $same = @($ok | Where-Object { (Get-Health $_) -le 1 -and (Get-Kind $_) -eq $kind })
+    # one far slower than the fastest cannot win: not worth timing again
+    $top = 0
+    foreach ($r in $same) { if ((Get-SpeedKB $r) -gt $top) { $top = Get-SpeedKB $r } }
+    return @($same | Where-Object { (Get-SpeedKB $_) -ge $top / 4 } | Select-Object -First 4)
 }
 
 # The finalists once more, one at a time (so they do not share your line) and
