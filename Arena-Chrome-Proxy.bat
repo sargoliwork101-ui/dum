@@ -5013,6 +5013,7 @@ function Add-ResultRow([string]$url, [string]$cat, [int]$ping, [string]$country,
     $row = $script:Grid.Rows[$i]
     $row.Tag = $url
     $row.Cells[2].Style.ForeColor = Get-PingColor $ping
+    if ($ping -le 0) { $row.Cells[2].Style.Format = '0;-0;' + [char]0x2013 }   # not measured: a dash, not 0
     if ($cat -eq 'DEAD' -or $cat -eq 'BLOCKED') { $row.DefaultCellStyle.ForeColor = $script:Look.Muted }
     $script:Rows[$url] = New-Object PSObject -Property @{ Cat = $cat; Link = $link; Name = $name }
 }
@@ -5231,6 +5232,7 @@ function On-SearchDone($job) {
         return
     }
     if ($best) {
+        $script:LblDetail.Text = ''   # the last progress line of the engine is old news now
         Set-UiStatus ($script:UiText.Found -f $script:Grid.Rows.Count)
         if (@('quick', 'fast', 'full') -contains $searchMode -and -not $script:Connected -and -not $script:ConnJob) {
             $q = @(Get-Content (Join-Path $WorkDir 'candidates.txt') -ErrorAction SilentlyContinue | Where-Object { $_ })
