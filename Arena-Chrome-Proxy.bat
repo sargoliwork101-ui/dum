@@ -3148,8 +3148,14 @@ function Run-Quick {
     $entries = @($map.Values | Where-Object { $_.Ping -lt 99999 -and $_.Url -like 'xray://*' } | Sort-Object Ping)
     if ($WantCountry) { $entries = @($entries | Where-Object { $_.Cc -eq $WantCountry }) }
     if ($ScanSkipRx) { $entries = @($entries | Where-Object { Test-ScanUrl $_.Url $_.Link }) }
-    $entries = @($entries | Select-Object -First 30)
+    # the ones timed fast before go first: a fast server is not always one of
+    # the quickest to answer
+    $memo = Read-SpeedMemo
+    $byMemo = @{ Expression = { $memo[[string]$_.Url] }; Descending = $true }
+    $first = @($entries | Where-Object { $memo[[string]$_.Url] -ge $ComfortKBs } | Sort-Object -Property $byMemo | Select-Object -First 10)
+    $entries = @(@(@($first) + @($entries | Where-Object { $first -notcontains $_ })) | Select-Object -First 30)
     $urls = @((Get-OwnServers).get_Keys() | Select-Object -First 12 | ForEach-Object { 'xray://' + $_ })
+    $urls += @($first | ForEach-Object { $_.Url })
     if (-not $WantCountry -and (Test-Path $CacheFile)) {
         $urls += @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { Test-ScanUrl $_ '' } | Select-Object -First 8)
     }
@@ -3183,7 +3189,8 @@ function Run-Quick {
     Update-SavedFile -Good $good -BadUrls $bad -DeleteBad $false
     Show-StallNote
     if ($good.Count -eq 0) { Info '[!] No saved V2Ray server works right now.' 'Yellow'; Exit-Search 1 }
-    $order = @($good | Sort-Object -Property $TimeOrder)
+    $order = @(@($good | Where-Object { $memo[[string]$_.Url] -ge $ComfortKBs } | Sort-Object -Property $byMemo) +
+        @($good | Where-Object { -not ($memo[[string]$_.Url] -ge $ComfortKBs) } | Sort-Object -Property $TimeOrder))
     for ($k = 0; $k -lt $order.Count -and $k -lt 16; $k += 8) {
         Measure-Speed @($order[$k..([Math]::Min($k + 8, $order.Count) - 1)])
         if (@($good | Where-Object { Test-Fast $_ }).Count -gt 0) { break }
@@ -3554,6 +3561,32 @@ $script:Deferred = $false; $script:NothingLeft = $false
 function Get-SpeedKB($r) { if (-not $r) { return $null }; return $script:SpeedKB[[string]$r.Url] }
 function Get-Replies($r) { if (-not $r) { return $null }; return $script:Replies[[string]$r.Url] }
 
+# speeds measured before (url|KB/s), so quick connect can try the fast ones first
+function Read-SpeedMemo {
+    $m = [ordered]@{}
+    $f = Join-Path $WorkDir 'speeds.txt'
+    try {
+        if (Test-Path $f) {
+            foreach ($ln in @(Get-Content $f)) { if ($ln -match '^([^|]+)\|(\d+)$') { $m[$matches[1]] = [int]$matches[2] } }
+        }
+    } catch {}
+    return $m
+}
+
+function Save-SpeedMemo {
+    try {
+        $m = Read-SpeedMemo
+        foreach ($u in @($script:SpeedKB.Keys)) {
+            if ($script:SpeedKB[$u] -lt 0) { continue }
+            # the newest go to the end, the oldest fall off
+            if ($m.Contains($u)) { $m.Remove($u) }
+            $m.Add($u, [int]$script:SpeedKB[$u])
+        }
+        $lines = @($m.Keys | ForEach-Object { $_ + '|' + $m[$_] } | Select-Object -Last 500)
+        Set-Content -Path (Join-Path $WorkDir 'speeds.txt') -Value $lines -Encoding ASCII
+    } catch {}
+}
+
 function Format-Speed([double]$kb) {
     if ($kb -le 0) { return 'speed test failed' }
     if ($kb -ge 1024) { return (($kb / 1024).ToString('0.0', $Invariant) + ' MB/s') }
@@ -3651,6 +3684,7 @@ function Invoke-SpeedRace([array]$Items) {
         $col = 'Green'; if ($kb -lt $ComfortKBs) { $col = 'DarkYellow' }
         Write-Host ('    ' + (Get-ShowName $it) + '  ->  ' + (Format-Speed $kb)) -ForegroundColor $col
     }
+    Save-SpeedMemo
 }
 
 # stability + speed of each proxy, three at a time (results are kept)
@@ -3715,6 +3749,7 @@ function Measure-Speed([array]$Items) {
         Write-Host ('    ' + (Get-ShowName $run.Item) + '  ->  ' + $txt) -ForegroundColor $col
     }
     try { $pool.Close() } catch {}
+    Save-SpeedMemo
 }
 
 # your own speed without a proxy, so "slow" is judged against your own line
