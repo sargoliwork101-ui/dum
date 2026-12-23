@@ -66,6 +66,17 @@ function script:Invoke-Preview {
     $press = New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]'Control, C')
     $argv = New-Object object[] 1
     $argv[0] = $press.PSObject.BaseObject
+    $errorsBefore = $global:Error.Count
+    [void]$keyDown.Invoke($script:Grid, $argv)
+    Add-Content $env:PREVIEW_LOG ('copy handler: handled=' + $press.Handled + ' control=' + $press.Control + ' key=' + $press.KeyCode + ' row=' + $script:Grid.CurrentRow.Index + ' new errors=' + ($global:Error.Count - $errorsBefore))
+    for ($k = 0; $k -lt [Math]::Min(3, $global:Error.Count - $errorsBefore); $k++) { Add-Content $env:PREVIEW_LOG ('  error: ' + $global:Error[$k]) }
+    $probe = @(foreach ($cell in $script:Grid.CurrentRow.Cells) { $v = [string]$cell.Value; if ($v) { $v } })
+    Add-Content $env:PREVIEW_LOG ('probe: values=' + $probe.Count + ' apartment=' + [System.Threading.Thread]::CurrentThread.ApartmentState)
+    try { [System.Windows.Forms.Clipboard]::SetText(($probe -join "`t") -replace '[\u202A\u202C]', ''); Add-Content $env:PREVIEW_LOG 'probe: SetText ok' } catch { Add-Content $env:PREVIEW_LOG ('probe: SetText failed: ' + $_) }
+    Add-Content $env:PREVIEW_LOG ('probe: read back ' + [System.Windows.Forms.Clipboard]::GetText().Length + ' chars')
+    [System.Windows.Forms.Clipboard]::SetText('-')
+    $press = New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]'Control, C')
+    $argv[0] = $press.PSObject.BaseObject
     [void]$keyDown.Invoke($script:Grid, $argv)
     Add-Content $env:PREVIEW_LOG ('main button has the focus: ' + ($script:Frm.ActiveControl -eq $script:BtnPower))
     [void](Pump 0.5 $null)
