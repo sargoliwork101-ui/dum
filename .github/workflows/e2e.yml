@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: parse
         shell: powershell
         run: |
@@ -28,6 +30,13 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$t, [ref]$e)
             foreach ($x in $e) { Write-Host "::error::$($f.Name):$($x.Extent.StartLineNumber): $($x.Message)"; $bad++ }
           }
+          # the PowerShell inside the .bat (Windows PowerShell 5.1 parser)
+          $b = [IO.File]::ReadAllText("$env:GITHUB_WORKSPACE\Arena-Chrome-Proxy.bat")
+          $m = '#' * 3 + 'PSCODE' + '#' * 3
+          $t = $null; $e = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($b.Substring($b.IndexOf($m) + $m.Length), [ref]$t, [ref]$e)
+          foreach ($x in $e) { Write-Host "::error::bat:$($x.Extent.StartLineNumber): $($x.Message)"; $bad++ }
+          Write-Host "::notice title=parse::engine parse errors: $(@($e).Count)"
           if ($bad) { exit 1 }
       - name: run
         shell: powershell
