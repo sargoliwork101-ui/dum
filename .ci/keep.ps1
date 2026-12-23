@@ -173,6 +173,19 @@ try {
     Route '9' 'www.apache.org' 'socks'
     Ck '9 one helper watching one engine' ((Helpers 'xraywatch') -eq 1 -and (Engines) -eq 1) ('watchers=' + (Helpers 'xraywatch') + ' engines=' + (Engines))
 
+    Rep '----- the round button while the new server is still being checked'
+    $slow = New-Object System.Net.Sockets.TcpListener([System.Net.IPAddress]::Loopback, 18098); $slow.Start()   # accepts, never answers
+    Queue-Answers @('Yes')
+    Connect-Proxy 'http://127.0.0.1:18098' @('http://127.0.0.1:18098') $false
+    $checking = Pump 30 { $script:Cur.Proxy -and $script:ConnJob }
+    [void](Pump 2 $null)
+    $still = [bool]$script:ConnJob
+    $script:PowerAt = [datetime]::MinValue
+    $script:BtnPower.PerformClick()
+    [void](Pump 6 $null)
+    Ck '9b cancel while checking keeps the window' ($checking -and $still -and (Asks) -eq 'KeepAsk' -and -not $script:ConnJob -and -not $script:Connected -and (Pids) -eq $w -and (Engines) -eq 0 -and $script:LblStatus.Text -eq $script:UiText.WindowOffline) ('checking=' + $still + ' engines=' + (Engines) + ' status: ' + $script:LblStatus.Text)
+    $slow.Stop()
+
     Go '10 keep -> V2Ray that cannot start' 'xray://ci-missing' @('Yes', 'No')
     Ck '10 window stays, not connected' ((Asks) -eq 'KeepAsk,V2FailAsk' -and -not $script:Connected -and (Pids) -eq $w) ''
 
@@ -246,6 +259,7 @@ try {
     Power '23'
     $back = Pump 60 { [string](& tzutil.exe /g) -eq $tz -and -not (Test-Path (Join-Path $WorkDir 'win_original.txt')) }
     Ck '23 restored after disconnect' $back ([string](& tzutil.exe /g))
+    Ck '23 no location line left over' (-not $script:LblDetail.Text) $script:LblDetail.Text
     $script:Cfg.LOCSPOOF = '0'; $script:Cfg.LOCSCOPE = 'BROWSER'
 
     if ($env:ARENA_P_FIREFOX) {
@@ -257,7 +271,10 @@ try {
         [void](Pump 10 $null)
         $w = Pids
         Ck '24 firefox window on http' ($script:Connected -and (Get-WindowProxy @(Get-ArenaWindows)) -eq "http://$local") ((Get-WindowProxy @(Get-ArenaWindows)) + ' pid ' + $w)
+        $script:Cfg.LOCSPOOF = '1'
         Go '25 firefox keep -> SOCKS' $socks @('Yes')
+        Ck '25 says the firefox location cannot change while open' ($script:LblDetail.Text -eq $script:UiText.LocReopen) $script:LblDetail.Text
+        $script:Cfg.LOCSPOOF = '0'
         Ck '25 same firefox window' ((Asks) -eq 'KeepAsk' -and (Pids) -eq $w -and $script:Connected) (EngineShape)
         $code = (& $CurlExe -s -o NUL -w '%{http_code}' --max-time 20 -x "http://$local" 'https://www.openssl.org/') -join ''
         Ck '25 the window''s address now leads to the SOCKS server' ((Hits 'socks' 'www.openssl.org') -gt 0 -and (Hits 'http' 'www.openssl.org') -eq 0) ('http ' + $code)
