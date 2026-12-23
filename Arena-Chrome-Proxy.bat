@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v7.3 (V2Ray + Quick Connect + Deep Scan + Location Changer)
+title Arena.ai - Auto Proxy v7.4 (V2Ray + Quick Connect + Deep Scan + Location Changer)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,11 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v7.3 LIVE TRAFFIC: after connecting, this window shows the browser's
+rem  - NEW v7.4 V2RAY FIRST, EVERYWHERE: saved and fresh V2Ray servers are
+rem      tested before any HTTP/SOCKS proxy; those are only tested when no V2Ray
+rem      works. After every 100 tested servers the new working ones are added to
+rem      Arena-Saved-Proxies.txt (next to this file).
+rem  - v7.3 LIVE TRAFFIC: after connecting, this window shows the browser's
 rem      bit rate through the proxy every second (DOWN / UP / total), so you see
 rem      whether data really comes through - also while you browse.
 rem  - v7.2 SMART ORDER: a slow server is never thrown away (it often still
@@ -341,16 +345,17 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v7.3%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v7.4%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
 echo  %KD%Location:%K0% match %KY%%LOCTXT%%K0%  scope %KY%%SCTXT%%K0%  country %KY%%CCTXT%%K0%
 echo %KD%------------------------------------------------------------%K0%
-echo  %KM%V2Ray%K0% %KD%servers from Iran lists are tested first, then HTTP/SOCKS%K0%
+echo  %KM%V2Ray%K0% %KD%servers are tested first; HTTP/SOCKS only if no V2Ray works%K0%
+echo  %KD%Working ones are saved to Arena-Saved-Proxies.txt every 100 tested%K0%
 echo.
 echo  %KG%CONNECT NOW%K0%
-echo   %KY%[1]%K0% %KW%QUICK CONNECT%K0%  best saved proxy in seconds
+echo   %KY%[1]%K0% %KW%QUICK CONNECT%K0%  best saved V2Ray server in seconds
 echo        %KD%no saved one works? it searches fresh by itself%K0%
 echo   %KY%[2]%K0% %KW%INSTANT%K0%        reopen the last proxy ^(still shows its connection info^)
 echo.
@@ -429,34 +434,35 @@ if defined WANTCC echo %KC%[*]%K0% Location filter: only proxies located in %WAN
 if not exist "%PS1FILE%" goto PS1_FAILED
 if exist "%RESULT%" del "%RESULT%" >nul 2>&1
 if /i "%MODE%"=="quick" (
-    echo %KC%[*]%K0% QUICK CONNECT: testing your best saved proxies at the same time...
+    echo %KC%[*]%K0% QUICK CONNECT: testing your saved V2Ray servers at the same time...
     echo     Usually 5 to 40 seconds.
 )
-if /i "%MODE%"=="saved" echo %KC%[*]%K0% Testing your saved proxies, best ping first...
+if /i "%MODE%"=="saved" echo %KC%[*]%K0% Testing your saved proxies, V2Ray first...
 if /i "%MODE%"=="deep" (
     echo [*] DEEP SCAN - no limits: reads every list COMPLETELY, pings EVERY proxy,
     echo     then tests ALL reachable ones on %TSTXT%. This can take 20 to 60+ minutes.
-    echo     All V2Ray servers are tested first, then the classic proxies.
-    echo     Working proxies are saved to your list while it runs, so nothing is
-    echo     lost if you stop it. Do not close this window.
+    echo     All V2Ray servers are tested first. The HTTP/SOCKS proxies only if no
+    echo     V2Ray works - or if you press P when it asks.
+    echo     Every 100 tested, the new working ones are saved to your list file,
+    echo     so nothing is lost if you stop it. Do not close this window.
     echo     %KY%Press S at any time%K0% to stop and use what was found so far.
 )
 if /i "%MODE%"=="top100" (
-    echo %KC%[*]%K0% SCAN: V2Ray servers first, then all proxy lists at once. Measures the
-    echo     ping of hundreds and tests the best in parallel. About 2 to 6 minutes.
+    echo %KC%[*]%K0% SCAN: V2Ray servers first. The HTTP/SOCKS proxy lists only if no
+    echo     V2Ray works - or if you press P when it asks. About 1 to 6 minutes.
 )
 if /i "%MODE%"=="fast" (
-    echo %KC%[*]%K0% AUTO PICK: re-tests the last working ones, then V2Ray, then proxies.
+    echo %KC%[*]%K0% AUTO PICK: V2Ray first ^(last working, then fresh lists^), then proxies.
 )
 if /i "%MODE%"=="full" (
-    echo %KC%[*]%K0% AUTO PICK ^(fresh^): searching fresh proxies.
+    echo %KC%[*]%K0% AUTO PICK ^(fresh^): fresh V2Ray lists first, then proxies.
 )
 echo.
 "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode "%MODE%" -ResultFile "%RESULT%" -CacheFile "%CACHE%" -Target "%TARGET_URL%" -Browser "%TESTBROWSER%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -WantCountry "%WANTCC%" -SaveFile "%SAVEFILE%" -TestSite "%TESTSITE%" -Exclude "%EXCLIST%"
 if /i "%MODE%"=="quick" if errorlevel 1 (
     echo.
-    echo %KY%[Quick]%K0% No saved proxy worked - running a fresh automatic search...
-    set "MODE=fast"
+    echo %KY%[Quick]%K0% No saved V2Ray server worked - searching fresh V2Ray servers...
+    set "MODE=full"
     goto SEARCH
 )
 if errorlevel 3 goto NOSAVED
@@ -1271,13 +1277,19 @@ function Test-Batch {
         $ps.RunspacePool = $pool
         [void]$ps.AddScript($testScript.ToString()).AddArgument($CurlExe).AddArgument($proxyArg).AddArgument($TestUrl).AddArgument($TestRoot).AddArgument($UA).AddArgument($TitleRx).AddArgument($ChalRx).AddArgument($ctl).AddArgument($Root2).AddArgument($TitleRx2).AddArgument($ChalRx2).AddArgument($tm).AddArgument($geo)
         $async = $ps.BeginInvoke()
-        [void]$pairs.Add((New-Object PSObject -Property @{ PS = $ps; Async = $async; C = $c }))
+        [void]$pairs.Add((New-Object PSObject -Property @{ PS = $ps; Async = $async; C = $c; Done = $false }))
     }
     $sw = [Diagnostics.Stopwatch]::StartNew()
     $lastShown = 0
+    $found = New-Object System.Collections.ArrayList
     while ($sw.Elapsed.TotalSeconds -lt $MaxSeconds) {
         $done = 0
-        foreach ($p in $pairs) { if ($p.Async.IsCompleted) { $done++ } }
+        foreach ($p in $pairs) {
+            if ($p.Async.IsCompleted) {
+                $done++
+                if (-not $p.Done) { Receive-Test $p $found }
+            }
+        }
         if ($done -ge $pairs.Count) { break }
         if (Test-StopKey) {
             $ctl.Stop = $true
@@ -1296,48 +1308,61 @@ function Test-Batch {
         }
         Start-Sleep -Milliseconds 250
     }
-    $results = @()
     foreach ($pair in $pairs) {
-        $out = $null
-        if ($pair.Async.IsCompleted) {
-            try { $out = @($pair.PS.EndInvoke($pair.Async)) } catch {}
-            try { $pair.PS.Dispose() } catch {}
-            if ($out -and $out.Count -gt 0 -and [string]$out[0] -ne 'SKIP') { $script:LastBatchDone[($pair.C.Proto + '://' + $pair.C.Addr).ToLower()] = $true }
-        } else {
-            try { [void]$pair.PS.BeginStop($null, $null) } catch {}
-        }
-        if (-not $out -or $out.Count -eq 0 -or -not $out[0]) { continue }
-        $f = ([string]$out[0]).Split('|')
-        if ($f.Count -lt 6) { continue }
-        $code = $f[0]
-        if (-not (@('200','204','301','302','303','307','308','403') -contains $code)) { continue }
-        $secs = 99.0
-        try { $secs = [double]::Parse($f[1], $Invariant) } catch {}
-        if ($pair.C.Proto -eq 'xray' -and $secs -lt 99) {
-            $vi = Get-XrayItem ([string]$pair.C.Addr)
-            if ($vi -and $vi.Udp) { $pair.C.TcpMs = [Math]::Max(1, [int]($secs * 1000)) }
-        }
-        $isVerified = ($f[2] -eq '1')
-        $rootClean = ($f[4] -eq '1')
-        $rootChal = ($f[5] -eq '1')
-        # Score: lower is better. Speed first, then reliability bonuses.
-        $score = $secs
-        if (-not $isVerified) { $score += 1.5 }
-        if ($code -ne '200') { $score += 1.0 }
-        if ($rootClean) { $score -= 2.0 }
-        elseif ($rootChal) { $score += 4.0 }
-        else { $score += 1.0 }
-        $tooSlow = ($f.Count -ge 9 -and $f[8] -eq '1')
-        if ($tooSlow) { $score += 3.0 }
-        $exitCc = ''; $exitCn = ''
-        if ($f.Count -ge 8) { $exitCc = $f[6]; $exitCn = $f[7] }
-        if ($pair.C.Proto -eq 'xray' -and -not (Test-ExitCountry $exitCc)) { continue }
-        $results += New-Object PSObject -Property @{
+        if ($pair.Done) { continue }
+        if ($pair.Async.IsCompleted) { Receive-Test $pair $found }
+        else { try { [void]$pair.PS.BeginStop($null, $null) } catch {} }
+    }
+    try { $pool.Close() } catch {}
+    return @($found.ToArray() | Sort-Object Score)
+}
+
+# one finished test: keep its result and count it (every 100 the file is saved)
+function Receive-Test($pair, $found) {
+    $pair.Done = $true
+    $out = $null
+    try { $out = @($pair.PS.EndInvoke($pair.Async)) } catch {}
+    try { $pair.PS.Dispose() } catch {}
+    if (-not $out -or $out.Count -eq 0 -or -not $out[0] -or [string]$out[0] -eq 'SKIP') { return }
+    $script:LastBatchDone[($pair.C.Proto + '://' + $pair.C.Addr).ToLower()] = $true
+    $r = ConvertTo-TestResult $pair.C ([string]$out[0])
+    if ($r) { [void]$found.Add($r) }
+    Add-Tested $r
+}
+
+# the text printed by one test -> result object ($null: no usable answer)
+function ConvertTo-TestResult($c, [string]$line) {
+    $f = $line.Split('|')
+    if ($f.Count -lt 6) { return $null }
+    $code = $f[0]
+    if (-not (@('200','204','301','302','303','307','308','403') -contains $code)) { return $null }
+    $secs = 99.0
+    try { $secs = [double]::Parse($f[1], $Invariant) } catch {}
+    if ($c.Proto -eq 'xray' -and $secs -lt 99) {
+        $vi = Get-XrayItem ([string]$c.Addr)
+        if ($vi -and $vi.Udp) { $c.TcpMs = [Math]::Max(1, [int]($secs * 1000)) }
+    }
+    $isVerified = ($f[2] -eq '1')
+    $rootClean = ($f[4] -eq '1')
+    $rootChal = ($f[5] -eq '1')
+    # Score: lower is better. Speed first, then reliability bonuses.
+    $score = $secs
+    if (-not $isVerified) { $score += 1.5 }
+    if ($code -ne '200') { $score += 1.0 }
+    if ($rootClean) { $score -= 2.0 }
+    elseif ($rootChal) { $score += 4.0 }
+    else { $score += 1.0 }
+    $tooSlow = ($f.Count -ge 9 -and $f[8] -eq '1')
+    if ($tooSlow) { $score += 3.0 }
+    $exitCc = ''; $exitCn = ''
+    if ($f.Count -ge 8) { $exitCc = $f[6]; $exitCn = $f[7] }
+    if ($c.Proto -eq 'xray' -and -not (Test-ExitCountry $exitCc)) { return $null }
+    return (New-Object PSObject -Property @{
             ExitCc        = $exitCc
             ExitCountry   = $exitCn
-            Proto         = $pair.C.Proto
-            Addr          = $pair.C.Addr
-            Url           = ($pair.C.Proto + '://' + $pair.C.Addr)
+            Proto         = $c.Proto
+            Addr          = $c.Addr
+            Url           = ($c.Proto + '://' + $c.Addr)
             Code          = $code
             TimeSec       = $secs
             Verified      = $isVerified
@@ -1345,12 +1370,9 @@ function Test-Batch {
             RootClean     = $rootClean
             RootChallenge = $rootChal
             Score         = $score
-            TcpMs         = $pair.C.TcpMs
+            TcpMs         = $c.TcpMs
             TooSlow       = $tooSlow
-        }
-    }
-    try { $pool.Close() } catch {}
-    return @($results | Sort-Object Score)
+        })
 }
 
 function Stop-TestBrowser($profileFragment) {
@@ -1475,6 +1497,7 @@ function Test-BrowserCandidate($r) {
         Info '    (browser test skipped: browser path not available)' 'DarkYellow'
         return $false
     }
+    Save-Found $false
     $v = Verify-InBrowser @($r) 1 45
     $ok = $false; $reason = 'no result'
     if ($v.ContainsKey($r.Url)) { $ok = [bool]$v[$r.Url].Ok; $reason = [string]$v[$r.Url].Reason }
@@ -1573,9 +1596,13 @@ function Finish-With {
     # stuck on Cloudflare, the user presses N and the next candidate loads.
     $candGroups = @()
     $candGroups += @($sorted | Where-Object { $_.Url -eq $Pick.Url })
-    $candGroups += @($sorted | Where-Object { $_.Url -ne $Pick.Url -and $_.RootClean })
-    $candGroups += @($sorted | Where-Object { $_.Url -ne $Pick.Url -and -not $_.RootClean -and -not $_.RootChallenge })
-    $candGroups += @($sorted | Where-Object { $_.Url -ne $Pick.Url -and $_.RootChallenge })
+    $rest = @($sorted | Where-Object { $_.Url -ne $Pick.Url })
+    # confirmed pages first, then unsure ones - V2Ray before HTTP/SOCKS in each
+    foreach ($part in @(@($rest | Where-Object { $_.RootClean }), @($rest | Where-Object { -not $_.RootClean -and -not $_.RootChallenge }))) {
+        $candGroups += @($part | Where-Object { $_.Proto -eq 'xray' })
+        $candGroups += @($part | Where-Object { $_.Proto -ne 'xray' })
+    }
+    $candGroups += @($rest | Where-Object { $_.RootChallenge })
     $candUrls = @(@($candGroups | ForEach-Object { $_.Url }) | Select-Object -Unique | Select-Object -First 8)
     Set-Content -Path (Join-Path $dir1 'candidates.txt') -Value $candUrls -Encoding ASCII
     Save-XrayRegistry @(@($Pick.Url) + $merged + $candUrls)
@@ -1583,6 +1610,12 @@ function Finish-With {
     # v1 failover files are no longer used (IP must stay stable for Cloudflare)
     try { Remove-Item (Join-Path $dir1 'proxy.pac'), (Join-Path $dir1 'proxy_pac_url.txt') -Force -ErrorAction SilentlyContinue } catch {}
     Update-SavedFile -Good @($Pool | Where-Object { (Is-Proven $_) -and ($_.Tier -eq $null -or $_.Tier -ge 1) -and $_.BrowserOK -ne $false })
+    # the pool is handled now (the ones that failed in the browser stay out)
+    $inPool = @{}
+    foreach ($r in $Pool) { $inPool[[string]$r.Url] = $true }
+    $left = @($script:Unsaved.ToArray() | Where-Object { -not $inPool.ContainsKey([string]$_.Url) })
+    $script:Unsaved.Clear()
+    foreach ($r in $left) { [void]$script:Unsaved.Add($r) }
     Exit-Search 0
 }
 
@@ -1958,19 +1991,27 @@ function Run-Top100 {
     if ($WantCountry) { Info ('[*] Location filter: only proxies located in ' + $WantCountry + ' are kept.') 'White' }
     # V2Ray servers (Iran lists first) are tested before the classic lists
     $resultsByUrl = @{}
-    if ($Deep) { $v2Top = @(Find-V2Ray -Results $resultsByUrl -ListCap 0 -PingCap 0 -TestCap 0 -Batch 60 -save $true) }
-    else { $v2Top = @(Find-V2Ray -Results $resultsByUrl -ListCap 600 -PingCap 600 -TestCap 90 -Batch 30) }
+    if ($Deep) { $v2Top = @(Find-V2Ray -Results $resultsByUrl -ListCap 0 -PingCap 0 -TestCap 0 -Batch 60) }
+    else { $v2Top = @(Find-V2Ray -Results $resultsByUrl -ListCap 600 -PingCap 600 -TestCap 240 -Batch 30 -Enough 90) }
     $v2Top = @($v2Top | Where-Object { $resultsByUrl.ContainsKey('xray://' + $_.Addr) })
     $v2Ok = @($resultsByUrl.Values | Where-Object { Is-Proven $_ }).Count
     $script:StopRequested = $false
     Write-Host ''
-    Info ('[*] V2Ray: ' + $v2Ok + ' working servers. Now the classic HTTP/SOCKS proxy lists...') 'White'
-    if ($v2Ok -gt 0 -and -not $Deep) {
-        $script:StopEnabled = $true
-        Info '    Press S to skip them and use the V2Ray servers right away.' 'Yellow'
+    # HTTP/SOCKS only when no V2Ray server works (or when asked with P)
+    if ($v2Ok -gt 0) {
+        Info ('[*] V2Ray: ' + $v2Ok + ' working servers - the HTTP/SOCKS proxies are not needed.') 'Green'
+        if (-not (Wait-ClassicKey 10)) { $Sources = @(); Info '    HTTP/SOCKS proxy lists skipped.' 'Gray' }
+        elseif (-not $Deep) {
+            $script:StopEnabled = $true
+            Info '    Press S to stop them and use what was found.' 'Yellow'
+        }
+    } else {
+        Info '[*] No V2Ray server works right now. Now the classic HTTP/SOCKS proxy lists...' 'White'
     }
-    Info '[*] Downloading all proxy lists in parallel...'
-    Prefetch-Lists $Sources $Deep
+    if ($Sources.Count -gt 0) {
+        Info '[*] Downloading all proxy lists in parallel...'
+        Prefetch-Lists $Sources $Deep
+    }
     $seen = @{}
     $aliveAll = @()
     $aliveAny = @()
@@ -2025,7 +2066,7 @@ function Run-Top100 {
     $script:StopRequested = $false
     $top = @($aliveAll | Sort-Object TcpMs)
     if ($topN -gt 0) { $top = @($top | Select-Object -First $topN) }
-    if ($Deep) { Info '    (press S to skip the ping check)' 'DarkGray' }
+    if ($Deep -and $top.Count -gt 0) { Info '    (press S to skip the ping check)' 'DarkGray' }
     $top = @(Refine-Ping $top)
     $script:StopRequested = $false
     if ($Deep -and $top.Count -gt 0) {
@@ -2040,10 +2081,8 @@ function Run-Top100 {
             $rr = @(Test-Batch $chunk $threads $maxSec $true)
             foreach ($r in $rr) { $resultsByUrl[$r.Url] = $r }
             foreach ($u in @($script:LastBatchDone.Keys)) { $testedSet[$u] = $true }
-            # keep every working proxy right away (survives Ctrl+C / closing the window)
-            Update-SavedFile -Good @($rr | Where-Object { Is-Proven $_ })
             $okTotal = @($resultsByUrl.Values | Where-Object { Is-Proven $_ }).Count
-            Info ("    Working so far: " + $okTotal + "   (saved to your list as they are found)") 'Green'
+            Info ("    Working so far: " + $okTotal + "   (saved to your list after every 100 tested)") 'Green'
             if ($script:StopRequested) { break }
         }
         if ($script:StopRequested) {
@@ -2057,6 +2096,7 @@ function Run-Top100 {
     }
     $script:StopEnabled = $false
     $script:StopRequested = $false
+    Save-Found $false
     $top = @($v2Top) + @($top)
     Finish-TopList $top $resultsByUrl $Deep
 }
@@ -2550,8 +2590,11 @@ function Test-ArenaBrowserRunning {
 # No duplicates, best ping first, re-sorted on every update.
 function Read-SavedMap {
     $map = @{}
+    $script:SavedReadOk = $true
     if (-not $SaveFile -or -not (Test-Path $SaveFile)) { return $map }
-    foreach ($ln in @(Get-Content $SaveFile)) {
+    $rows = @()
+    try { $rows = @(Get-Content $SaveFile -ErrorAction Stop) } catch { $script:SavedReadOk = $false }
+    foreach ($ln in $rows) {
         $t = ([string]$ln).Trim()
         if ($t -notmatch '^(http|socks5|xray)://') { continue }
         $f = $t.Split('|')
@@ -2576,16 +2619,23 @@ function Write-SavedMap($map) {
         if ($i.Link) { $ln = $ln + '|' + $i.Link }
         $lines += $ln
     }
-    Set-Content -Path $SaveFile -Value $lines -Encoding ASCII
+    # another program (antivirus, editor) may hold the file for a moment
+    for ($try = 1; ; $try++) {
+        try { Set-Content -Path $SaveFile -Value $lines -Encoding ASCII -ErrorAction Stop; return }
+        catch { if ($try -ge 3) { throw }; Start-Sleep -Milliseconds 300 }
+    }
 }
 
 # Good = items with Url/Addr/TcpMs (working now). BadUrls = proxies that failed:
 # deleted when $DeleteBad, otherwise kept at the end of the list (ping 99999).
 function Update-SavedFile {
     param([array]$Good = @(), [array]$BadUrls = @(), [bool]$DeleteBad = $false)
+    $script:SaveOk = $false
     if (-not $SaveFile) { return }
     try {
         $map = Read-SavedMap
+        # never write a list that could not be read: it would lose the entries
+        if (-not $script:SavedReadOk) { throw 'the file could not be read' }
         $now = Get-Date -Format 'yyyy-MM-dd HH:mm'
         $add = 0; $upd = 0
         foreach ($g in $Good) {
@@ -2614,8 +2664,77 @@ function Update-SavedFile {
             if ($DeleteBad) { $map.Remove($k) } else { $map[$k].Ping = 99999 }
         }
         Write-SavedMap $map
+        $script:SaveOk = $true
         $script:LastAdded = $add; $script:LastUpdated = $upd
+        if (($add + $upd) -gt 0) { $script:SavedToFile = $true }
     } catch { Info ('[!] Could not update the saved list: ' + $_) 'Yellow' }
+}
+
+# ---------------- Save while searching ----------------
+# After every 100 tested servers the new working ones are written to the saved
+# list file at once: nothing is lost when a long search is stopped or closed.
+$SaveEvery = 100
+$script:TestedCount = 0
+$script:Unsaved = New-Object System.Collections.ArrayList
+$script:SavedToFile = $false
+
+function Add-Tested($r) {
+    $script:TestedCount++
+    if ($r -and (Is-Proven $r)) { [void]$script:Unsaved.Add($r) }
+    if (($script:TestedCount % $SaveEvery) -eq 0) { Save-Found $true }
+}
+
+# $report: also say when there is nothing new
+function Save-Found([bool]$report) {
+    if (-not $SaveFile) { return }
+    if ($script:Unsaved.Count -eq 0) {
+        if ($report) { Info ('    ' + $script:TestedCount + ' tested - no new working one to save.') 'DarkGray' }
+        return
+    }
+    $script:LastAdded = 0; $script:LastUpdated = 0
+    Update-SavedFile -Good @($script:Unsaved.ToArray())
+    if (-not $script:SaveOk) { return }   # kept: tried again at the next save
+    $script:Unsaved.Clear()
+    Info ('[+] ' + $script:TestedCount + ' tested - saved to ' + (Split-Path $SaveFile -Leaf) + ': ' + $script:LastAdded + ' new, ' + $script:LastUpdated + ' already in it') 'Green'
+}
+
+# saved and last working HTTP/SOCKS proxies, best ping first
+function Get-SavedClassic([int]$max) {
+    $urls = @()
+    if (-not $WantCountry -and $CacheFile -and (Test-Path $CacheFile)) {
+        $urls += @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*(http|socks5)://' } | ForEach-Object { $_.Trim().ToLower() })
+    }
+    $map = Read-SavedMap
+    $entries = @($map.Values | Where-Object { $_.Ping -lt 99999 -and $_.Url -notlike 'xray:*' } | Sort-Object Ping)
+    if ($WantCountry) { $entries = @($entries | Where-Object { $_.Cc -eq $WantCountry }) }
+    if ($ExcludeList.Count -gt 0) { $entries = @($entries | Where-Object { $ExcludeList -notcontains $_.Cc }) }
+    $urls += @($entries | ForEach-Object { $_.Url })
+    $urls = @($urls | Where-Object { $_ } | Select-Object -Unique | Select-Object -First $max)
+    $cands = @()
+    foreach ($u in $urls) { $c = New-Cand $u; if ($c) { $cands += $c } }
+    if ($ExcludeList.Count -gt 0 -and $cands.Count -gt 0) {
+        Ensure-Geo @($cands | ForEach-Object { $_.Addr.Split(':')[0] })
+        $cands = @($cands | Where-Object { $g = $script:GeoCache[$_.Addr.Split(':')[0]]; -not ($g -and ($ExcludeList -contains $g.Code)) })
+    }
+    return $cands
+}
+
+# a V2Ray server already works: the HTTP/SOCKS lists are tested only on request
+function Wait-ClassicKey([int]$seconds) {
+    try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch { return $false }
+    Info ('    Press P within ' + $seconds + ' seconds to test the HTTP/SOCKS proxies too - otherwise they are skipped.') 'Yellow'
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ($sw.Elapsed.TotalSeconds -lt $seconds) {
+        try {
+            if ([Console]::KeyAvailable) {
+                $key = [Console]::ReadKey($true).Key
+                if ($key -eq [ConsoleKey]::P) { return $true }
+                if ($key -eq [ConsoleKey]::Enter) { return $false }
+            }
+        } catch { return $false }
+        Start-Sleep -Milliseconds 100
+    }
+    return $false
 }
 
 # Menu [7]: test the saved proxies first, offer to delete the bad ones.
@@ -2629,20 +2748,28 @@ function Run-Saved {
         Info '[X] No saved proxies to test yet (a normal search saves the working ones).' 'Yellow'
         Exit-Search 3
     }
-    Info ('[*] Testing ' + $entries.Count + ' saved proxies (best ping first)...') 'White'
+    Info ('[*] Testing ' + $entries.Count + ' saved proxies (V2Ray first, best ping first)...') 'White'
     $cands = @()
     Import-SavedXray $entries
     foreach ($e in $entries) { $c = New-Cand $e.Url; if ($c) { $cands += $c } }
+    $cands = @(@($cands | Where-Object { $_.Proto -eq 'xray' }) + @($cands | Where-Object { $_.Proto -ne 'xray' }))
     $alive = @()
     for ($start = 0; $start -lt $cands.Count; $start += 500) {
         $end = [Math]::Min($start + 499, $cands.Count - 1)
         $alive += @(Tcp-Filter @($cands[$start..$end]) 3500)
     }
+    $alive = @(@($alive | Where-Object { $_.Proto -eq 'xray' }) + @($alive | Where-Object { $_.Proto -ne 'xray' }))
     Info ('    Reachable: ' + $alive.Count + ' of ' + $cands.Count)
     $resultsByUrl = @{}
+    $tested = @{}
     if ($alive.Count -gt 0) {
-        Info ('[*] Testing the reachable ones against ' + $SiteHost + ' - 30 at a time...') 'White'
-        foreach ($r in @(Test-Batch $alive 30 200 $true)) { $resultsByUrl[$r.Url] = $r }
+        Info ('[*] Testing the reachable ones against ' + $SiteHost + ' - V2Ray first, 30 at a time...') 'White'
+        # 100 per group, each with its own time limit
+        for ($start = 0; $start -lt $alive.Count; $start += 100) {
+            $chunk = @($alive[$start..([Math]::Min($start + 99, $alive.Count - 1))])
+            foreach ($r in @(Test-Batch $chunk 30 200 $true)) { $resultsByUrl[$r.Url] = $r }
+            foreach ($u in @($script:LastBatchDone.Keys)) { $tested[$u] = $true }
+        }
     }
     $aliveByUrl = @{}
     foreach ($a in $alive) { $aliveByUrl[($a.Proto + '://' + $a.Addr).ToLower()] = $a }
@@ -2652,7 +2779,8 @@ function Run-Saved {
         $r = $null
         if ($resultsByUrl.ContainsKey($u)) { $r = $resultsByUrl[$u] }
         if ($aliveByUrl.ContainsKey($u) -and $r -and (Is-Proven $r)) { $goodItems += $aliveByUrl[$u] }
-        else { $badUrls += $u }
+        # bad = no ping, or tested and not working (never one that was not tested)
+        elseif (-not $aliveByUrl.ContainsKey($u) -or $tested.ContainsKey($u)) { $badUrls += $u }
     }
     Write-Host ''
     Info ('[*] Working: ' + $goodItems.Count + '     Dead or blocked: ' + $badUrls.Count) 'White'
@@ -2672,49 +2800,52 @@ function Run-Saved {
     Finish-TopList @($goodItems | Sort-Object TcpMs) $resultsByUrl
 }
 
-# Menu [1]: QUICK CONNECT - test the best saved proxies at once, take the best.
+# Menu [1]: QUICK CONNECT - test the saved V2Ray servers at once, take the best.
+# HTTP/SOCKS proxies come only after the fresh V2Ray lists: when this finds
+# nothing the launcher runs a fresh search, which keeps that order.
 function Run-Quick {
     Show-DirectCheck
     $map = Read-SavedMap
-    $entries = @($map.Values | Where-Object { $_.Ping -lt 99999 } | Sort-Object Ping)
+    $entries = @($map.Values | Where-Object { $_.Ping -lt 99999 -and $_.Url -like 'xray://*' } | Sort-Object Ping)
     if ($WantCountry) { $entries = @($entries | Where-Object { $_.Cc -eq $WantCountry }) }
+    $entries = @($entries | Select-Object -First 30)
     $urls = @((Get-OwnServers).get_Keys() | Select-Object -First 12 | ForEach-Object { 'xray://' + $_ })
     if (-not $WantCountry -and (Test-Path $CacheFile)) {
-        $urls += @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*(http|socks5|xray)://' } | ForEach-Object { $_.Trim().ToLower() } | Select-Object -First 4)
+        $urls += @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://' } | ForEach-Object { $_.Trim().ToLower() } | Select-Object -First 8)
     }
+    Import-SavedXray $entries
     $urls += @($entries | ForEach-Object { $_.Url })
-    $urls = @($urls | Select-Object -Unique | Select-Object -First 24)
-    if ($urls.Count -eq 0) { Info '[!] Nothing saved yet.' 'Yellow'; Exit-Search 3 }
-    Info ('[*] QUICK CONNECT: testing ' + $urls.Count + ' saved proxies at once...') 'White'
+    $urls = @($urls | Select-Object -Unique | Select-Object -First 30)
+    if ($urls.Count -eq 0) { Info '[!] No V2Ray server saved yet.' 'Yellow'; Exit-Search 3 }
+    Info ('[*] QUICK CONNECT: testing ' + $urls.Count + ' saved V2Ray servers at once...') 'White'
     $cands = @()
     foreach ($u in $urls) { $c = New-Cand $u; if ($c) { $cands += $c } }
-    if ($ExcludeList.Count -gt 0 -and $cands.Count -gt 0) {
-        Ensure-Geo @($cands | Where-Object { $_.Proto -ne 'xray' } | ForEach-Object { $_.Addr.Split(':')[0] })
-        $cands = @($cands | Where-Object { $g = $script:GeoCache[$_.Addr.Split(':')[0]]; -not ($g -and ($ExcludeList -contains $g.Code)) })
-        if ($cands.Count -eq 0) { Info '[!] All saved proxies are in skipped countries.' 'Yellow'; Exit-Search 3 }
-    }
     $alive = @(Tcp-Filter $cands 2500)
     Info ('    Reachable: ' + $alive.Count + ' of ' + $cands.Count)
     $res = @()
-    if ($alive.Count -gt 0) { $res = @(Test-Batch $alive 24 60 $false) }
+    $script:LastBatchDone = @{}
+    if ($alive.Count -gt 0) { $res = @(Test-Batch $alive 30 60 $false) }
     $good = @($res | Where-Object { Is-Proven $_ })
     $goodUrls = @{}
     foreach ($g in $good) { $goodUrls[([string]$g.Url).ToLower()] = $true }
+    $up = @{}
+    foreach ($a in $alive) { $up[($a.Proto + '://' + $a.Addr).ToLower()] = $true }
     $bad = @()
     foreach ($c in $cands) {
         $k = ($c.Proto + '://' + $c.Addr).ToLower()
-        if (-not $goodUrls.ContainsKey($k)) { $bad += $k }
+        if ($goodUrls.ContainsKey($k) -or ($up.ContainsKey($k) -and -not $script:LastBatchDone.ContainsKey($k))) { continue }
+        $bad += $k
     }
     # failures are not deleted here: they move to the end of the saved list
     Update-SavedFile -Good $good -BadUrls $bad -DeleteBad $false
-    if ($good.Count -eq 0) { Info '[!] No saved proxy works right now.' 'Yellow'; Exit-Search 1 }
+    if ($good.Count -eq 0) { Info '[!] No saved V2Ray server works right now.' 'Yellow'; Exit-Search 1 }
     $order = @($good | Sort-Object -Property $TimeOrder)
     for ($k = 0; $k -lt $order.Count -and $k -lt 16; $k += 8) {
         Measure-Speed @($order[$k..([Math]::Min($k + 8, $order.Count) - 1)])
         if (@($good | Where-Object { Test-Comfy $_ }).Count -gt 0) { break }
     }
     if (@($good | Where-Object { Test-Comfy $_ }).Count -eq 0) {
-        Info '[!] The saved servers are slow right now - using the best one (a fresh search may find faster ones).' 'Yellow'
+        Info '[!] The saved V2Ray servers are slow right now - using the best one (a fresh search may find faster ones).' 'Yellow'
     }
     # checked ones first, the others after them
     $ranked = @(@($good | Where-Object { $null -ne (Get-SpeedKB $_) } | Sort-Object -Property $Ranking) + @($good | Where-Object { $null -eq (Get-SpeedKB $_) } | Sort-Object -Property $Ranking))
@@ -2729,7 +2860,7 @@ function Run-Quick {
         if ($vOk.Count -gt 0) { $pick = $vOk[0]; $grade = 'BROWSER_VERIFIED' }
         else { Info ('[!] None of the best saved proxies opened ' + $SiteHost + ' in a real browser - using the best one anyway.') 'Yellow' }
     }
-    Info ('[*] Connecting through ' + (Get-ShowName $pick) + '   (ping ' + $pick.TcpMs + ' ms, ' + $good.Count + ' saved proxies work)') 'Green'
+    Info ('[*] Connecting through ' + (Get-ShowName $pick) + '   (ping ' + $pick.TcpMs + ' ms, ' + $good.Count + ' saved V2Ray servers work)') 'Green'
     Finish-With $pick $good $grade
 }
 
@@ -3882,6 +4013,8 @@ function Stop-XrayPool {
 
 # end of a search: stop the test engine, then exit
 function Exit-Search([int]$code) {
+    Save-Found $false
+    if ($script:SavedToFile) { Info ('[*] Working servers are saved in: ' + $SaveFile) 'Gray' }
     Stop-XrayPool
     exit $code
 }
@@ -3997,8 +4130,9 @@ function Import-SavedXray([array]$Entries) {
 # Tests V2Ray servers, best first; results go into $Results (url -> result).
 # Returns the tested servers as ping entries (Proto = xray, Addr = id).
 # $auto: connect to the first verified one at once (AUTO PICK).
+# $Enough: after that many tests, stop as soon as one works (0 = no early stop).
 function Find-V2Ray {
-    param([hashtable]$Results, [int]$ListCap, [int]$PingCap, [int]$TestCap, [int]$Batch, [bool]$auto = $false, [bool]$save = $false)
+    param([hashtable]$Results, [int]$ListCap, [int]$PingCap, [int]$TestCap, [int]$Batch, [bool]$auto = $false, [int]$Enough = 0)
     if (-not (Install-Xray)) { return @() }
     Stop-XrayByConfig 'xray_test.json'
     $cands = @(Get-V2Candidates $ListCap)
@@ -4024,7 +4158,6 @@ function Find-V2Ray {
         $res = @(Test-Batch $part $Batch 90 $false)
         $tested += $part
         foreach ($r in $res) { $Results[$r.Url] = $r }
-        if ($save) { Update-SavedFile -Good @($res | Where-Object { Is-Proven $_ }) }
         $n = @($Results.Values | Where-Object { Is-Proven $_ }).Count
         Info ('    Tested ' + ($b + $part.Count) + ' of ' + $limit + ' - working V2Ray servers: ' + $n) 'Gray'
         if ($auto -and $res.Count -gt 0) {
@@ -4039,10 +4172,23 @@ function Find-V2Ray {
             if ($sel) { Finish-With $sel.Pick $cur $sel.Grade }
         }
         if ($script:StopRequested) { Info '    V2Ray test stopped by you.' 'Yellow'; break }
+        if ($Enough -gt 0 -and ($b + $part.Count) -ge $Enough -and $n -gt 0) { break }
     }
     # only slow ones in all the V2Ray lists: use the best of them
     if ($auto -and $script:Deferred) { Select-BestFound }
+    # any V2Ray server that works comes before the HTTP/SOCKS proxies
+    if ($auto) { Select-WorkingV2Ray }
+    Save-Found $false
     return $tested
+}
+
+function Select-WorkingV2Ray {
+    $ok = @(Get-Found | Where-Object { $_.Proto -eq 'xray' -and (Is-Proven $_) -and -not $script:BrowserFailed.ContainsKey($_.Url) } | Sort-Object -Property $Ranking)
+    if ($ok.Count -eq 0) { return }
+    $grade = 'FALLBACK'
+    if ($ok[0].RootClean) { $grade = 'ROOT_VERIFIED' }
+    Info '[*] A V2Ray server works - using it (the HTTP/SOCKS proxies are not needed).' 'Green'
+    Finish-With $ok[0] @(Get-Found) $grade
 }
 
 # ---------------- Session engine for the browser (keeps running) ----------------
@@ -4289,7 +4435,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v7.3: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v7.4: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
@@ -4361,32 +4507,42 @@ if ($Mode -eq 'top100' -or $Mode -eq 'deep') {
     Run-Top100 $sources ($Mode -eq 'deep')
 }
 
-# 1) Fast mode: re-test previously working proxies first - strictly this time
+# 1) Fast mode: re-test the previously working V2Ray servers first
 if ($Mode -eq 'fast' -and -not $WantCountry -and (Test-Path $CacheFile)) {
-    $cached = @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://|(http|socks5)://(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})' } | Select-Object -First 12)
-    if ($cached.Count -gt 0) {
-        Info ("[*] Testing " + $cached.Count + " last working proxies first...")
-        $cands = @()
-        foreach ($id in @((Get-OwnServers).get_Keys() | Select-Object -First 12)) { $cands += New-Cand ('xray://' + $id) }
-        foreach ($line in $cached) {
-            if ($line -match '^\s*xray://') { $c = New-Cand $line.Trim().ToLower(); if ($c -and -not (Get-OwnServers).ContainsKey($c.Addr)) { $cands += $c }; continue }
-            $mm = [regex]::Match($line, '(http|socks5)://(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})')
-            $cands += New-Object PSObject -Property @{ Proto = $mm.Groups[1].Value; Addr = ($mm.Groups[2].Value + ':' + $mm.Groups[3].Value) }
-        }
-        $res = @(Test-Batch $cands)
+    $cached = @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://' } | ForEach-Object { $_.Trim().ToLower() } | Select-Object -Unique | Select-Object -First 12)
+    $cands = @()
+    foreach ($id in @((Get-OwnServers).get_Keys() | Select-Object -First 12)) { $c = New-Cand ('xray://' + $id); if ($c) { $cands += $c } }
+    foreach ($line in $cached) { $c = New-Cand $line; if ($c -and -not (Get-OwnServers).ContainsKey($c.Addr)) { $cands += $c } }
+    if ($cands.Count -gt 0) {
+        Info ("[*] Testing " + $cands.Count + " last working V2Ray servers first...")
+        $res = @(Test-Batch @(Tcp-Filter $cands 2500))
         if ($res.Count -gt 0) {
             $script:FallbackPool += $res
             $sel = Select-Verified $res
             if ($sel) { Finish-With $sel.Pick $res $sel.Grade }
-            if (-not $script:Deferred) { Info ('[!] Saved proxies are reachable, but none passed the ' + $SiteName + ' page test.') 'Yellow' }
+            if (-not $script:Deferred) { Info ('[!] They are reachable, but none passed the ' + $SiteName + ' page test.') 'Yellow' }
         }
-        Info '[*] Searching fresh lists...' 'Yellow'
+        Info '[*] Searching fresh V2Ray lists...' 'Yellow'
     }
 }
 
 # 2) V2Ray servers, Iran lists first - connects at the first verified one
 $v2Results = @{}
 $null = Find-V2Ray -Results $v2Results -ListCap 600 -PingCap 600 -TestCap 240 -Batch 30 -auto $true
+
+# 3) no V2Ray server worked: now the saved / last working HTTP/SOCKS proxies
+$cands = @(Get-SavedClassic 24)
+if ($cands.Count -gt 0) {
+    Info ("[*] No V2Ray server worked - testing " + $cands.Count + " saved HTTP/SOCKS proxies...") 'White'
+    $res = @(Test-Batch @(Tcp-Filter $cands 2500))
+    if ($res.Count -gt 0) {
+        $script:FallbackPool += $res
+        $cur = $res
+        if ($script:Deferred) { $cur = @(Get-Found) }
+        $sel = Select-Verified $cur
+        if ($sel) { Finish-With $sel.Pick $cur $sel.Grade }
+    }
+}
 Info '[*] Now the classic HTTP/SOCKS proxy lists...' 'White'
 
 Info '[*] Downloading all proxy lists in parallel...'
@@ -4448,7 +4604,7 @@ foreach ($src in $sources) {
     }
 }
 
-# 3) Nothing fully verified anywhere: launch the best reachable candidate.
+# 4) Nothing fully verified anywhere: launch the best reachable candidate.
 #    A real (visible) Chrome can still pass an interactive Cloudflare check
 #    that headless testing cannot, so this is better than giving up.
 if ($script:Deferred) { Select-BestFound }
@@ -4456,7 +4612,7 @@ if ($script:FallbackPool.Count -gt 0) {
     $unique = @()
     $seenU = @{}
     $byPage = @{ Expression = { if ($_.RootChallenge) { 2 } elseif ($_.RootClean) { 0 } else { 1 } } }
-    foreach ($r in @($script:FallbackPool | Sort-Object -Property (@($byPage) + $Ranking))) {
+    foreach ($r in @($script:FallbackPool | Sort-Object -Property (@($byPage, $V2First) + $Ranking))) {
         if (-not $seenU.ContainsKey($r.Url)) { $seenU[$r.Url] = $true; $unique += $r }
     }
     Write-Host ''
