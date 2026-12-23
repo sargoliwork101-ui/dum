@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v8.3 (window + V2Ray + Quick Connect + Deep Scan + Location)
+title Arena.ai - Auto Proxy v8.4 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,9 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v8.3 SAME WINDOW: another server no longer means closing the
+rem  - NEW v8.4 SEARCH SETTINGS: a tab in the window to tick what a search
+rem      looks at - V2Ray (which types, which lists), HTTP, SOCKS5.
+rem  - v8.3 SAME WINDOW: another server no longer means closing the
 rem      browser. The window asks, and on "keep" only the server behind the
 rem      open browser window is changed.
 rem  - v8.2 REAL PROOF: a server that only delivers the first few KB (a
@@ -325,12 +327,16 @@ set "LOCSCOPE=BROWSER"
 set "TESTSITE=YOUTUBE"
 set "EXCL=ON"
 set "WANTCC="
+set "SCANOFF="
+set "SCANCLASSIC="
 set "WSCAP="
 if exist "%SETFILE%" for /f "usebackq tokens=1,* delims==" %%A in ("%SETFILE%") do (
     if /i "%%A"=="LOCSPOOF" set "LOCSPOOF=%%B"
     if /i "%%A"=="LOCSCOPE" set "LOCSCOPE=%%B"
     if /i "%%A"=="TESTSITE" set "TESTSITE=%%B"
     if /i "%%A"=="EXCL" set "EXCL=%%B"
+    if /i "%%A"=="SCANOFF" set "SCANOFF=%%B"
+    if /i "%%A"=="SCANCLASSIC" set "SCANCLASSIC=%%B"
     if /i "%%A"=="WANTCC" if /i not "%%B"=="ANY" set "WANTCC=%%B"
 )
 
@@ -347,7 +353,7 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
-rem ---------------- The window (v8.3) ----------------
+rem ---------------- The window (v8.4) ----------------
 rem "Arena-Chrome-Proxy.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
@@ -385,7 +391,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.3%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.4%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -498,10 +504,10 @@ if /i "%MODE%"=="full" (
     echo %KC%[*]%K0% AUTO PICK ^(fresh^): fresh V2Ray lists first, then proxies.
 )
 echo.
-"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode "%MODE%" -ResultFile "%RESULT%" -CacheFile "%CACHE%" -Target "%TARGET_URL%" -Browser "%TESTBROWSER%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -WantCountry "%WANTCC%" -SaveFile "%SAVEFILE%" -TestSite "%TESTSITE%" -Exclude "%EXCLIST%"
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode "%MODE%" -ResultFile "%RESULT%" -CacheFile "%CACHE%" -Target "%TARGET_URL%" -Browser "%TESTBROWSER%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -WantCountry "%WANTCC%" -SaveFile "%SAVEFILE%" -TestSite "%TESTSITE%" -Exclude "%EXCLIST%" -ScanOff "%SCANOFF%" -ScanClassic "%SCANCLASSIC%"
 if /i "%MODE%"=="quick" if errorlevel 1 (
     echo.
-    echo %KY%[Quick]%K0% No saved V2Ray server worked - searching fresh V2Ray servers...
+    echo %KY%[Quick]%K0% No saved V2Ray server to use - starting a fresh search...
     set "MODE=full"
     goto SEARCH
 )
@@ -842,6 +848,8 @@ if defined WANTCC set "SAVECC=%WANTCC%"
 >> "%SETFILE%" echo TESTSITE=%TESTSITE%
 >> "%SETFILE%" echo EXCL=%EXCL%
 >> "%SETFILE%" echo WANTCC=%SAVECC%
+>> "%SETFILE%" echo SCANOFF=%SCANOFF%
+>> "%SETFILE%" echo SCANCLASSIC=%SCANCLASSIC%
 exit /b 0
 
 :LOCMENU
@@ -1019,6 +1027,8 @@ param(
     [string]$SaveFile = '',
     [string]$TestSite = 'YOUTUBE',
     [string]$Exclude = '',
+    [string]$ScanOff = '',
+    [string]$ScanClassic = '',
     [string]$Source = '',
     [int]$XrayPid = 0,
     [switch]$Browsing,
@@ -1044,6 +1054,40 @@ if (-not $WorkDir) { $WorkDir = Split-Path $ResultFile -Parent }
 $WantCountry = ([string]$WantCountry).Trim().ToUpper()
 $Scope = ([string]$Scope).Trim().ToUpper()
 $ExcludeList = @(([string]$Exclude -split "[,; ]+") | Where-Object { $_ } | ForEach-Object { $_.Trim().ToUpper() })
+
+# What a search looks at (the window's search-settings tab). $ScanOff lists what is
+# switched off: v2ray http socks5 | vless vmess trojan ss hy2 (V2Ray types) | iran
+# big own (the V2Ray lists and your own Arena-My-Configs.txt)
+$ScanOffList = @(([string]$ScanOff -split '[,; ]+') | Where-Object { $_ } | ForEach-Object { $_.Trim().ToLower() })
+function Test-Scan([string]$what) { return ($ScanOffList -notcontains $what) }
+# share links of a switched-off V2Ray type
+$ScanSkipRx = @(@('vless', 'vmess', 'trojan', 'ss', 'hy2') | Where-Object { -not (Test-Scan $_) }) -join '|'
+if ($ScanSkipRx) { $ScanSkipRx = '^(' + ($ScanSkipRx -replace 'hy2', 'hy2|hysteria2') + ')://' }
+$ScanProxies = ((Test-Scan 'http') -or (Test-Scan 'socks5'))
+
+# is a saved or last working server ("scheme://address") of a ticked type?
+function Test-ScanUrl([string]$url, [string]$link) {
+    if ($url -match '^(http|socks5)://') { return (Test-Scan $matches[1].ToLower()) }
+    if ($url -notmatch '^xray://(.+)$') { return $true }
+    $id = $matches[1]
+    if (-not (Test-Scan 'v2ray')) { return $false }
+    if (-not $ScanSkipRx) { return $true }
+    if (-not $link) { $it = Get-XrayItem $id; if ($it) { $link = [string]$it.Link } }
+    return ($link -notmatch $ScanSkipRx)
+}
+
+function Show-ScanNote {
+    if ($ScanOffList.Count -eq 0) { return }
+    $on = @()
+    if (Test-Scan 'v2ray') {
+        $types = @(@('vless', 'vmess', 'trojan', 'ss', 'hy2') | Where-Object { Test-Scan $_ })
+        $lists = @(@(@('iran', 'Iran lists'), @('big', 'big lists'), @('own', 'your own configs')) | Where-Object { Test-Scan $_[0] } | ForEach-Object { $_[1] })
+        $on += ('V2Ray (' + ($types -join ', ') + '; ' + ($lists -join ', ') + ')')
+    }
+    if (Test-Scan 'http') { $on += 'HTTP' }
+    if (Test-Scan 'socks5') { $on += 'SOCKS5' }
+    Info ('[*] Search settings: only ' + ($on -join ' + ') + ' is searched.') 'White'
+}
 if ($WorkDir -and -not (Test-Path $WorkDir)) { New-Item -ItemType Directory -Path $WorkDir -Force | Out-Null }
 
 # The SITE that proxies are tested on (and that the launcher opens): YOUTUBE,
@@ -1200,6 +1244,7 @@ function Parse-Proxies($text, $proto, $maxKeep = 3000) {
             else { continue }
         }
         if ($p -eq 'auto') { $p = 'http' }
+        if (-not (Test-Scan $p)) { continue }
         [void]$list.Add((New-Object PSObject -Property @{ Proto = $p; Addr = ($m.Groups['ip'].Value + ':' + $m.Groups['port'].Value) }))
     }
     return $list.ToArray()
@@ -2219,10 +2264,21 @@ function Run-Top100 {
     $v2Ok = @($resultsByUrl.Values | Where-Object { Is-Proven $_ }).Count
     $script:StopRequested = $false
     Write-Host ''
-    # HTTP/SOCKS only when no V2Ray server works (or when asked with P)
-    if ($v2Ok -gt 0) {
-        Info ('[*] V2Ray: ' + $v2Ok + ' working servers - the HTTP/SOCKS proxies are not needed.') 'Green'
-        if (-not (Wait-ClassicKey 10)) { $Sources = @(); Info '    HTTP/SOCKS proxy lists skipped.' 'Gray' }
+    # HTTP/SOCKS only when no V2Ray server works (or when asked with P, or always
+    # when ticked so in the search settings)
+    if (-not $ScanProxies) {
+        $Sources = @()
+        Info '[*] HTTP/SOCKS proxies are switched off in the search settings.' 'Gray'
+    } elseif (-not (Test-Scan 'v2ray')) {
+        Info '[*] V2Ray is switched off in the search settings: the HTTP/SOCKS proxy lists...' 'White'
+    } elseif ($v2Ok -gt 0) {
+        $too = ($ScanClassic -eq 'ALWAYS')
+        if ($too) { Info ('[*] V2Ray: ' + $v2Ok + ' working servers - testing the HTTP/SOCKS proxies too (ticked in the search settings).') 'Green' }
+        else {
+            Info ('[*] V2Ray: ' + $v2Ok + ' working servers - the HTTP/SOCKS proxies are not needed.') 'Green'
+            $too = Wait-ClassicKey 10
+        }
+        if (-not $too) { $Sources = @(); Info '    HTTP/SOCKS proxy lists skipped.' 'Gray' }
         elseif (-not $Deep) {
             $script:StopEnabled = $true
             Info '    Press S to stop them and use what was found.' 'Yellow'
@@ -2946,7 +3002,7 @@ function Get-SavedClassic([int]$max) {
     if ($WantCountry) { $entries = @($entries | Where-Object { $_.Cc -eq $WantCountry }) }
     if ($ExcludeList.Count -gt 0) { $entries = @($entries | Where-Object { $ExcludeList -notcontains $_.Cc }) }
     $urls += @($entries | ForEach-Object { $_.Url })
-    $urls = @($urls | Where-Object { $_ } | Select-Object -Unique | Select-Object -First $max)
+    $urls = @($urls | Where-Object { $_ -and (Test-ScanUrl $_ '') } | Select-Object -Unique | Select-Object -First $max)
     $cands = @()
     foreach ($u in $urls) { $c = New-Cand $u; if ($c) { $cands += $c } }
     if ($ExcludeList.Count -gt 0 -and $cands.Count -gt 0) {
@@ -2995,8 +3051,10 @@ function Run-Saved {
     $entries = @($map.Values | Sort-Object Ping)
     if ($WantCountry) { $entries = @($entries | Where-Object { $_.Cc -eq $WantCountry }) }
     if ($ExcludeList.Count -gt 0) { $entries = @($entries | Where-Object { $ExcludeList -notcontains $_.Cc }) }
+    if ($ScanOffList.Count -gt 0) { $entries = @($entries | Where-Object { Test-ScanUrl $_.Url $_.Link }) }
     if ($entries.Count -eq 0) {
-        Info '[X] No saved proxies to test yet (a normal search saves the working ones).' 'Yellow'
+        if ($map.Count -gt 0) { Info '[X] No saved server matches the search settings (types and country).' 'Yellow' }
+        else { Info '[X] No saved proxies to test yet (a normal search saves the working ones).' 'Yellow' }
         Exit-Search 3
     }
     Info ('[*] Testing ' + $entries.Count + ' saved proxies (V2Ray first, best ping first)...') 'White'
@@ -3064,14 +3122,16 @@ function Run-Saved {
 # HTTP/SOCKS proxies come only after the fresh V2Ray lists: when this finds
 # nothing the launcher runs a fresh search, which keeps that order.
 function Run-Quick {
+    if (-not (Test-Scan 'v2ray')) { Info '[!] V2Ray is switched off in the search settings.' 'Yellow'; Exit-Search 3 }
     Show-DirectCheck
     $map = Read-SavedMap
     $entries = @($map.Values | Where-Object { $_.Ping -lt 99999 -and $_.Url -like 'xray://*' } | Sort-Object Ping)
     if ($WantCountry) { $entries = @($entries | Where-Object { $_.Cc -eq $WantCountry }) }
+    if ($ScanSkipRx) { $entries = @($entries | Where-Object { Test-ScanUrl $_.Url $_.Link }) }
     $entries = @($entries | Select-Object -First 30)
     $urls = @((Get-OwnServers).get_Keys() | Select-Object -First 12 | ForEach-Object { 'xray://' + $_ })
     if (-not $WantCountry -and (Test-Path $CacheFile)) {
-        $urls += @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://' } | ForEach-Object { $_.Trim().ToLower() } | Select-Object -First 8)
+        $urls += @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { Test-ScanUrl $_ '' } | Select-Object -First 8)
     }
     Import-SavedXray $entries
     $urls += @($entries | ForEach-Object { $_.Url })
@@ -4040,12 +4100,14 @@ function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
 function Get-OwnServers {
     if ($null -ne $script:Own) { return $script:Own }
     $script:Own = @{}
+    if (-not (Test-Scan 'own')) { return $script:Own }
     $dir = ''
     if ($env:ARENA_SELF) { $dir = Split-Path $env:ARENA_SELF -Parent } elseif ($SaveFile) { $dir = Split-Path $SaveFile -Parent }
     if (-not $dir) { return $script:Own }
     $file = Join-Path $dir 'Arena-My-Configs.txt'
     if (-not (Test-Path $file)) { return $script:Own }
     foreach ($l in @(Get-ShareLinks ([IO.File]::ReadAllText($file)))) {
+        if ($ScanSkipRx -and $l -match $ScanSkipRx) { continue }
         foreach ($frag in @($false, $true)) {
             $it = ConvertFrom-ShareLink $l $frag
             if (-not $it -or ($frag -and -not $it.CanFrag)) { continue }
@@ -4061,10 +4123,14 @@ function Get-OwnServers {
 function Get-V2Candidates([int]$cap) {
     $oldCache = $script:ListCache; $oldOk = $script:PrefetchOk
     $script:ListCache = @{}; $script:PrefetchOk = $false
-    Info '[*] Downloading the V2Ray lists (Iran lists first)...' 'White'
-    Prefetch-Lists $V2Sources
+    $wanted = @($V2Sources | Where-Object { if ($_.Tier -eq 1) { Test-Scan 'iran' } else { Test-Scan 'big' } })
+    if ($wanted.Count -gt 0) {
+        $first = ''; if (Test-Scan 'iran') { $first = ' (Iran lists first)' }
+        Info ('[*] Downloading the V2Ray lists' + $first + '...') 'White'
+        Prefetch-Lists $wanted
+    }
     $texts = @()
-    foreach ($src in $V2Sources) {
+    foreach ($src in $wanted) {
         if ($script:ListCache.ContainsKey($src.Url)) { $texts += New-Object PSObject -Property @{ Tier = $src.Tier; Text = $script:ListCache[$src.Url] } }
     }
     $script:ListCache = $oldCache; $script:PrefetchOk = $oldOk
@@ -4077,11 +4143,13 @@ function Get-V2Candidates([int]$cap) {
     }
     foreach ($t in $texts) {
         $links = @(Get-ShareLinks $t.Text)
+        if ($ScanSkipRx) { $links = @($links -notmatch $ScanSkipRx) }
         if ($cap -gt 0 -and $t.Tier -gt 1 -and $links.Count -gt $cap) {
             # very big list: a random sample, mostly REALITY servers
             $re = @($links | Where-Object { $_ -match 'security=reality' })
             $other = @($links | Where-Object { $_ -notmatch 'security=reality' })
-            $links = @(Sample-Shuffle $re ([int]($cap * 2 / 3))) + @(Sample-Shuffle $other ([int]($cap / 3)))
+            $nRe = [Math]::Min($re.Count, [int]($cap * 2 / 3))
+            $links = @(Sample-Shuffle $re $nRe) + @(Sample-Shuffle $other ($cap - $nRe))
         }
         foreach ($l in $links) {
             $it = ConvertFrom-ShareLink $l $false
@@ -4435,12 +4503,16 @@ function Import-SavedXray([array]$Entries) {
 # $Enough: after that many tests, stop as soon as one works (0 = no early stop).
 function Find-V2Ray {
     param([hashtable]$Results, [int]$ListCap, [int]$PingCap, [int]$TestCap, [int]$Batch, [bool]$auto = $false, [int]$Enough = 0)
-    if ($script:GuiStop) { return @() }
+    if ($script:GuiStop -or -not (Test-Scan 'v2ray')) { return @() }
     if (-not (Install-Xray)) { return @() }
     Stop-XrayByConfig 'xray_test.json'
     Send-Gui 'v2lists'
     $cands = @(Get-V2Candidates $ListCap)
-    if ($cands.Count -eq 0) { Info '[!] No V2Ray server could be read (the lists may be unreachable right now).' 'Yellow'; return @() }
+    if ($cands.Count -eq 0) {
+        if ($ScanOffList.Count -gt 0) { Info '[!] No V2Ray server of the ticked types and lists could be read.' 'Yellow' }
+        else { Info '[!] No V2Ray server could be read (the lists may be unreachable right now).' 'Yellow' }
+        return @()
+    }
     Info ('    ' + $cands.Count + ' usable V2Ray configs.') 'Gray'
     if ($PingCap -gt 0) { $cands = @($cands | Select-Object -First $PingCap) }
     $ping = @($cands | ForEach-Object { New-Object PSObject -Property @{ Proto = 'xray'; Addr = $_.Id } })
@@ -4767,7 +4839,7 @@ function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
 
 function Initialize-UiText {
     $script:UiText = @{
-        AppTitle    = 'Arena Proxy v8.3'
+        AppTitle    = 'Arena Proxy v8.4'
         VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
         Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
         QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u062f\u0631 \u0686\u0646\u062f \u062b\u0627\u0646\u06cc\u0647 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f\u060c \u062e\u0648\u062f\u0634 \u062c\u0633\u062a\u062c\u0648 \u0645\u06cc\u200c\u06a9\u0646\u062f.'
@@ -4922,6 +4994,22 @@ function Initialize-UiText {
         SFailed     = Tx '\u062f\u0631 \u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0627\u0632 \u0646\u0634\u062f'
         SUnstable   = Tx '\u0646\u0627\u067e\u0627\u06cc\u062f\u0627\u0631'
         SSlowPage   = Tx '\u0635\u0641\u062d\u0647 \u06a9\u0646\u062f'
+        TabSearch   = Tx '\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u062c\u0633\u062a\u062c\u0648'
+        ScanWhat    = Tx '\u0686\u0647 \u0686\u06cc\u0632\u06cc \u0627\u0633\u06a9\u0646 \u0634\u0648\u062f:'
+        ScanProto   = Tx '\u0646\u0648\u0639 V2Ray:'
+        ScanLists   = Tx '\u0641\u0647\u0631\u0633\u062a\u200c\u0647\u0627\u06cc V2Ray:'
+        ScanIran    = Tx '\u0645\u062e\u0635\u0648\u0635 \u0627\u06cc\u0631\u0627\u0646'
+        ScanBig     = Tx '\u0641\u0647\u0631\u0633\u062a\u200c\u0647\u0627\u06cc \u0628\u0632\u0631\u06af \u062f\u06cc\u06af\u0631'
+        ScanOwn     = Tx '\u0633\u0631\u0648\u0631\u0647\u0627\u06cc \u0645\u0646'
+        ScanProxy   = Tx 'HTTP \u0648 SOCKS:'
+        ScanClassic = Tx '\u062f\u0631 \u00ab\u0627\u0633\u06a9\u0646\u00bb\u060c \u062d\u062a\u06cc \u0648\u0642\u062a\u06cc V2Ray \u0633\u0627\u0644\u0645 \u067e\u06cc\u062f\u0627 \u0634\u062f \u0647\u0645 \u062a\u0633\u062a \u0634\u0648\u0646\u062f'
+        ScanAll     = Tx '\u0647\u0645\u0647 \u062a\u06cc\u06a9 \u0628\u062e\u0648\u0631\u0646\u062f'
+        ScanHint    = Tx '\u062a\u063a\u06cc\u06cc\u0631\u0647\u0627 \u0627\u0632 \u062c\u0633\u062a\u062c\u0648\u06cc \u0628\u0639\u062f\u06cc \u0627\u0639\u0645\u0627\u0644 \u0645\u06cc\u200c\u0634\u0648\u0646\u062f.'
+        ScanNone    = Tx '\u062f\u0633\u062a\u200c\u06a9\u0645 \u06cc\u06a9\u06cc \u0628\u0627\u06cc\u062f \u062a\u06cc\u06a9 \u062f\u0627\u0634\u062a\u0647 \u0628\u0627\u0634\u062f.'
+        ScanOnly    = Tx '\u062c\u0633\u062a\u062c\u0648 \u0641\u0642\u0637 \u062f\u0631: {0}'
+        ScanPart    = Tx '\u0628\u062e\u0634\u06cc \u0627\u0632 V2Ray \u062e\u0627\u0645\u0648\u0634 \u0627\u0633\u062a'
+        ScanNoSaved = Tx '\u0647\u06cc\u0686 \u0633\u0631\u0648\u0631 \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647\u200c\u0627\u06cc \u0628\u0627 \u00ab\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u062c\u0633\u062a\u062c\u0648\u00bb (\u0646\u0648\u0639 \u0648 \u06a9\u0634\u0648\u0631) \u062c\u0648\u0631 \u0646\u06cc\u0633\u062a.'
+        ScanNotFound= Tx '\u0641\u0642\u0637 \u0645\u0648\u0627\u0631\u062f \u062a\u06cc\u06a9\u200c\u062e\u0648\u0631\u062f\u0647 \u062f\u0631 \u00ab\u062a\u0646\u0638\u06cc\u0645\u0627\u062a \u062c\u0633\u062a\u062c\u0648\u00bb \u0627\u0633\u06a9\u0646 \u0634\u062f\u0646\u062f.'
         Countries   = Tx 'US \u0622\u0645\u0631\u06cc\u06a9\u0627|DE \u0622\u0644\u0645\u0627\u0646|NL \u0647\u0644\u0646\u062f|GB \u0627\u0646\u06af\u0644\u0633\u062a\u0627\u0646|FR \u0641\u0631\u0627\u0646\u0633\u0647|CA \u06a9\u0627\u0646\u0627\u062f\u0627|JP \u0698\u0627\u067e\u0646|SG \u0633\u0646\u06af\u0627\u067e\u0648\u0631|TR \u062a\u0631\u06a9\u06cc\u0647|AE \u0627\u0645\u0627\u0631\u0627\u062a|FI \u0641\u0646\u0644\u0627\u0646\u062f|SE \u0633\u0648\u0626\u062f|PL \u0644\u0647\u0633\u062a\u0627\u0646|CH \u0633\u0648\u0626\u06cc\u0633|IN \u0647\u0646\u062f|BR \u0628\u0631\u0632\u06cc\u0644'
     }
 }
@@ -5046,7 +5134,7 @@ function Show-Note([string]$text) {
 
 # ---------------- settings (same file as the text menu) ----------------
 function Read-UiSettings {
-    $s = @{ LOCSPOOF = '0'; LOCSCOPE = 'BROWSER'; TESTSITE = 'YOUTUBE'; EXCL = 'ON'; WANTCC = ''; BROWSER = '' }
+    $s = @{ LOCSPOOF = '0'; LOCSCOPE = 'BROWSER'; TESTSITE = 'YOUTUBE'; EXCL = 'ON'; WANTCC = ''; BROWSER = ''; SCANOFF = ''; SCANCLASSIC = '' }
     $file = Join-Path $WorkDir 'settings.txt'
     if (Test-Path $file) {
         foreach ($l in @(Get-Content $file)) {
@@ -5063,11 +5151,33 @@ function Read-UiSettings {
 function Save-UiSettings {
     $c = $script:Cfg
     $cc = $c.WANTCC; if (-not $cc) { $cc = 'ANY' }
-    $lines = @(('LOCSPOOF=' + $c.LOCSPOOF), ('LOCSCOPE=' + $c.LOCSCOPE), ('TESTSITE=' + $c.TESTSITE), ('EXCL=' + $c.EXCL), ('WANTCC=' + $cc), ('BROWSER=' + $c.BROWSER))
+    $lines = @(('LOCSPOOF=' + $c.LOCSPOOF), ('LOCSCOPE=' + $c.LOCSCOPE), ('TESTSITE=' + $c.TESTSITE), ('EXCL=' + $c.EXCL), ('WANTCC=' + $cc), ('BROWSER=' + $c.BROWSER),
+        ('SCANOFF=' + $c.SCANOFF), ('SCANCLASSIC=' + $c.SCANCLASSIC))
     try { Set-Content -Path (Join-Path $WorkDir 'settings.txt') -Value $lines -Encoding ASCII -ErrorAction Stop } catch {}
 }
 
 function Get-UiExclude { if ($script:Cfg.EXCL -eq 'ON') { return 'IR,CN,KP' }; return '' }
+
+# what the search-settings tab has switched off
+function Get-UiScanOff { return @(([string]$script:Cfg.SCANOFF -split ',') | Where-Object { $_ }) }
+
+# the line on the results page saying what a search leaves out ('' = nothing)
+function Get-UiScanNote {
+    $off = @(Get-UiScanOff)
+    $u = $script:UiText
+    $on = @()
+    if ($off -notcontains 'v2ray') { $on += 'V2Ray' }
+    if ($off -notcontains 'http') { $on += 'HTTP' }
+    if ($off -notcontains 'socks5') { $on += 'SOCKS5' }
+    $part = (($off -notcontains 'v2ray') -and @($off | Where-Object { @('vless', 'vmess', 'trojan', 'ss', 'hy2', 'iran', 'big', 'own') -contains $_ }).Count -gt 0)
+    if ($on.Count -lt 3) {
+        $note = $u.ScanOnly -f (Format-Ltr ($on -join ' + '))
+        if ($part) { $note += ' (' + $u.ScanPart + ')' }
+        return $note
+    }
+    if ($part) { return $u.ScanPart }
+    return ''
+}
 
 function Get-UiSite {
     if ($script:Cfg.TESTSITE -eq 'ARENA') { return @{ Target = 'https://arena.ai/'; Open = @('https://arena.ai/') } }
@@ -5359,7 +5469,8 @@ function Start-Search([string]$searchMode) {
     Remove-Item $ResultFile -Force -ErrorAction SilentlyContinue
     $site = Get-UiSite
     $a = @('-Mode', $searchMode, '-ResultFile', $ResultFile, '-CacheFile', $CacheFile, '-Target', $site.Target,
-        '-Browser', (Get-UiTestBrowser), '-WantCountry', $script:Cfg.WANTCC, '-TestSite', $script:Cfg.TESTSITE, '-Exclude', (Get-UiExclude))
+        '-Browser', (Get-UiTestBrowser), '-WantCountry', $script:Cfg.WANTCC, '-TestSite', $script:Cfg.TESTSITE, '-Exclude', (Get-UiExclude),
+        '-ScanOff', $script:Cfg.SCANOFF, '-ScanClassic', $script:Cfg.SCANCLASSIC)
     $script:SearchJob = Start-Engine 'search' $a 'On-SearchDone'
     $script:LblDetail.Text = ''
     $script:BtnStop.Text = $script:UiText.Stop
@@ -5439,10 +5550,17 @@ function On-SearchDone($job) {
         Set-UiStatus $script:UiText.QuickToFull
         return
     }
-    if ($code -eq 3) { Set-UiStatus $script:UiText.NoSaved; Show-Note $script:UiText.NoSaved; return }
+    if ($code -eq 3) {
+        # something is saved, but the search settings or the country leave it all out
+        $msg = $script:UiText.NoSaved
+        if ((Read-SavedMap).Count -gt 0) { $msg = $script:UiText.ScanNoSaved }
+        Set-UiStatus $msg; Show-Note $msg; return
+    }
     if ($code -eq 1) {
         Set-UiStatus $script:UiText.NotFound
-        if ((Show-Ask $script:UiText.NotFoundAsk) -eq 'Yes') { Start-Search 'top100' }
+        $ask = $script:UiText.NotFoundAsk
+        if (Get-UiScanNote) { $ask = $script:UiText.ScanNotFound + "`n`n" + $ask }
+        if ((Show-Ask $ask) -eq 'Yes') { Start-Search 'top100' }
         return
     }
     Set-UiStatus $script:UiText.SearchError
@@ -6037,6 +6155,8 @@ function Invoke-PowerButton {
     if ($script:SearchJob) { Stop-Search }
     elseif ($script:ConnJob -and $script:KeptWindow) { Set-WindowOffline }   # cancel, the window stays
     elseif ($script:ConnJob -or $script:Connected) { Disconnect-Proxy }
+    # quick connect is the saved V2Ray servers; with V2Ray switched off: a search
+    elseif (@(Get-UiScanOff) -contains 'v2ray') { Start-Search 'full' }
     else { Start-Search 'quick' }
 }
 
@@ -6468,6 +6588,13 @@ function Build-ResultsPage {
     $bar.Padding = New-Object System.Windows.Forms.Padding(0, (Px 8), 0, 0)
     $script:BtnConnect = New-UiButton $u.Connect { $row = $script:Grid.CurrentRow; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } '' 'primary'
     $bar.Controls.Add($script:BtnConnect)
+    $script:LnkScan = New-UiLabel ''
+    $script:LnkScan.ForeColor = $script:Look.Accent
+    $script:LnkScan.Cursor = [System.Windows.Forms.Cursors]::Hand
+    $script:LnkScan.Visible = $false
+    $script:LnkScan.Add_Click({ Invoke-UiAction { Show-Page 'search' } })
+    $script:Tips.SetToolTip($script:LnkScan, $u.TabSearch)
+    $bar.Controls.Add($script:LnkScan)
     $hint = New-UiLabel $u.GridHint
     $hint.ForeColor = $script:Look.Muted
     $bar.Controls.Add($hint)
@@ -6533,11 +6660,137 @@ function Build-MinePage {
     Add-UiPage 'mine' $t
 }
 
+# ---------------- what a search looks at ----------------
+# one row of ticks: name, label, name, label ... (settings.txt keeps the unticked names)
+function Add-ScanRow($table, [int]$row, [string]$title, [array]$ticks) {
+    $table.Controls.Add((New-UiLine $title $script:FontBold $null), 0, $row)
+    $f = New-UiRow
+    $f.Padding = New-Object System.Windows.Forms.Padding(0, (Px 8), 0, 0)
+    $off = @(Get-UiScanOff)
+    for ($i = 0; $i -lt $ticks.Count; $i += 2) {
+        $c = New-Object System.Windows.Forms.CheckBox
+        $c.Name = $ticks[$i]
+        $c.Text = $ticks[$i + 1]
+        $c.AutoSize = $true
+        $c.Margin = New-Object System.Windows.Forms.Padding((Px 3), 0, (Px 16), 0)
+        $c.Checked = ($off -notcontains $ticks[$i])
+        $f.Controls.Add($c)
+        $script:ScanKeys += $ticks[$i]
+        $script:ScanBoxes[$ticks[$i]] = $c
+    }
+    $table.Controls.Add($f, 1, $row)
+}
+
+function Set-ScanTick($box) {
+    $key = [string]$box.Name
+    # one kind of server, one V2Ray type and one V2Ray list always stay ticked
+    foreach ($group in @('v2ray http socks5', 'vless vmess trojan ss hy2', 'iran big own')) {
+        $keys = $group.Split(' ')
+        if ($keys -contains $key -and @($keys | Where-Object { $script:ScanBoxes[$_].Checked }).Count -eq 0) {
+            $box.Checked = $true
+            Set-UiStatus $script:UiText.ScanNone
+            return
+        }
+    }
+    $script:Cfg.SCANOFF = @($script:ScanKeys | Where-Object { -not $script:ScanBoxes[$_].Checked }) -join ','
+    Save-UiSettings
+    Update-ScanTicks
+}
+
+# greys out what does not matter now and says on the results page what is left out
+function Update-ScanTicks {
+    $v2 = $script:ScanBoxes['v2ray'].Checked
+    foreach ($key in @('vless', 'vmess', 'trojan', 'ss', 'hy2', 'iran', 'big', 'own')) { $script:ScanBoxes[$key].Enabled = $v2 }
+    $script:ChkClassic.Enabled = ($v2 -and ($script:ScanBoxes['http'].Checked -or $script:ScanBoxes['socks5'].Checked))
+    $note = Get-UiScanNote
+    $script:LnkScan.Text = $note
+    $script:LnkScan.Visible = [bool]$note
+}
+
+function Reset-ScanTicks {
+    foreach ($key in $script:ScanKeys) { $script:ScanBoxes[$key].Checked = $true }
+    $script:ChkClassic.Checked = $false
+}
+
+function Build-SearchPage {
+    $k = $script:Look; $u = $script:UiText
+    $t = New-UiTable @((Px 160), -1) @((Px 36), (Px 36), (Px 36), (Px 36), (Px 40), (Px 34), (Px 44))
+    $t.Dock = 'Top'
+    $t.Height = (Px 262)
+
+    $script:ScanKeys = @()
+    $script:ScanBoxes = @{}
+    Add-ScanRow $t 0 $u.ScanWhat @('v2ray', 'V2Ray', 'http', 'HTTP / HTTPS', 'socks5', 'SOCKS5')
+    Add-ScanRow $t 1 $u.ScanProto @('vless', 'VLESS', 'vmess', 'VMess', 'trojan', 'Trojan', 'ss', 'Shadowsocks', 'hy2', 'Hysteria2')
+    Add-ScanRow $t 2 $u.ScanLists @('iran', $u.ScanIran, 'big', $u.ScanBig, 'own', $u.ScanOwn)
+
+    $t.Controls.Add((New-UiLine $u.ScanProxy $script:FontBold $null), 0, 3)
+    $script:ChkClassic = New-Object System.Windows.Forms.CheckBox
+    $script:ChkClassic.Text = $u.ScanClassic
+    $script:ChkClassic.AutoSize = $true
+    $script:ChkClassic.Anchor = 'Left'
+    $script:ChkClassic.Checked = ($script:Cfg.SCANCLASSIC -eq 'ALWAYS')
+    $t.Controls.Add($script:ChkClassic, 1, 3)
+
+    $t.Controls.Add((New-UiLine $u.SetCountry $script:FontBold $null), 0, 4)
+    $f2 = New-UiRow
+    $f2.Padding = New-Object System.Windows.Forms.Padding(0, (Px 7), 0, 0)
+    $script:CmbCountry = New-Object System.Windows.Forms.ComboBox
+    $script:CmbCountry.DropDownStyle = 'DropDown'
+    $script:CmbCountry.Width = (Px 180)
+    [void]$script:CmbCountry.Items.Add($u.AnyCountry)
+    foreach ($c in $u.Countries.Split('|')) { [void]$script:CmbCountry.Items.Add($c) }
+    $script:CmbCountry.Text = $u.AnyCountry
+    if ($script:Cfg.WANTCC) {
+        $script:CmbCountry.Text = $script:Cfg.WANTCC
+        foreach ($c in $u.Countries.Split('|')) { if ($c.StartsWith($script:Cfg.WANTCC + ' ')) { $script:CmbCountry.Text = $c } }
+    }
+    $f2.Controls.Add($script:CmbCountry)
+    $hint = New-UiLabel $u.CountryHelp
+    $hint.ForeColor = $k.Muted
+    $hint.Margin = New-Object System.Windows.Forms.Padding((Px 8), (Px 4), (Px 3), 0)
+    $f2.Controls.Add($hint)
+    $t.Controls.Add($f2, 1, 4)
+
+    $script:ChkExcl = New-Object System.Windows.Forms.CheckBox
+    $script:ChkExcl.Text = $u.SetExcl
+    $script:ChkExcl.AutoSize = $true
+    $script:ChkExcl.Anchor = 'Left'
+    $script:ChkExcl.Checked = ($script:Cfg.EXCL -eq 'ON')
+    $t.Controls.Add($script:ChkExcl, 1, 5)
+
+    $f3 = New-UiRow
+    $f3.Padding = New-Object System.Windows.Forms.Padding(0, (Px 8), 0, 0)
+    $script:BtnScanAll = New-UiButton $u.ScanAll { Reset-ScanTicks } ''
+    $f3.Controls.Add($script:BtnScanAll)
+    $note = New-UiLabel $u.ScanHint
+    $note.ForeColor = $k.Muted
+    $f3.Controls.Add($note)
+    $t.Controls.Add($f3, 1, 6)
+
+    # the handlers come last, so filling in the saved values does not fire them
+    foreach ($c in @($script:ScanBoxes.Values)) { $c.Add_CheckedChanged({ $box = $this; Invoke-UiAction { Set-ScanTick $box } }) }
+    $script:ChkClassic.Add_CheckedChanged({ Invoke-UiAction { $script:Cfg.SCANCLASSIC = ''; if ($script:ChkClassic.Checked) { $script:Cfg.SCANCLASSIC = 'ALWAYS' }; Save-UiSettings } })
+    $script:ChkExcl.Add_CheckedChanged({ Invoke-UiAction { $script:Cfg.EXCL = 'OFF'; if ($script:ChkExcl.Checked) { $script:Cfg.EXCL = 'ON' }; Save-UiSettings } })
+    $script:CmbCountry.Add_TextChanged({ Invoke-UiAction {
+                $v = ([string]$script:CmbCountry.Text).Trim()
+                $cc = ''
+                if ($v -match '^([A-Za-z]{2})(\s|$)') { $cc = $matches[1].ToUpper() }
+                if ($cc -ne $script:Cfg.WANTCC) { $script:Cfg.WANTCC = $cc; Save-UiSettings }
+            } })
+    Update-ScanTicks
+
+    $p = New-UiPanel 'Fill' $k.Card
+    $p.AutoScroll = $true
+    $p.Controls.Add($t)
+    Add-UiPage 'search' $p
+}
+
 function Build-SettingsPage {
     $k = $script:Look; $u = $script:UiText
-    $t = New-UiTable @((Px 190), -1) @((Px 40), (Px 40), (Px 40), (Px 40), (Px 50))
+    $t = New-UiTable @((Px 190), -1) @((Px 40), (Px 40), (Px 50))
     $t.Dock = 'Top'
-    $t.Height = (Px 210)
+    $t.Height = (Px 130)
 
     $t.Controls.Add((New-UiLine $u.SetLoc $script:FontBold $null), 0, 0)
     $script:ChkLoc = New-Object System.Windows.Forms.CheckBox
@@ -6561,51 +6814,17 @@ function Build-SettingsPage {
     $f.Controls.Add($script:RadWindows)
     $t.Controls.Add($f, 1, 1)
 
-    $t.Controls.Add((New-UiLine $u.SetCountry $script:FontBold $null), 0, 2)
-    $f2 = New-UiRow
-    $f2.Padding = New-Object System.Windows.Forms.Padding(0, (Px 7), 0, 0)
-    $script:CmbCountry = New-Object System.Windows.Forms.ComboBox
-    $script:CmbCountry.DropDownStyle = 'DropDown'
-    $script:CmbCountry.Width = (Px 180)
-    [void]$script:CmbCountry.Items.Add($u.AnyCountry)
-    foreach ($c in $u.Countries.Split('|')) { [void]$script:CmbCountry.Items.Add($c) }
-    $script:CmbCountry.Text = $u.AnyCountry
-    if ($script:Cfg.WANTCC) {
-        $script:CmbCountry.Text = $script:Cfg.WANTCC
-        foreach ($c in $u.Countries.Split('|')) { if ($c.StartsWith($script:Cfg.WANTCC + ' ')) { $script:CmbCountry.Text = $c } }
-    }
-    $f2.Controls.Add($script:CmbCountry)
-    $hint = New-UiLabel $u.CountryHelp
-    $hint.ForeColor = $k.Muted
-    $hint.Margin = New-Object System.Windows.Forms.Padding((Px 8), (Px 4), (Px 3), 0)
-    $f2.Controls.Add($hint)
-    $t.Controls.Add($f2, 1, 2)
-
-    $script:ChkExcl = New-Object System.Windows.Forms.CheckBox
-    $script:ChkExcl.Text = $u.SetExcl
-    $script:ChkExcl.AutoSize = $true
-    $script:ChkExcl.Anchor = 'Left'
-    $script:ChkExcl.Checked = ($script:Cfg.EXCL -eq 'ON')
-    $t.Controls.Add($script:ChkExcl, 1, 3)
-
     $script:BtnText = New-UiButton $u.TextMenu { Open-TextMenu } $u.TextMenuTip
     $script:BtnText.Anchor = 'Left'
-    $t.Controls.Add($script:BtnText, 1, 4)
+    $t.Controls.Add($script:BtnText, 1, 2)
 
     # the handlers come last, so filling in the saved values does not fire them
     $script:ChkLoc.Add_CheckedChanged({ Invoke-UiAction { $script:Cfg.LOCSPOOF = '0'; if ($script:ChkLoc.Checked) { $script:Cfg.LOCSPOOF = '1' }; Save-UiSettings } })
-    $script:ChkExcl.Add_CheckedChanged({ Invoke-UiAction { $script:Cfg.EXCL = 'OFF'; if ($script:ChkExcl.Checked) { $script:Cfg.EXCL = 'ON' }; Save-UiSettings } })
     $script:RadWindows.Add_CheckedChanged({ Invoke-UiAction {
                 if (-not $script:RadWindows.Checked) { $script:Cfg.LOCSCOPE = 'BROWSER' }
                 elseif ((Show-Ask $script:UiText.ScopeAsk) -eq 'Yes') { $script:Cfg.LOCSCOPE = 'WINDOWS' }
                 else { $script:RadBrowser.Checked = $true }
                 Save-UiSettings
-            } })
-    $script:CmbCountry.Add_TextChanged({ Invoke-UiAction {
-                $v = ([string]$script:CmbCountry.Text).Trim()
-                $cc = ''
-                if ($v -match '^([A-Za-z]{2})(\s|$)') { $cc = $matches[1].ToUpper() }
-                if ($cc -ne $script:Cfg.WANTCC) { $script:Cfg.WANTCC = $cc; Save-UiSettings }
             } })
 
     $p = New-UiPanel 'Fill' $k.Card
@@ -6645,7 +6864,7 @@ function Build-Pages {
     $nav.Dock = 'Top'
     $nav.Height = (Px 40)
     $script:NavButtons = @()
-    foreach ($x in @(@('results', $u.TabResults), @('saved', ($u.TabSaved -f 0)), @('mine', $u.TabMine), @('settings', $u.TabSettings), @('log', $u.TabLog))) {
+    foreach ($x in @(@('results', $u.TabResults), @('saved', ($u.TabSaved -f 0)), @('mine', $u.TabMine), @('search', $u.TabSearch), @('settings', $u.TabSettings), @('log', $u.TabLog))) {
         $b = New-UiNav $x[0] $x[1]
         $nav.Controls.Add($b)
         $script:NavButtons += $b
@@ -6655,6 +6874,7 @@ function Build-Pages {
     Build-ResultsPage
     Build-SavedPage
     Build-MinePage
+    Build-SearchPage
     Build-SettingsPage
     Build-LogPage
     $card.Controls.Add($script:PageHost)
@@ -6953,7 +7173,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy $KeepLocal }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v8.3: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.4: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
@@ -7016,6 +7236,9 @@ if ($WantCountry) {
         @{ Proto = 'http';   Url = ('https://raw.githubusercontent.com/proxyscrape/free-proxy-list/main/proxies/countries/' + $cl + '/http/data.txt') }
     ) + $sources
 }
+# only the ticked kinds (a country list mixes them: Parse-Proxies drops the others)
+$sources = @($sources | Where-Object { if ($_.Proto -eq 'auto') { $ScanProxies } else { Test-Scan $_.Proto } })
+Show-ScanNote
 
 if ($Mode -eq 'saved') { Run-Saved }
 if ($Mode -eq 'quick') { Run-Quick }
@@ -7026,8 +7249,8 @@ if ($Mode -eq 'top100' -or $Mode -eq 'deep') {
 }
 
 # 1) Fast mode: re-test the previously working V2Ray servers first
-if ($Mode -eq 'fast' -and -not $WantCountry -and (Test-Path $CacheFile)) {
-    $cached = @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://' } | ForEach-Object { $_.Trim().ToLower() } | Select-Object -Unique | Select-Object -First 12)
+if ($Mode -eq 'fast' -and -not $WantCountry -and (Test-Path $CacheFile) -and (Test-Scan 'v2ray')) {
+    $cached = @(Get-Content $CacheFile | Where-Object { $_ -match '^\s*xray://' } | ForEach-Object { $_.Trim().ToLower() } | Where-Object { Test-ScanUrl $_ '' } | Select-Object -Unique | Select-Object -First 12)
     $cands = @()
     foreach ($id in @((Get-OwnServers).get_Keys() | Select-Object -First 12)) { $c = New-Cand ('xray://' + $id); if ($c) { $cands += $c } }
     foreach ($line in $cached) { $c = New-Cand $line; if ($c -and -not (Get-OwnServers).ContainsKey($c.Addr)) { $cands += $c } }
@@ -7053,7 +7276,8 @@ if ($script:GuiStop) { if ($script:FallbackPool.Count -gt 0) { Select-BestFound 
 # 3) no V2Ray server worked: now the saved / last working HTTP/SOCKS proxies
 $cands = @(Get-SavedClassic 24)
 if ($cands.Count -gt 0) {
-    Info ("[*] No V2Ray server worked - testing " + $cands.Count + " saved HTTP/SOCKS proxies...") 'White'
+    $why = ''; if (Test-Scan 'v2ray') { $why = 'No V2Ray server worked - ' }
+    Info ("[*] " + $why + "testing " + $cands.Count + " saved HTTP/SOCKS proxies...") 'White'
     Send-Gui 'test' 0 $cands.Count
     $res = @(Test-Batch @(Tcp-Filter $cands 2500))
     if ($res.Count -gt 0) {
@@ -7064,11 +7288,12 @@ if ($cands.Count -gt 0) {
         if ($sel) { Finish-With $sel.Pick $cur $sel.Grade }
     }
 }
-Info '[*] Now the classic HTTP/SOCKS proxy lists...' 'White'
-
-Info '[*] Downloading all proxy lists in parallel...'
-Send-Gui 'lists'
-if (-not $script:GuiStop) { Prefetch-Lists $sources }
+if ($sources.Count -gt 0) {
+    Info '[*] Now the classic HTTP/SOCKS proxy lists...' 'White'
+    Info '[*] Downloading all proxy lists in parallel...'
+    Send-Gui 'lists'
+    if (-not $script:GuiStop) { Prefetch-Lists $sources }
+}
 $seen = @{}
 $srcN = 0
 foreach ($src in $sources) {
