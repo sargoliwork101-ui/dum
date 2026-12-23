@@ -138,6 +138,12 @@ try {
     Ck '2 status says switched' ($script:LblStatus.Text -eq $script:UiText.Switched) ''
     Route '2' 'example.org' 'http'
 
+    # as for someone who has just clicked in the app: the browser is not in front
+    Add-Type -Name Win -Namespace CiDrv -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int cmd);'
+    foreach ($p in @(Get-Process chrome -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowHandle -ne [IntPtr]::Zero })) { [void][CiDrv.Win]::ShowWindow($p.MainWindowHandle, 6) }
+    [void](Pump 2 $null)
+    $script:Frm.Activate()
+    [void](Pump 2 $null)
     $script:UseReal = $true
     $null = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$env:GITHUB_WORKSPACE\.ci\dialog.ps1`" -Title `"$($script:UiText.AppTitle)`" -Png `"$env:GUI_SHOTS\ask-keep.png`" -Report `"$env:GUI_REPORT`"" -WindowStyle Hidden
     Go '3 keep -> V2Ray (real box)' $v2 @()
