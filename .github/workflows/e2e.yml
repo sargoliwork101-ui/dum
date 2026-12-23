@@ -1,0 +1,26 @@
+# Temporary: end-to-end run of the real engine on a Windows runner.
+# Removed again once the connection problem is fixed.
+name: e2e
+on:
+  push:
+    branches: [arena/18028730-dum]
+    paths:
+      - '.github/workflows/e2e.yml'
+      - '.ci/**'
+      - 'Arena-Chrome-Proxy.bat'
+permissions:
+  contents: write   # only to upload the logs as unreferenced git blobs
+concurrency:
+  group: e2e
+  cancel-in-progress: true
+jobs:
+  e2e:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: run
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ./.ci/e2e.ps1
