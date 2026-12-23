@@ -36,7 +36,6 @@ try {
     $names = @{ 19170 = '70 KB/s'; 19190 = '90 KB/s'; 19140 = '400 KB/s (quick answer)'; 19120 = '2 MB/s (slow answer)' }
     function Show($r) { return ('picked ' + $names[$r.Port] + ' after ' + $r.Secs + ' s') }
 
-    if ($false) {   # 1-3 passed in the run before
     Note '===== 1: the first batch is all slow, a fast server comes in the second'
     Set-Lists (Slow 1 30 19190) (@(New-Link 'f1' 19120) + (Slow 31 33 19190))
     Reset-State ''
@@ -65,7 +64,6 @@ try {
     Note ('RESULT 3  new: ' + (Show $n))
     Ck 'only slow ones: still connects, to the faster of them' ($n.Code -eq 0 -and $n.Port -eq 19190) (Show $n)
 
-    }
     Note '===== 4: quick connect, every saved server is slow'
     Set-Lists (Slow 1 5 19190) @()
     Reset-State ''
