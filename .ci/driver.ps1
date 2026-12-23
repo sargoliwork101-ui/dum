@@ -29,12 +29,24 @@ function script:State([string]$what) {
         ' anim=' + $script:AnimTimer.Enabled + ' works=' + $script:BtnWorks.Visible + ' disconnectBtn=' + $script:BtnDisconnect.Visible)
 }
 function script:Press($button) { [void](Pump 1.2 $null); $button.PerformClick() }
+# errors the window swallowed (try/catch keeps them in $Error)
+function script:Report-Errors {
+    $seen = [ordered]@{}
+    foreach ($e in $global:Error) {
+        $where = ''; try { $where = [string]$e.InvocationInfo.ScriptLineNumber } catch {}
+        $key = 'line ' + $where + ': ' + ([string]$e -replace '\s+', ' ')
+        $seen[$key] = 1 + [int]$seen[$key]
+    }
+    Add-Content $env:PREVIEW_LOG ('errors recorded: ' + $global:Error.Count + ', distinct: ' + $seen.Count)
+    foreach ($k in @($seen.Keys) | Select-Object -First 40) { Add-Content $env:PREVIEW_LOG ('  x' + $seen[$k] + ' ' + $k) }
+}
 function script:Invoke-Preview {
     $go = Join-Path $env:PREVIEW_DIR 'go'
     if ($env:PREVIEW_SHORT -eq 'restore') {
         [void](Pump 4 $null)
         Shot 'r-reopened'
         State ('reopened while connected [' + $script:LblConn.Text + ']')
+        Report-Errors
         return
     }
     if ($env:PREVIEW_SHORT) {
@@ -47,6 +59,7 @@ function script:Invoke-Preview {
         Shot 'p-scaled-connected'
         Show-Page 'settings'; Shot 'q-scaled-settings'
         Add-Content $env:PREVIEW_LOG ('scaled window errors: ' + (@($script:RtbLog.Text -split "`n" | Where-Object { $_ -match '\[window\]' }) -join ' / '))
+        Report-Errors
         return
     }
     Shot 'a-start'
@@ -66,18 +79,8 @@ function script:Invoke-Preview {
     $press = New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]'Control, C')
     $argv = New-Object object[] 1
     $argv[0] = $press.PSObject.BaseObject
-    $errorsBefore = $global:Error.Count
     [void]$keyDown.Invoke($script:Grid, $argv)
-    Add-Content $env:PREVIEW_LOG ('copy handler: handled=' + $press.Handled + ' control=' + $press.Control + ' key=' + $press.KeyCode + ' row=' + $script:Grid.CurrentRow.Index + ' new errors=' + ($global:Error.Count - $errorsBefore))
-    for ($k = 0; $k -lt [Math]::Min(3, $global:Error.Count - $errorsBefore); $k++) { Add-Content $env:PREVIEW_LOG ('  error: ' + $global:Error[$k]) }
-    $probe = @(foreach ($cell in $script:Grid.CurrentRow.Cells) { $v = [string]$cell.Value; if ($v) { $v } })
-    Add-Content $env:PREVIEW_LOG ('probe: values=' + $probe.Count + ' apartment=' + [System.Threading.Thread]::CurrentThread.ApartmentState)
-    try { [System.Windows.Forms.Clipboard]::SetText(($probe -join "`t") -replace '[\u202A\u202C]', ''); Add-Content $env:PREVIEW_LOG 'probe: SetText ok' } catch { Add-Content $env:PREVIEW_LOG ('probe: SetText failed: ' + $_) }
-    Add-Content $env:PREVIEW_LOG ('probe: read back ' + [System.Windows.Forms.Clipboard]::GetText().Length + ' chars')
-    [System.Windows.Forms.Clipboard]::SetText('-')
-    $press = New-Object System.Windows.Forms.KeyEventArgs([System.Windows.Forms.Keys]'Control, C')
-    $argv[0] = $press.PSObject.BaseObject
-    [void]$keyDown.Invoke($script:Grid, $argv)
+    Add-Content $env:PREVIEW_LOG ('copy handled by the grid handler: ' + $press.Handled)
     Add-Content $env:PREVIEW_LOG ('main button has the focus: ' + ($script:Frm.ActiveControl -eq $script:BtnPower))
     [void](Pump 0.5 $null)
     $clip = [System.Windows.Forms.Clipboard]::GetText()
@@ -144,7 +147,9 @@ function script:Invoke-Preview {
     $gfx.Dispose(); $bmp.Dispose()
     Add-Content $env:PREVIEW_LOG ('rows after stop: ' + $script:Grid.Rows.Count + ' saved tab: ' + $script:NavSaved.Text.Length)
     Add-Content $env:PREVIEW_LOG ('window errors: ' + (@($script:RtbLog.Text -split "`n" | Where-Object { $_ -match '\[window\]' }) -join ' / '))
+    Report-Errors
 }
+$global:MaximumErrorCount = 4096
 $script:Frm.TopMost = $true
 $script:Frm.Add_Shown({
         $t = New-Object System.Windows.Forms.Timer

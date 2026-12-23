@@ -33,6 +33,29 @@ try {
         foreach ($f0 in $found | Select-Object -First 5) { Note ('  ' + $f0.Line + ': ' + $f0.Message) }
     } else { Note 'PSScriptAnalyzer not available' }
 
+    # a comma inside method or constructor parentheses splits the arguments, not the operator
+    function Find-CommaTraps($tree) {
+        foreach ($m in $tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.InvokeMemberExpressionAst] }, $true)) {
+            $a = @($m.Arguments)
+            for ($i = 0; $i -lt $a.Count - 1; $i++) {
+                if ($a[$i] -is [System.Management.Automation.Language.BinaryExpressionAst] -and [string]$a[$i].Operator -match 'Format|replace|split|Join|eq$|ne$') {
+                    '{0}: {1}' -f $m.Extent.StartLineNumber, $m.Extent.Text
+                }
+            }
+        }
+        foreach ($x in $tree.FindAll({ param($n) $n -is [System.Management.Automation.Language.BinaryExpressionAst] }, $true)) {
+            $array = [System.Management.Automation.Language.ArrayLiteralAst]
+            if ([string]$x.Operator -match '^(Plus|Minus|Multiply|Divide|Rem)$' -and ($x.Left -is $array -or $x.Right -is $array)) {
+                '{0}: {1}' -f $x.Extent.StartLineNumber, $x.Extent.Text
+            }
+        }
+    }
+    $sample = [System.Management.Automation.Language.Parser]::ParseInput('[x]::Y(($a) -replace ''b'', ''''); New-Object P(10, $y + 5)', [ref]$tok, [ref]$err)
+    Note ('comma-trap detector self-test (expect 2): ' + @(Find-CommaTraps $sample).Count)
+    $traps = @(Find-CommaTraps $ast)
+    Note ('comma traps in the script: ' + $traps.Count)
+    foreach ($t in $traps | Select-Object -First 20) { Note ('  ' + $t) }
+
     # ---- 1) the real launcher, exactly as a user would run it ----
     $ld = Join-Path $env:RUNNER_TEMP 'launcher'
     New-Item -ItemType Directory -Force -Path $ld | Out-Null

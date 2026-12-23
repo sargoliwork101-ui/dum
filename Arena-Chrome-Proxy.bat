@@ -6073,8 +6073,9 @@ function New-UiGrid([array]$columns, [string]$empty) {
     $g.Add_KeyDown({ param($src, $ev)
             if (-not $ev.Control -or $ev.KeyCode -ne 'C' -or -not $src.CurrentRow) { return }
             $values = @(foreach ($cell in $src.CurrentRow.Cells) { $v = [string]$cell.Value; if ($v) { $v } })
-            try { [System.Windows.Forms.Clipboard]::SetText(($values -join "`t") -replace '[\u202A\u202C]', '') } catch {}
-            $ev.Handled = $true
+            $text = ($values -join "`t") -replace '[\u202A\u202C]', ''
+            # if this fails, the grid's own copy still runs
+            try { [System.Windows.Forms.Clipboard]::SetText($text); $ev.Handled = $true } catch {}
         })
     Set-DoubleBuffered $g
     return $g
