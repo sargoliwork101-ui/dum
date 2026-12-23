@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v7.2 (V2Ray + Quick Connect + Deep Scan + Location Changer)
+title Arena.ai - Auto Proxy v7.3 (V2Ray + Quick Connect + Deep Scan + Location Changer)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,7 +40,10 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
-rem  - NEW v7.2 SMART ORDER: a slow server is never thrown away (it often still
+rem  - NEW v7.3 LIVE TRAFFIC: after connecting, this window shows the browser's
+rem      bit rate through the proxy every second (DOWN / UP / total), so you see
+rem      whether data really comes through - also while you browse.
+rem  - v7.2 SMART ORDER: a slow server is never thrown away (it often still
 rem      works, and on a slow connection every server looks slow). The best ones
 rem      get 3 small requests (stability) and a short download (speed, compared
 rem      with the others): stable and fast ones are tried first. If only slow
@@ -338,7 +341,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v7.2%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v7.3%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -523,18 +526,22 @@ rem exit IP, so switching proxy mid-session (v1 behavior) caused endless
 rem "Just a moment" loops. One stable proxy per launch.
 
 :START_BROWSER
-rem ---- V2Ray server: start the local Xray engine, the browser uses 127.0.0.1 ----
+rem ---- the browser talks to a local Xray engine on 127.0.0.1: the V2Ray server,
+rem      or a plain tunnel to the HTTP/SOCKS proxy. It counts the traffic for the
+rem      live meter. Our own checks use a second port (TPROXY), so they are not
+rem      counted ----
 set "PSRC=%PROXY%"
-if /i "%PROXY:~0,7%"=="xray://" goto V2_CONNECT
-if exist "%WORKDIR%\xray_session.pid" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode stopv2 -WorkDir "%WORKDIR%"
-goto PROXY_READY
-:V2_CONNECT
 if exist "%WORKDIR%\connect.txt" del "%WORKDIR%\connect.txt" >nul 2>&1
+if exist "%WORKDIR%\connect_test.txt" del "%WORKDIR%\connect_test.txt" >nul 2>&1
 "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode connect -Proxy "%PSRC%" -ResultFile "%WORKDIR%\connect.txt" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -SaveFile "%SAVEFILE%"
 set "PROXY="
+set "TPROXY="
 if exist "%WORKDIR%\connect.txt" for /f "usebackq delims=" %%L in ("%WORKDIR%\connect.txt") do if not defined PROXY set "PROXY=%%L"
+if exist "%WORKDIR%\connect_test.txt" for /f "usebackq delims=" %%L in ("%WORKDIR%\connect_test.txt") do if not defined TPROXY set "TPROXY=%%L"
 if defined PROXY goto PROXY_READY
 set "PROXY=%PSRC%"
+rem an HTTP/SOCKS proxy also works without the engine - only the meter is missing
+if /i not "%PSRC:~0,7%"=="xray://" goto PROXY_READY
 echo.
 echo %KR%[X]%K0% This V2Ray server could not be started ^(see above^).
 echo     %KY%N%K0% = try the NEXT one now    %KD%Q%K0% = quit
@@ -542,10 +549,11 @@ choice /c NQ /n /m "Your choice [N/Q]: "
 if errorlevel 2 exit /b 0
 goto NEXTPROXY
 :PROXY_READY
+if not defined TPROXY set "TPROXY=%PROXY%"
 rem ---- connection info + "dead on arrival" check for every proxy ----
 set "INFOLINE="
 if exist "%WORKDIR%\proxy_info.txt" del "%WORKDIR%\proxy_info.txt" >nul 2>&1
-"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode info -Proxy "%PROXY%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -Exclude "%EXCLIST%" -Source "%PSRC%" -SaveFile "%SAVEFILE%"
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode info -Proxy "%TPROXY%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -Exclude "%EXCLIST%" -Source "%PSRC%" -SaveFile "%SAVEFILE%"
 set "INFORC=%errorlevel%"
 if exist "%WORKDIR%\proxy_info.txt" for /f "usebackq delims=" %%L in ("%WORKDIR%\proxy_info.txt") do set "INFOLINE=%%L"
 if "%INFORC%"=="0" goto START_BROWSER_GO
@@ -600,10 +608,10 @@ goto FF_COMMON
 if "%LOCSPOOF%"=="1" (
     if exist "%LOCSTATUS%" del "%LOCSTATUS%" >nul 2>&1
     echo %KC%[*]%K0% Location changer: reading the proxy location...
-    "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode ffgeo -Proxy "%PROXY%" -ProfileDir "%PROFILE%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -ResultFile "%LOCSTATUS%"
+    "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode ffgeo -Proxy "%TPROXY%" -ProfileDir "%PROFILE%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -ResultFile "%LOCSTATUS%"
     call :LOC_SHOW
     if /i "%LOCSCOPE%"=="WINDOWS" (
-        start "" /min "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%PS1FILE%" -Mode winwatch -Proxy "%PROXY%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%"
+        start "" /min "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%PS1FILE%" -Mode winwatch -Proxy "%TPROXY%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%"
         echo %KM%[Location]%K0% Windows time zone / region will follow the proxy and be restored when Firefox closes.
         echo %KM%[Location]%K0% The time zone needs Run as administrator; the region does not.
     )
@@ -612,7 +620,7 @@ start "" "%BROWSER%" -profile "%PROFILE%" -no-remote %FFARGS%
 
 :STARTED_ASK
 set /a SHOWNUM=%IDX%+1
-set "SHOWPX=%PROXY%"
+set "SHOWPX=%PSRC%"
 if /i "%PSRC:~0,7%"=="xray://" set "SHOWPX=V2Ray server - see its details above"
 echo.
 echo ============================================================
@@ -625,24 +633,42 @@ echo    %KG%Y%K0% = YES, it works ^(this proxy is remembered first^)
 echo    %KR%N%K0% = NO / stuck on Cloudflare - try the NEXT proxy now
 echo    %KM%D%K0% = DIAGNOSE this proxy ^(shows exactly which step fails^)
 echo    %KD%Q%K0% = Quit this black window, keep %BROWSERNAME% as it is
+if not exist "%WORKDIR%\xray_session.stats" goto ASK_PLAIN
+echo.
+echo  %KW%LIVE TRAFFIC%K0% of %BROWSERNAME% through this proxy ^(DOWN = data arriving^).
+echo  Press %KG%Y%K0% / %KR%N%K0% / %KM%D%K0% / %KD%Q%K0% whenever you are ready:
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode meter -WorkDir "%WORKDIR%"
+set "MRC=%errorlevel%"
+if "%MRC%"=="21" goto ANSWER_YES
+if "%MRC%"=="22" goto NEXTPROXY
+if "%MRC%"=="23" goto DIAG_NOW
+if "%MRC%"=="24" exit /b 0
+:ASK_PLAIN
 choice /c YNQD /n /m "Your answer [Y/N/Q/D]: "
 if errorlevel 4 goto DIAG_NOW
 if errorlevel 3 exit /b 0
 if errorlevel 2 goto NEXTPROXY
+:ANSWER_YES
 rem User confirmed it works: remember THIS proxy at the top of the cache
 "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -Command "$p=$env:PSRC; $rest=@(); if(Test-Path $env:CACHE){$rest=@(Get-Content $env:CACHE | Where-Object { $_ -and $_ -ne $p })}; Set-Content -Path $env:CACHE -Value (@($p)+$rest) -Encoding ASCII; Set-Content -Path $env:RESULT -Value $p -Encoding ASCII"
 echo.
 echo %KG%[Saved]%K0% Great - this working proxy is now remembered for next time.
 echo  - This %BROWSERNAME% window has its OWN profile: your arena.ai login
 echo    in it is saved for the next runs.
-echo  - Closing that %BROWSERNAME% window = proxy OFF ^(V2Ray stops too^).
+echo  - Closing that %BROWSERNAME% window = proxy OFF.
 echo.
+if not exist "%WORKDIR%\xray_session.stats" goto YES_END
+echo  The live traffic stays below while you browse. Press %KY%Q%K0% to close this
+echo  black window - %BROWSERNAME% stays open and keeps working.
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode meter -Browsing -WorkDir "%WORKDIR%"
+exit /b 0
+:YES_END
 timeout /t 6 /nobreak >nul
 exit /b 0
 
 :DIAG_NOW
 echo.
-"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode diag -Proxy "%PROXY%" -Browser "%TESTBROWSER%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -TestSite "%TESTSITE%"
+"%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode diag -Proxy "%TPROXY%" -Source "%PSRC%" -Browser "%TESTBROWSER%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -TestSite "%TESTSITE%"
 echo.
 pause
 goto STARTED_ASK
@@ -732,7 +758,7 @@ exit /b 0
 
 :LOC_START
 echo %KC%[*]%K0% Location changer: matching browser location / time zone to the proxy...
-start "" /min "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%PS1FILE%" -Mode loc -Scope "%LOCSCOPE%" -Proxy "%PROXY%" -ProfileDir "%PROFILE%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -ResultFile "%LOCSTATUS%"
+start "" /min "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%PS1FILE%" -Mode loc -Scope "%LOCSCOPE%" -Proxy "%TPROXY%" -ProfileDir "%PROFILE%" -WorkDir "%WORKDIR%" -CurlPath "%CURL_EXE%" -ResultFile "%LOCSTATUS%"
 set /a LW=0
 :LOC_WAITLOOP
 if exist "%LOCSTATUS%" goto LOC_WAITDONE
@@ -947,7 +973,8 @@ param(
     [string]$TestSite = 'YOUTUBE',
     [string]$Exclude = '',
     [string]$Source = '',
-    [int]$XrayPid = 0
+    [int]$XrayPid = 0,
+    [switch]$Browsing
 )
 $ScriptPath = $MyInvocation.MyCommand.Path
 
@@ -1748,10 +1775,15 @@ function Get-ExitGeo {
             if ($g) { return $g }
         }
     } catch {}
-    $ipm = [regex]::Match($ProxyUrl, '(\d{1,3}(?:\.\d{1,3}){3})')
-    if ($ipm.Success) {
+    $ip = [regex]::Match($ProxyUrl, '(\d{1,3}(?:\.\d{1,3}){3})').Value
+    if ($ip -like '127.*') {
+        $ip = ''
+        $up = Join-Path $WorkDir 'xray_session.upstream'
+        if (Test-Path $up) { $ip = [string](@(Get-Content $up)[0]) }
+    }
+    if ($ip) {
         try {
-            $raw = & $CurlExe -s --max-time 10 ('http://ip-api.com/json/' + $ipm.Value + '?fields=' + $fields) 2>$null
+            $raw = & $CurlExe -s --max-time 10 ('http://ip-api.com/json/' + $ip + '?fields=' + $fields) 2>$null
             if ($raw) {
                 $g = Parse-GeoObject (($raw) -join "`n")
                 if ($g) { return $g }
@@ -2738,7 +2770,9 @@ function Diag-Fetch([string]$url, [string]$px) {
 function Run-Diag {
     Write-Host ''
     Info '==================== DIAGNOSIS ====================' 'White'
-    Info ('Proxy under test : ' + $Proxy) 'Cyan'
+    $shown = $Proxy
+    if ($Source -match '^(http|socks5)://') { $shown = $Source }
+    Info ('Proxy under test : ' + $shown) 'Cyan'
     $g = Get-ExitGeo $Proxy
     if ($g) { Info ('Proxy exits in  : ' + $g.City + ', ' + $g.Country + '  (' + $g.Query + ')') 'Cyan' }
     else { Info 'Proxy exits in  : could not be detected (the proxy may be dead)' 'Yellow' }
@@ -2824,13 +2858,16 @@ function Run-Info {
     $protoName = 'HTTP proxy'; $proto = 'http'
     if ($isSocks) { $protoName = 'SOCKS5 proxy'; $proto = 'socks5' }
     $px = $Proxy -replace '^socks5://', 'socks5h://'
-    $addr = $Proxy -replace '^[A-Za-z0-9]+://', ''
+    # $Proxy may be our local tunnel: show and ping the real HTTP/SOCKS proxy
+    $shown = $Proxy
+    if ($Source -match '^(http|socks5)://') { $shown = $Source }
+    $addr = $shown -replace '^[A-Za-z0-9]+://', ''
     $v2 = $null
     if ($Source -match '^xray://(.+)$') { $v2 = Get-XrayItem $matches[1] }
     Write-Host ''
     Info '==================== PROXY CONNECTION INFO ====================' 'White'
-    if ($v2) { Info ('Proxy      : V2Ray ' + $v2.Label + '   (local ' + $addr + ')') 'Cyan' }
-    else { Info ('Proxy      : ' + $Proxy + '   (' + $protoName + ')') 'Cyan' }
+    if ($v2) { Info ('Proxy      : V2Ray ' + $v2.Label + '   (local ' + ($Proxy -replace '^[A-Za-z0-9]+://', '') + ')') 'Cyan' }
+    else { Info ('Proxy      : ' + $shown + '   (' + $protoName + ')') 'Cyan' }
 
     # does it carry HTTPS traffic at all?
     $net = Diag-Fetch 'https://www.gstatic.com/generate_204' $px
@@ -4021,18 +4058,52 @@ function Stop-XraySession {
         Remove-Item $pidFile -Force -ErrorAction SilentlyContinue
     }
     Stop-XrayByConfig 'xray_session.json'
+    Remove-Item (Join-Path $WorkDir 'xray_session.stats'), (Join-Path $WorkDir 'xray_session.upstream') -Force -ErrorAction SilentlyContinue
 }
 
-# -Mode connect: start xray.exe for one server, write the local proxy to $ResultFile
+# two local ports for one server (or one proxy): the first is the browser's - its
+# traffic is counted for the live meter - the second is for our own checks
+function New-SessionConfigText($item, [string]$ip, [int]$port, [array]$ports) {
+    $ins = @()
+    for ($i = 0; $i -lt 2; $i++) {
+        $ib = @{ tag = ('in' + $i); listen = '127.0.0.1'; port = [int]$ports[$i] }
+        if ($item) { $ib.protocol = 'socks'; $ib.settings = @{ auth = 'noauth'; udp = $false } }
+        else { $ib.protocol = 'dokodemo-door'; $ib.settings = @{ address = $ip; port = $port; network = 'tcp' } }
+        $ins += $ib
+    }
+    $ob = @{ tag = 'out0'; protocol = 'freedom' }
+    if ($item) { $ob = @{ tag = 'out0' }; foreach ($k in $item.Outbound.get_Keys()) { $ob[$k] = $item.Outbound[$k] } }
+    return (ConvertTo-XJson @{
+        log = @{ loglevel = 'warning'; access = 'none' }
+        stats = @{}
+        policy = @{ system = @{ statsInboundUplink = $true; statsInboundDownlink = $true } }
+        metrics = @{ listen = ('127.0.0.1:' + [int]$ports[2]) }
+        inbounds = $ins
+        outbounds = @($ob)
+    })
+}
+
+# -Mode connect: start xray.exe for the chosen V2Ray server - or as a tunnel to an
+# HTTP/SOCKS proxy - with traffic counters; write the local addresses
 function Start-XraySession([string]$url) {
-    $it = Get-XrayItem ($url -replace '^xray://', '')
-    if (-not $it) { Info '[X] This V2Ray server is not saved any more - run a new search.' 'Red'; exit 1 }
-    if (-not (Install-Xray)) { exit 1 }
     Stop-XraySession
-    $port = 10911
-    if ((Get-ListenPorts).ContainsKey($port)) { $port = @(Get-FreePorts 1)[0] }
+    $it = $null; $ip = ''; $port = 0; $scheme = 'socks5'
+    if ($url -match '^xray://') {
+        $it = Get-XrayItem ($url -replace '^xray://', '')
+        if (-not $it) { Info '[X] This V2Ray server is not saved any more - run a new search.' 'Red'; exit 1 }
+        if (-not (Install-Xray)) { exit 1 }
+    } else {
+        if ($url -notmatch '^(http|socks5)://(\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})') { exit 1 }
+        $scheme = $matches[1]; $ip = $matches[2]; $port = [int]$matches[3]
+        # only an engine that is already here (no download just for the meter)
+        $exe = Join-Path $XrayDir 'xray.exe'
+        if (-not (Test-XrayExe $exe)) { Info '[*] No live traffic meter (the V2Ray engine is not downloaded) - connecting directly.' 'DarkGray'; exit 1 }
+        $script:XrayExe = $exe
+    }
+    $ports = @(Get-FreePorts 3)
+    if (-not (Get-ListenPorts).ContainsKey(10911)) { $ports[0] = 10911 }
     $cfg = Join-Path $WorkDir 'xray_session.json'
-    [IO.File]::WriteAllText($cfg, (New-XrayConfigText @($it) @($port)))
+    [IO.File]::WriteAllText($cfg, (New-SessionConfigText $it $ip $port $ports))
     $null = & $script:XrayExe run -test -c $cfg 2>&1
     if ($LASTEXITCODE -ne 0) { Info '[X] Xray does not accept this server.' 'Red'; exit 1 }
     # started through the shell with its own hidden console, so it keeps running
@@ -4044,10 +4115,13 @@ function Start-XraySession([string]$url) {
     $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
     $p = $null
     try { $p = [System.Diagnostics.Process]::Start($psi) } catch {}
-    if (-not $p -or -not (Wait-XrayPorts @($port) $p)) { Info '[X] The V2Ray engine did not start (check your antivirus).' 'Red'; exit 1 }
+    if (-not $p -or -not (Wait-XrayPorts $ports $p)) { Info '[X] The V2Ray engine did not start (check your antivirus).' 'Red'; exit 1 }
     Set-Content -Path (Join-Path $WorkDir 'xray_session.pid') -Value $p.Id -Encoding ASCII
-    Set-Content -Path $ResultFile -Value ('socks5://127.0.0.1:' + $port) -Encoding ASCII
-    Info ('[*] V2Ray started: ' + $it.Label + '   (local proxy 127.0.0.1:' + $port + ')') 'Green'
+    Set-Content -Path (Join-Path $WorkDir 'xray_session.stats') -Value $ports[2] -Encoding ASCII
+    if ($ip) { Set-Content -Path (Join-Path $WorkDir 'xray_session.upstream') -Value $ip -Encoding ASCII }
+    Set-Content -Path (Join-Path $WorkDir 'connect_test.txt') -Value ($scheme + '://127.0.0.1:' + $ports[1]) -Encoding ASCII
+    Set-Content -Path $ResultFile -Value ($scheme + '://127.0.0.1:' + $ports[0]) -Encoding ASCII
+    if ($it) { Info ('[*] V2Ray started: ' + $it.Label + '   (local proxy 127.0.0.1:' + $ports[0] + ')') 'Green' }
     # hidden helper: stops xray.exe after the Arena browser window is closed
     $watch = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + $ScriptPath + '" -Mode xraywatch -XrayPid ' + $p.Id + ' -WorkDir "' + $WorkDir + '"'
     try { Start-Process -FilePath (Join-Path $PSHOME 'powershell.exe') -ArgumentList $watch -WindowStyle Hidden } catch {}
@@ -4073,6 +4147,120 @@ function Watch-XraySession {
     try { $p.Kill() } catch {}
 }
 
+# ---------------- Live traffic meter ----------------
+# bytes the browser received / sent through its own local port (in0)
+function Read-Traffic([int]$port) {
+    $body = ''
+    try {
+        $req = [Net.WebRequest]::Create('http://127.0.0.1:' + $port + '/debug/vars')
+        $req.Proxy = $null; $req.Timeout = 2000
+        $resp = $req.GetResponse()
+        try { $body = (New-Object IO.StreamReader($resp.GetResponseStream())).ReadToEnd() } finally { $resp.Close() }
+    } catch { return $null }
+    $t = @{ Down = [long]0; Up = [long]0 }
+    $m = [regex]::Match($body, '"in0"\s*:\s*\{([^}]*)\}')
+    if ($m.Success) {
+        $d = [regex]::Match($m.Groups[1].Value, '"downlink"\s*:\s*(\d+)'); if ($d.Success) { $t.Down = [long]$d.Groups[1].Value }
+        $u = [regex]::Match($m.Groups[1].Value, '"uplink"\s*:\s*(\d+)'); if ($u.Success) { $t.Up = [long]$u.Groups[1].Value }
+    }
+    return $t
+}
+
+function Format-Bits([double]$bytesPerSec) {
+    $bits = $bytesPerSec * 8
+    if ($bits -ge 1000000) { return (($bits / 1000000).ToString('0.00', $Invariant) + ' Mbit/s') }
+    return (([long][Math]::Round($bits / 1000)).ToString() + ' kbit/s')
+}
+
+function Format-Bytes([double]$n) {
+    if ($n -ge 1048576) { return (($n / 1048576).ToString('0.0', $Invariant) + ' MB') }
+    return (([long][Math]::Round($n / 1024)).ToString() + ' KB')
+}
+
+# shows the browser's live bit rate until a key is pressed.
+# asking (no -Browsing): exit 21 = Y, 22 = N, 23 = D, 24 = Q; 1 = no meter
+function Run-Meter([bool]$browsing) {
+    $statsPort = 0
+    try { $statsPort = [int]@(Get-Content (Join-Path $WorkDir 'xray_session.stats'))[0] } catch {}
+    if ($statsPort -le 0) { exit 1 }
+    $now = $null
+    for ($i = 0; $i -lt 5 -and -not $now; $i++) { $now = Read-Traffic $statsPort; if (-not $now) { Start-Sleep -Milliseconds 500 } }
+    if (-not $now) { exit 1 }
+    try { while ([Console]::KeyAvailable) { [void][Console]::ReadKey($true) } } catch { exit 1 }
+    $title = ''
+    try { $title = $Host.UI.RawUI.WindowTitle } catch {}
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $samples = New-Object System.Collections.Queue
+    $lastDown = $now.Down; $lastDataAt = $null; $warned = $false; $seen = $false
+    $tickAt = 0; $browserAt = 3; $missed = 0; $rc = -1
+    while ($rc -lt 0) {
+        while ([Console]::KeyAvailable) {
+            # the key itself, so it also works with a Persian keyboard layout
+            $key = [string][Console]::ReadKey($true).Key
+            if ($browsing) { if ($key -eq 'Q' -or $key -eq 'Escape') { $rc = 0 } }
+            elseif ($key -eq 'Y') { $rc = 21 } elseif ($key -eq 'N') { $rc = 22 }
+            elseif ($key -eq 'D') { $rc = 23 } elseif ($key -eq 'Q') { $rc = 24 }
+        }
+        if ($rc -ge 0) { break }
+        $t = $sw.Elapsed.TotalSeconds
+        if ($t -ge $tickAt) {
+            $tickAt = $t + 1
+            $now = Read-Traffic $statsPort
+            if (-not $now) {
+                $missed++
+                if ($missed -ge 3) {
+                    Write-Host ''
+                    Info '[!] The local engine stopped - the connection is off.' 'Yellow'
+                    if ($browsing) { $rc = 0 } else { $rc = 1 }
+                }
+                continue
+            }
+            $missed = 0
+            if ($now.Down -gt $lastDown) { $lastDataAt = $t }
+            $lastDown = $now.Down
+            # average of the last 3 seconds
+            $samples.Enqueue(@($t, $now.Down, $now.Up))
+            while ($samples.Count -gt 4) { [void]$samples.Dequeue() }
+            $old = $samples.Peek()
+            $span = $t - $old[0]
+            $rd = 0; $ru = 0
+            if ($span -gt 0) { $rd = ($now.Down - $old[1]) / $span; $ru = ($now.Up - $old[2]) / $span }
+            if ($now.Down -lt 4096) {
+                if ($t -lt 20) { $status = 'waiting for data...'; $color = 'Yellow' }
+                else {
+                    $status = 'NOTHING RECEIVED'; $color = 'Red'
+                    if (-not $warned) {
+                        $warned = $true
+                        Write-Host ''
+                        Info '[!] Nothing has come through yet - this proxy is probably dead or blocked (N = next).' 'Yellow'
+                    }
+                }
+            } elseif ($rd -ge 512) { $status = 'data is flowing'; $color = 'Green' }
+            else {
+                $status = 'quiet right now'; $color = 'Gray'
+                if ($null -ne $lastDataAt) { $status = 'quiet for ' + [int]($t - $lastDataAt) + ' s' }
+            }
+            $line = '  DOWN ' + (Format-Bits $rd).PadLeft(11) + '   UP ' + (Format-Bits $ru).PadLeft(11) + '   got ' + (Format-Bytes $now.Down).PadLeft(8) + '  ' + $status
+            Write-Host ("`r" + $line.PadRight(78)) -NoNewline -ForegroundColor $color
+            try { $Host.UI.RawUI.WindowTitle = 'DOWN ' + (Format-Bits $rd) + ' - Arena Proxy' } catch {}
+        }
+        if ($t -ge $browserAt) {
+            $browserAt = $t + 5
+            if (Test-ArenaBrowserRunning) { $seen = $true }
+            elseif ($seen) {
+                $seen = $false
+                Write-Host ''
+                Info '[*] The browser window was closed.' 'Gray'
+                if ($browsing) { $rc = 0 }
+            }
+        }
+        Start-Sleep -Milliseconds 100
+    }
+    Write-Host ''
+    if ($title) { try { $Host.UI.RawUI.WindowTitle = $title } catch {} }
+    exit $rc
+}
+
 # ---------------- Main ----------------
 if ($Mode -eq 'loc') { Run-LocSpoof; Restore-WindowsLocation; exit 0 }
 if ($Mode -eq 'winrestore') {
@@ -4094,13 +4282,14 @@ if ($Mode -eq 'winwatch') {
     exit 0
 }
 if ($Mode -eq 'ffgeo') { Run-FirefoxGeo }
+if ($Mode -eq 'meter') { Run-Meter $Browsing.IsPresent }
 if ($Mode -eq 'diag') { Run-Diag; exit 0 }
 if ($Mode -eq 'info') { Run-Info }
 if ($Mode -eq 'connect') { Start-XraySession $Proxy }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v7.2: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v7.3: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
