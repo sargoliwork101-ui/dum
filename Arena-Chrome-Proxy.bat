@@ -1555,7 +1555,11 @@ function Judge-Dom {
     if ($dom -match 'Attention Required') { return @($false, 'Cloudflare block page') }
     if ($dom -match 'ERR_PROXY|ERR_TUNNEL|ERR_SOCKS|ERR_TIMED_OUT|ERR_CONNECTION|ERR_NAME_NOT') { return @($false, 'browser connection error through the proxy') }
     if ($dom -match 'google\.com/sorry|unusual traffic') { return @($false, 'blocked by Google (unusual traffic page)') }
-    if ($dom.Length -gt 3000 -and (Test-SitePage $dom $site)) { return @($true, ('real ' + $site.Name + ' page rendered')) }
+    if ($dom.Length -gt 3000 -and (Test-SitePage $dom $site)) {
+        # the full YouTube page is about 1 MB: a few KB of it means it broke off
+        if ($site.Name -eq 'YouTube' -and $dom.Length -lt 30000) { return @($false, 'partial page, only the first KBs loaded') }
+        return @($true, ('real ' + $site.Name + ' page rendered'))
+    }
     return @($false, ('page loaded but the ' + $site.Name + ' page did not render'))
 }
 
@@ -1593,11 +1597,12 @@ function Test-HeadlessWorks {
 }
 
 # $true = the page opened, $false = it did not, $null = the test cannot tell
-# (not tested, or a Cloudflare challenge that a visible window may pass)
+# (not tested, a Cloudflare challenge that a visible window may pass, or a
+# partial page: never preferred over a full one, but not thrown away)
 function Get-Verdict($verdicts, [string]$url) {
     if (-not $verdicts.ContainsKey($url)) { return $null }
     if ($verdicts[$url].Ok) { return $true }
-    if ([string]$verdicts[$url].Reason -match 'Cloudflare challenge') { return $null }
+    if ([string]$verdicts[$url].Reason -match 'Cloudflare challenge|partial page') { return $null }
     return $false
 }
 
