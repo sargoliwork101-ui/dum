@@ -94,6 +94,12 @@ try {
     $env:GUI_DRIVER = "$ws\.ci\gui.ps1"; $env:GUI_REPORT = "$out\gui.txt"; $env:GUI_SHOTS = "$out"
     $env:SLOW_SAVED = "$out\saved-slow.txt"; $env:LISTS = $lists
     $env:ARENA_P_CHROME = $chrome
+    # the image excludes the whole drives C:\ and D:\ - without that the window
+    # must offer its exclusion (the ask is recorded by gui.ps1 as 'asked: ...')
+    Note ('defender exclusions here: ' + (@(Get-MpPreference -ErrorAction SilentlyContinue).ExclusionPath -join ' | '))
+    try { Remove-MpPreference -ExclusionPath 'C:\', 'D:\' -ErrorAction SilentlyContinue } catch {}
+    $left = @((Get-MpPreference -ErrorAction SilentlyContinue).ExclusionPath | Where-Object { $_ -in @('C:\', 'D:\') })
+    Ck 'image drive exclusions removed' ($left.Count -eq 0) (($left -join ' | '))
     $p = Start-Process -FilePath $ps -ArgumentList "-NoProfile -ExecutionPolicy Bypass -STA -File `"$guiFile`" -Mode gui -WorkDir `"$work`" -CurlPath `"$curl`" -SaveFile `"$saved`" -GuiLog `"$work\gui\window.log`"" -PassThru -NoNewWindow -RedirectStandardOutput "$out\gui.out.txt" -RedirectStandardError "$out\gui.err.txt"
     $null = $p.Handle
     if (-not $p.WaitForExit(900000)) { Note 'TIMEOUT gui'; try { $p.Kill() } catch {} }
