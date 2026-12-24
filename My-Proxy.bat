@@ -24,7 +24,7 @@ if defined ESC (
 )
 
 rem ============================================================================
-rem  Arena-Chrome-Proxy.bat
+rem  My-Proxy.bat
 rem  - Downloads FRESH free-proxy lists on every run (lists update hourly)
 rem  - Fast TCP pre-scan -> keeps only closest / lowest-ping proxies
 rem  - STRICT test: the proxy must load the REAL arena.ai page and pass a
@@ -365,7 +365,7 @@ if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
 rem ---------------- The window (v8.6) ----------------
-rem "Arena-Chrome-Proxy.bat menu" opens the old text menu instead.
+rem "My-Proxy.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
 echo %KC%[*]%K0% Opening the Arena Proxy window...
@@ -2937,7 +2937,7 @@ function Read-SavedMap {
 
 function Write-SavedMap($map) {
     $items = @($map.Values | Sort-Object Ping, Url | Select-Object -First 3000)
-    $lines = @('# Arena proxy list - saved by Arena-Chrome-Proxy.bat, best ping first',
+    $lines = @('# Arena proxy list - saved by My-Proxy.bat, best ping first',
                '# proxy | ping in ms (99999 = did not work at the last check) | country | last time it worked | V2Ray link')
     foreach ($i in $items) {
         $ln = $i.Url + '|' + $i.Ping + '|' + $i.Cc + '|' + $i.Date
