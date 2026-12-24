@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v8.5 (window + V2Ray + Quick Connect + Deep Scan + Location)
+title Arena.ai - Auto Proxy v8.6 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -40,6 +40,10 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
+rem  - NEW v8.6 DOES NOT GET DELETED: the window offers once to add this
+rem      .bat file, the work folder and xray.exe to the Windows Defender
+rem      exclusion list (one Windows confirmation is asked). The Settings
+rem      tab has the same button any time and shows whether it is in.
 rem  - NEW v8.5 SPEED: a fast server is searched for before connecting (not
 rem      the first one that merely works), the fastest few are timed again with
 rem      a longer download, and slow saved servers make quick connect look on.
@@ -333,6 +337,8 @@ set "WANTCC="
 set "SCANOFF="
 set "SCANCLASSIC="
 set "WSCAP="
+set "BROWSER="
+set "DEFASKSEEN="
 if exist "%SETFILE%" for /f "usebackq tokens=1,* delims==" %%A in ("%SETFILE%") do (
     if /i "%%A"=="LOCSPOOF" set "LOCSPOOF=%%B"
     if /i "%%A"=="LOCSCOPE" set "LOCSCOPE=%%B"
@@ -340,6 +346,8 @@ if exist "%SETFILE%" for /f "usebackq tokens=1,* delims==" %%A in ("%SETFILE%") 
     if /i "%%A"=="EXCL" set "EXCL=%%B"
     if /i "%%A"=="SCANOFF" set "SCANOFF=%%B"
     if /i "%%A"=="SCANCLASSIC" set "SCANCLASSIC=%%B"
+    if /i "%%A"=="BROWSER" set "BROWSER=%%B"
+    if /i "%%A"=="DEFASKSEEN" set "DEFASKSEEN=%%B"
     if /i "%%A"=="WANTCC" if /i not "%%B"=="ANY" set "WANTCC=%%B"
 )
 
@@ -356,7 +364,7 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
-rem ---------------- The window (v8.5) ----------------
+rem ---------------- The window (v8.6) ----------------
 rem "Arena-Chrome-Proxy.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
@@ -394,7 +402,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.5%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.6%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -853,6 +861,8 @@ if defined WANTCC set "SAVECC=%WANTCC%"
 >> "%SETFILE%" echo WANTCC=%SAVECC%
 >> "%SETFILE%" echo SCANOFF=%SCANOFF%
 >> "%SETFILE%" echo SCANCLASSIC=%SCANCLASSIC%
+>> "%SETFILE%" echo BROWSER=%BROWSER%
+>> "%SETFILE%" echo DEFASKSEEN=%DEFASKSEEN%
 exit /b 0
 
 :LOCMENU
@@ -1038,6 +1048,7 @@ param(
     [switch]$ForGui,
     [string]$GuiLog = '',
     [string]$KeepLocal = '',
+    [switch]$DefAdd,
     [switch]$NoReload
 )
 $ScriptPath = $MyInvocation.MyCommand.Path
@@ -4401,6 +4412,7 @@ function Install-Xray {
     if (Test-XrayExe $exe) { $script:XrayExe = $exe; Remove-Item $zip -Force -ErrorAction SilentlyContinue; return $true }
     $script:XrayFailed = $true
     Info '[!] xray.exe does not run (an antivirus may have blocked or removed it). Using classic proxies only.' 'Yellow'
+    Info '    Fix: in the window open the Settings tab and use the exclusion button (or add this folder and xray.exe under Windows Security, Exclusions).' 'Yellow'
     return $false
 }
 
@@ -4971,7 +4983,7 @@ function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
 
 function Initialize-UiText {
     $script:UiText = @{
-        AppTitle    = 'Arena Proxy v8.5'
+        AppTitle    = 'Arena Proxy v8.6'
         VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
         Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
         QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f \u06cc\u0627 \u0647\u0645\u0647 \u06a9\u0646\u062f \u0628\u0648\u062f\u0646\u062f\u060c \u062e\u0648\u062f\u0634 \u062f\u0646\u0628\u0627\u0644 \u0633\u0631\u0648\u0631 \u0633\u0631\u06cc\u0639\u200c\u062a\u0631 \u0645\u06cc\u200c\u06af\u0631\u062f\u062f.'
@@ -5112,6 +5124,20 @@ function Initialize-UiText {
         AnyCountry  = Tx '\u0647\u0631 \u06a9\u0634\u0648\u0631\u06cc'
         CountryHelp = Tx '\u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u06cc\u062f \u06a9\u062f \u062f\u0648 \u062d\u0631\u0641\u06cc \u06a9\u0634\u0648\u0631 \u0631\u0627 \u0647\u0645 \u062a\u0627\u06cc\u067e \u06a9\u0646\u06cc\u062f.'
         SetExcl     = Tx '\u067e\u0631\u0648\u06a9\u0633\u06cc\u200c\u0647\u0627\u06cc \u062f\u0627\u062e\u0644 \u0627\u06cc\u0631\u0627\u0646\u060c \u0686\u06cc\u0646 \u0648 \u06a9\u0631\u0647\u200c\u06cc \u0634\u0645\u0627\u0644\u06cc \u0631\u062f \u0634\u0648\u0646\u062f (\u0633\u0627\u06cc\u062a\u200c\u0647\u0627 \u0622\u0646\u062c\u0627 \u0647\u0645 \u0641\u06cc\u0644\u062a\u0631\u0646\u062f)'
+        DefTitle    = Tx '\u062f\u06cc\u0641\u0646\u062f\u0631 \u0648\u06cc\u0646\u062f\u0648\u0632:'
+        DefBtn      = Tx '\u0627\u0636\u0627\u0641\u0647 \u06a9\u0631\u062f\u0646 \u0627\u0633\u062a\u062b\u0646\u0627'
+        DefBtnTip   = Tx '\u0628\u0647 \u0648\u06cc\u0646\u062f\u0648\u0632 \u0645\u06cc\u200c\u06af\u0648\u06cc\u062f \u067e\u0648\u0634\u0647\u0654 \u0628\u0631\u0646\u0627\u0645\u0647\u060c \u062e\u0648\u062f \u0647\u0645\u06cc\u0646 \u0641\u0627\u06cc\u0644 \u0648 xray.exe \u0631\u0627 \u062d\u0630\u0641 \u0646\u06a9\u0646\u062f. \u06cc\u06a9 \u0628\u0627\u0631 \u067e\u0646\u062c\u0631\u0647\u0654 \u062a\u0623\u06cc\u06cc\u062f \u0648\u06cc\u0646\u062f\u0648\u0632 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f.'
+        DefOn       = Tx '\u0627\u0633\u062a\u062b\u0646\u0627 \u062b\u0628\u062a \u0634\u062f\u0647 - \u062f\u06cc\u0641\u0646\u062f\u0631 \u067e\u0627\u06a9 \u0646\u0645\u06cc\u200c\u06a9\u0646\u062f'
+        DefOff      = Tx '\u0627\u0633\u062a\u062b\u0646\u0627 \u062b\u0628\u062a \u0646\u0634\u062f\u0647 - \u062f\u06cc\u0641\u0646\u062f\u0631 \u0645\u0645\u06a9\u0646 \u0627\u0633\u062a \u067e\u0627\u06a9 \u06a9\u0646\u062f'
+        DefNA       = Tx '\u062f\u06cc\u0641\u0646\u062f\u0631 \u0631\u0648\u06cc \u0627\u06cc\u0646 \u0648\u06cc\u0646\u062f\u0648\u0632 \u062f\u0631 \u062f\u0633\u062a\u0631\u0633 \u0646\u06cc\u0633\u062a'
+        DefAlready  = Tx '\u0642\u0628\u0644\u0627\u064b \u0627\u0633\u062a\u062b\u0646\u0627 \u062b\u0628\u062a \u0634\u062f\u0647 \u0627\u0633\u062a.'
+        DefAsk      = Tx '\u0648\u06cc\u0646\u062f\u0648\u0632 (\u062f\u06cc\u0641\u0646\u062f\u0631) \u0645\u0645\u06a9\u0646 \u0627\u0633\u062a \u0641\u0627\u06cc\u0644\u200c\u0647\u0627\u06cc \u0627\u06cc\u0646 \u0628\u0631\u0646\u0627\u0645\u0647 \u0648 xray.exe \u0631\u0627 \u062d\u0630\u0641 \u06a9\u0646\u062f \u0648 \u0628\u0631\u0646\u0627\u0645\u0647 \u0627\u0632 \u06a9\u0627\u0631 \u0628\u06cc\u0641\u062a\u062f.\n\n\u0627\u0633\u062a\u062b\u0646\u0627 \u0627\u0636\u0627\u0641\u0647 \u0634\u0648\u062f \u062a\u0627 \u067e\u0627\u06a9 \u0646\u06a9\u0646\u062f\u061f (\u06cc\u06a9 \u067e\u0646\u062c\u0631\u0647\u0654 \u062a\u0623\u06cc\u06cc\u062f \u0648\u06cc\u0646\u062f\u0648\u0632 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f - \u00ab\u0628\u0644\u0647\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.)'
+        DefOk       = Tx '\u0627\u0633\u062a\u062b\u0646\u0627 \u0627\u0636\u0627\u0641\u0647 \u0634\u062f\u061b \u062f\u06cc\u0641\u0646\u062f\u0631 \u062f\u06cc\u06af\u0631 \u0627\u06cc\u0646 \u0641\u0627\u06cc\u0644\u200c\u0647\u0627 \u0631\u0627 \u062d\u0630\u0641 \u0646\u0645\u06cc\u200c\u06a9\u0646\u062f.'
+        DefNo       = Tx '\u0627\u0633\u062a\u062b\u0646\u0627 \u0627\u0636\u0627\u0641\u0647 \u0646\u0634\u062f. \u062f\u0633\u062a\u06cc: \u0627\u0645\u0646\u06cc\u062a \u0648\u06cc\u0646\u062f\u0648\u0632 - \u062d\u0641\u0627\u0638\u062a \u062f\u0631 \u0628\u0631\u0627\u0628\u0631 \u0648\u06cc\u0631\u0648\u0633 - \u0645\u062f\u06cc\u0631\u06cc\u062a \u062a\u0646\u0638\u06cc\u0645\u0627\u062a - \u0627\u0633\u062a\u062b\u0646\u0627\u0647\u0627\u061b \u067e\u0648\u0634\u0647\u0654 \u0628\u0631\u0646\u0627\u0645\u0647 \u0648 xray.exe \u0631\u0627 \u0648\u0627\u0631\u062f \u06a9\u0646\u06cc\u062f.'
+        DefNoS      = Tx '\u0627\u0633\u062a\u062b\u0646\u0627 \u0627\u0636\u0627\u0641\u0647 \u0646\u0634\u062f'
+        DefCancel   = Tx '\u062a\u0623\u06cc\u06cc\u062f \u0648\u06cc\u0646\u062f\u0648\u0632 \u0644\u063a\u0648 \u0634\u062f. \u0647\u0631 \u0648\u0642\u062a \u062e\u0648\u0627\u0633\u062a\u06cc\u062f\u060c \u0627\u0632 \u0647\u0645\u06cc\u0646 \u062f\u06a9\u0645\u0647 \u062f\u0648\u0628\u0627\u0631\u0647 \u0627\u0645\u062a\u062d\u0627\u0646 \u06a9\u0646\u06cc\u062f.'
+        DefLater    = Tx '\u0628\u0627\u0634\u0647\u061b \u0628\u0639\u062f\u0627\u064b \u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u06cc\u062f \u0627\u0632 \u0628\u0631\u06af\u0647\u0654 \u00ab\u062a\u0646\u0638\u06cc\u0645\u0627\u062a\u00bb \u062f\u06a9\u0645\u0647\u0654 \u0627\u0633\u062a\u062b\u0646\u0627 \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'
+        DefLog      = Tx '\u062f\u06cc\u0641\u0646\u062f\u0631 \u0627\u0633\u062a\u062b\u0646\u0627\u06cc \u0627\u06cc\u0646 \u0628\u0631\u0646\u0627\u0645\u0647 \u0631\u0627 \u0646\u062f\u0627\u0631\u062f \u0648 \u0645\u0645\u06a9\u0646 \u0627\u0633\u062a \u0641\u0627\u06cc\u0644\u200c\u0647\u0627 \u0631\u0627 \u062d\u0630\u0641 \u06a9\u0646\u062f.'
         CloseAsk    = Tx '\u062c\u0633\u062a\u062c\u0648 \u0647\u0646\u0648\u0632 \u062f\u0631 \u062d\u0627\u0644 \u0627\u062c\u0631\u0627\u0633\u062a. \u0645\u062a\u0648\u0642\u0641 \u0634\u0648\u062f \u0648 \u0628\u0631\u0646\u0627\u0645\u0647 \u0628\u0633\u062a\u0647 \u0634\u0648\u062f\u061f'
         AlreadyOpen = Tx '\u0628\u0631\u0646\u0627\u0645\u0647 \u0627\u0632 \u0642\u0628\u0644 \u0628\u0627\u0632 \u0627\u0633\u062a.'
         TextMenu    = Tx '\u0645\u0646\u0648\u06cc \u0645\u062a\u0646\u06cc \u0642\u062f\u06cc\u0645\u06cc'  # old text menu
@@ -5262,6 +5288,144 @@ function Show-Ask([string]$text, [string]$buttons) {
     if (-not $buttons) { $buttons = 'YesNo' }
     return [string][System.Windows.Forms.MessageBox]::Show($script:Frm, $text, $script:UiText.AppTitle, $buttons, 'Question', 'Button1', 'RightAlign, RtlReading')
 }
+
+# ---------------- v8.6: Windows Defender must not delete the program ----------------
+# The window offers this once, the Settings tab has the same button. Windows
+# asks for one confirmation (UAC) because only an administrator may add an
+# exclusion. The same can be done by hand in Windows Security.
+function Get-DefenderPaths {
+    $p = @()
+    if ($WorkDir) { $p += [string]$WorkDir }
+    $self = [string]$env:ARENA_SELF
+    if ($self) { $p += $self }
+    $seen = @{}; $r = @()
+    foreach ($x in $p) { if ($x) { $k = $x.ToLowerInvariant(); if (-not $seen.ContainsKey($k)) { $seen[$k] = 1; $r += $x } } }
+    return $r
+}
+
+function Test-DefenderOn {
+    try { $null = Get-MpPreference -ErrorAction Stop; return $true } catch { return $false }
+}
+
+# $true when every path the program uses is already on the exclusion list
+function Test-DefenderExcluded {
+    try {
+        $pref = Get-MpPreference -ErrorAction Stop
+        $have = @()
+        foreach ($h in @($pref.ExclusionPath)) { if ($h) { $have += ([string]$h).TrimEnd('\') } }
+        foreach ($p in @(Get-DefenderPaths)) {
+            $full = $p
+            try { $full = [IO.Path]::GetFullPath($p).TrimEnd('\') } catch {}
+            $hit = $false
+            foreach ($h in $have) {
+                if ($full -ieq $h) { $hit = $true; break }
+                if ($full.Length -gt $h.Length -and $full.StartsWith($h + '\', [StringComparison]::OrdinalIgnoreCase)) { $hit = $true; break }
+            }
+            if (-not $hit) { return $false }
+        }
+        return $true
+    } catch { return $false }
+}
+
+function Get-DefenderAddCmd {
+    $parts = @()
+    foreach ($p in @(Get-DefenderPaths)) { $parts += ("Add-MpPreference -ExclusionPath '" + ([string]$p -replace "'", "''") + "'") }
+    $parts += "Add-MpPreference -ExclusionProcess 'xray.exe'"
+    return ($parts -join '; ')
+}
+
+# adds without asking Windows for more rights (works when already administrator)
+function Add-DefenderDirect {
+    $eap = $ErrorActionPreference
+    $ErrorActionPreference = 'Stop'
+    try { Invoke-Expression (Get-DefenderAddCmd); return (Test-DefenderExcluded) } catch { return $false } finally { $ErrorActionPreference = $eap }
+}
+
+# 'ok' = done, 'cancel' = the Windows confirmation was not given, 'fail' = refused
+function Add-DefenderExclusions {
+    if (Add-DefenderDirect) { return 'ok' }
+    $cmd = '$ErrorActionPreference=''Stop''; ' + (Get-DefenderAddCmd)
+    $enc = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
+    try {
+        $null = Start-Process -FilePath 'powershell.exe' -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', $enc) -WindowStyle Hidden -Verb RunAs -PassThru -Wait
+    } catch { return 'cancel' }
+    if (Test-DefenderExcluded) { return 'ok' }
+    return 'fail'
+}
+
+# the label of the Settings tab: registered / not / no Defender here
+function Update-DefenderLabel {
+    try {
+        if (-not $script:DefState) {
+            $on = Test-DefenderOn
+            $ex = $false
+            if ($on) { $ex = Test-DefenderExcluded }
+            $script:DefState = @{ On = $on; Ex = $ex }
+        }
+        if ($script:LblDef) {
+            $t = $script:UiText.DefNA; $c = $script:Look.Muted
+            if ($script:DefState.On -and $script:DefState.Ex) { $t = $script:UiText.DefOn; $c = $script:Look.Green }
+            elseif ($script:DefState.On) { $t = $script:UiText.DefOff; $c = $script:Look.Amber }
+            $script:LblDef.Text = $t
+            $script:LblDef.ForeColor = $c
+        }
+    } catch {}
+}
+
+# the button of the Settings tab (its click runs inside Invoke-UiAction)
+function Defender-Click {
+    $script:DefState = $null
+    Update-DefenderLabel
+    if (-not $script:DefState.On) { Set-UiStatus $script:UiText.DefNA; return }
+    if ($script:DefState.Ex) { Set-UiStatus $script:UiText.DefAlready; return }
+    $r = Add-DefenderExclusions
+    $script:DefState = $null
+    Update-DefenderLabel
+    if ($r -eq 'ok') { Set-UiStatus $script:UiText.DefOk; Add-Log $script:UiText.DefOk 'Green' }
+    elseif ($r -eq 'cancel') { Set-UiStatus $script:UiText.DefCancel; Add-Log $script:UiText.DefCancel 'Yellow' }
+    else { Set-UiStatus $script:UiText.DefNoS; Add-Log $script:UiText.DefNo 'Yellow' }
+}
+
+# one-time offer at startup so Windows does not delete the files
+function Defender-Startup {
+    try {
+        Update-DefenderLabel
+        if (-not $script:DefState.On -or $script:DefState.Ex) { return }
+        $self = [string]$env:ARENA_SELF
+        if ($self -and [string]$script:Cfg.DEFASKSEEN -ieq $self) { return }
+        Add-Log $script:UiText.DefLog 'Yellow'
+        $ans = Show-Ask $script:UiText.DefAsk
+        if ($self) { $script:Cfg.DEFASKSEEN = $self }
+        if ($ans -eq 'Yes') {
+            $r = Add-DefenderExclusions
+            if ($r -eq 'ok') { Set-UiStatus $script:UiText.DefOk; Add-Log $script:UiText.DefOk 'Green' }
+            elseif ($r -eq 'cancel') { Set-UiStatus $script:UiText.DefCancel; Add-Log $script:UiText.DefCancel 'Yellow' }
+            else { Set-UiStatus $script:UiText.DefNoS; Add-Log $script:UiText.DefNo 'Yellow' }
+        } else { Add-Log $script:UiText.DefLater 'DarkGray' }
+        Save-UiSettings
+        $script:DefState = $null
+        Update-DefenderLabel
+    } catch {}
+}
+
+# -Mode defender: what Windows Defender sees (printed for the checks)
+function Defender-Report([bool]$tryAdd) {
+    $on = Test-DefenderOn
+    $s = 'no'; if ($on) { $s = 'yes' }
+    Write-Host ('defender: on=' + $s)
+    $ex = $false; if ($on) { $ex = Test-DefenderExcluded }
+    $s = 'no'; if ($ex) { $s = 'yes' }
+    Write-Host ('defender: excluded=' + $s)
+    $paths = @(Get-DefenderPaths)
+    Write-Host ('defender: paths=' + $paths.Count)
+    foreach ($p in $paths) { Write-Host ('defender: path=' + $p) }
+    if ($tryAdd) {
+        $ok = $false
+        if ($on) { $ok = Add-DefenderDirect }
+        $s = 'no'; if ($ok) { $s = 'ok' }
+        Write-Host ('defender: add=' + $s)
+    }
+}
 function Show-Note([string]$text) {
     if (-not $script:Frm) { [void][System.Windows.Forms.MessageBox]::Show($text, $script:UiText.AppTitle, 'OK', 'Information', 'Button1', 'RightAlign, RtlReading'); return }
     [void][System.Windows.Forms.MessageBox]::Show($script:Frm, $text, $script:UiText.AppTitle, 'OK', 'Information', 'Button1', 'RightAlign, RtlReading')
@@ -5269,7 +5433,7 @@ function Show-Note([string]$text) {
 
 # ---------------- settings (same file as the text menu) ----------------
 function Read-UiSettings {
-    $s = @{ LOCSPOOF = '0'; LOCSCOPE = 'BROWSER'; TESTSITE = 'YOUTUBE'; EXCL = 'ON'; WANTCC = ''; BROWSER = ''; SCANOFF = ''; SCANCLASSIC = '' }
+    $s = @{ LOCSPOOF = '0'; LOCSCOPE = 'BROWSER'; TESTSITE = 'YOUTUBE'; EXCL = 'ON'; WANTCC = ''; BROWSER = ''; SCANOFF = ''; SCANCLASSIC = ''; DEFASKSEEN = '' }
     $file = Join-Path $WorkDir 'settings.txt'
     if (Test-Path $file) {
         foreach ($l in @(Get-Content $file)) {
@@ -5287,7 +5451,8 @@ function Save-UiSettings {
     $c = $script:Cfg
     $cc = $c.WANTCC; if (-not $cc) { $cc = 'ANY' }
     $lines = @(('LOCSPOOF=' + $c.LOCSPOOF), ('LOCSCOPE=' + $c.LOCSCOPE), ('TESTSITE=' + $c.TESTSITE), ('EXCL=' + $c.EXCL), ('WANTCC=' + $cc), ('BROWSER=' + $c.BROWSER),
-        ('SCANOFF=' + $c.SCANOFF), ('SCANCLASSIC=' + $c.SCANCLASSIC))
+        ('SCANOFF=' + $c.SCANOFF), ('SCANCLASSIC=' + $c.SCANCLASSIC),
+        ('DEFASKSEEN=' + $c.DEFASKSEEN))
     try { Set-Content -Path (Join-Path $WorkDir 'settings.txt') -Value $lines -Encoding ASCII -ErrorAction Stop } catch {}
 }
 
@@ -6930,9 +7095,9 @@ function Build-SearchPage {
 
 function Build-SettingsPage {
     $k = $script:Look; $u = $script:UiText
-    $t = New-UiTable @((Px 190), -1) @((Px 40), (Px 40), (Px 50))
+    $t = New-UiTable @((Px 190), -1) @((Px 40), (Px 40), (Px 50), (Px 40))
     $t.Dock = 'Top'
-    $t.Height = (Px 130)
+    $t.Height = (Px 170)
 
     $t.Controls.Add((New-UiLine $u.SetLoc $script:FontBold $null), 0, 0)
     $script:ChkLoc = New-Object System.Windows.Forms.CheckBox
@@ -6959,6 +7124,16 @@ function Build-SettingsPage {
     $script:BtnText = New-UiButton $u.TextMenu { Open-TextMenu } $u.TextMenuTip
     $script:BtnText.Anchor = 'Left'
     $t.Controls.Add($script:BtnText, 1, 2)
+    $t.Controls.Add((New-UiLine $u.DefTitle $script:FontBold $null), 0, 3)
+    $f4 = New-UiRow
+    $f4.Padding = New-Object System.Windows.Forms.Padding(0, (Px 8), 0, 0)
+    $script:BtnDef = New-UiButton $u.DefBtn { Defender-Click } $u.DefBtnTip
+    $script:BtnDef.Anchor = 'Left'
+    $script:LblDef = New-UiLabel ''
+    $f4.Controls.Add($script:BtnDef)
+    $f4.Controls.Add($script:LblDef)
+    $t.Controls.Add($f4, 1, 3)
+    Update-DefenderLabel
 
     # the handlers come last, so filling in the saved values does not fire them
     $script:ChkLoc.Add_CheckedChanged({ Invoke-UiAction { $script:Cfg.LOCSPOOF = '0'; if ($script:ChkLoc.Checked) { $script:Cfg.LOCSPOOF = '1' }; Save-UiSettings } })
@@ -7207,6 +7382,7 @@ function Build-MainForm {
             $this.ActiveControl = $script:BtnPower
             $script:Timer.Start()
         })
+    $frm.Add_Shown({ Invoke-UiAction { Defender-Startup } })
     $frm.Add_FormClosing({ param($src, $ev)
             try {
                 if ($script:SearchJob -and -not $script:SearchJob.Proc.HasExited) {
@@ -7310,12 +7486,13 @@ if ($Mode -eq 'winwatch') {
 if ($Mode -eq 'ffgeo') { Run-FirefoxGeo }
 if ($Mode -eq 'meter') { Run-Meter $Browsing.IsPresent }
 if ($Mode -eq 'diag') { Run-Diag; exit 0 }
+if ($Mode -eq 'defender') { Defender-Report $DefAdd.IsPresent; exit 0 }
 if ($Mode -eq 'info') { Run-Info }
 if ($Mode -eq 'connect') { Start-XraySession $Proxy $KeepLocal }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v8.5: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.6: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
