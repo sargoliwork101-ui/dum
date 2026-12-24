@@ -1,5 +1,5 @@
-# Temporary: old (v8.4) and new (v8.5) engine on local servers of known speed,
-# then the window.
+# Temporary: old (v8.4) and new (v8.6) engine on local servers of known speed,
+# then the window and the Windows Defender check.
 . "$env:GITHUB_WORKSPACE\.ci\common.ps1"
 try {
     $up = "$out\up"; New-Item -ItemType Directory -Force -Path $up | Out-Null
@@ -98,8 +98,21 @@ try {
     $null = $p.Handle
     if (-not $p.WaitForExit(900000)) { Note 'TIMEOUT gui'; try { $p.Kill() } catch {} }
     foreach ($l in @(Get-Content "$out\gui.txt" -Encoding UTF8 -ErrorAction SilentlyContinue)) { Note $l; if ($l -like 'FAIL*') { $script:Fails++ } }
+    Ck 'the window offers to add the Defender exclusion' (@(Get-Content "$out\gui.txt" -Encoding UTF8 -ErrorAction SilentlyContinue | Where-Object { $_ -like '*asked:*xray.exe*' }).Count -gt 0) ''
     Note ('--- gui stderr: ' + ((Get-Content "$out\gui.err.txt" -ErrorAction SilentlyContinue | Select-Object -First 20) -join ' / '))
     if (Test-Path "$work\gui_error.txt") { Note (Get-Content "$work\gui_error.txt" -Raw) }
+
+    Note '===== defender (v8.6)'
+    $engDef = "$out\engine_defender.ps1"
+    [IO.File]::WriteAllText($engDef, $newEngine)
+    $d1 = (& $ps -NoProfile -ExecutionPolicy Bypass -File $engDef -Mode defender -WorkDir $work 2>&1) -join ' / '
+    Note ('    ' + ([string]$d1).Trim())
+    Ck 'defender report says whether Windows is watching' ($d1 -match 'defender: on=(yes|no)') ''
+    Ck 'defender report says whether the exclusion is in' ($d1 -match 'defender: excluded=(yes|no)') ''
+    Ck 'defender report lists the paths' ($d1 -match 'defender: paths=[1-9]\d*') ''
+    $d2 = (& $ps -NoProfile -ExecutionPolicy Bypass -File $engDef -Mode defender -DefAdd -WorkDir $work 2>&1) -join ' / '
+    Note ('    ' + ([string]$d2).Trim())
+    Ck 'defender add attempt gives a result' ($d2 -match 'defender: add=(ok|no)') ''
 } catch { Note ('DRIVER ERROR: ' + $_ + ' ' + $_.ScriptStackTrace); $script:Fails++ }
 finally {
     Note ('===== total failures: ' + $script:Fails)

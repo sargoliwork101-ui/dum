@@ -1,4 +1,4 @@
-# Temporary: the speed change (v8.5) on Windows runners.
+# Temporary: the v8.6 Windows Defender change on Windows runners.
 # Removed again once the run is checked.
 name: e2e
 on:
@@ -43,16 +43,3 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           CI_JOB: local
         run: ./.ci/local.ps1
-  real:
-    runs-on: windows-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: run
-        shell: powershell
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CI_JOB: real
-        run: ./.ci/real.ps1

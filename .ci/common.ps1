@@ -1,4 +1,4 @@
-# Temporary: shared by the checks of the speed change (v8.5 against v8.4).
+# Temporary: shared by the checks (v8.6 against v8.4).
 $ErrorActionPreference = 'Continue'
 $ProgressPreference = 'SilentlyContinue'
 $ws = $env:GITHUB_WORKSPACE
@@ -43,7 +43,7 @@ function Get-Engine([string]$bat) {
 }
 $newEngine = Get-Engine $env:ARENA_SELF
 $oldEngine = Get-Engine "$out\old.bat"
-Ck 'old and new engines read' ($oldEngine.Contains('(v8.4:') -and $newEngine.Contains('(v8.5:')) ''
+Ck 'old and new engines read' ($oldEngine.Contains('(v8.4:') -and $newEngine.Contains('(v8.6:')) ''
 
 $lib = "$work\finder_lib.ps1"
 [IO.File]::WriteAllText($lib, $newEngine.Substring(0, $newEngine.IndexOf('# ---------------- Main ----------------')))
