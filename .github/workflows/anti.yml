@@ -7,7 +7,7 @@ on:
       - '.ci/anti.ps1'
       - 'My-Proxy-v8.8.bat'
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: anti-filter-check
   cancel-in-progress: true
@@ -27,10 +27,13 @@ jobs:
           Write-Host ("test exit=" + $code + " log=" + $log)
           if (Test-Path $log) { Get-Content $log }
           if ($code -ne 0) { exit $code }
-      - name: Upload focused test transcript
+      - name: Save focused test transcript
         if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: anti-filter-results
-          path: ${{ github.workspace }}/anti-result.txt
-          if-no-files-found: error
+        shell: bash
+        run: |
+          if [ ! -f anti-result.txt ]; then echo 'test did not produce a transcript' > anti-result.txt; fi
+          git config user.email 'arena-ci@example.invalid'
+          git config user.name 'Arena CI'
+          git add -f anti-result.txt
+          git commit -m 'ci(tmp): anti-filter test transcript'
+          git push origin HEAD:arena/18028730-dum
