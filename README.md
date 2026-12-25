@@ -1,31 +1,33 @@
 # Arena Proxy — Python 9.0
 
-`My-Proxy.py` is a modern, dependency-free Python desktop interface for the
-proxy manager. The original `My-Proxy-v8.8.bat` is retained as the legacy
-Windows version with its advanced location and browser-verification tools.
+`My-Proxy.py` now starts a simple, Persian (RTL), responsive web interface with
+a Python backend. The earlier Tkinter interface is still available as
+`python -m arena_proxy.gui`, and `My-Proxy-v8.8.bat` remains the legacy Windows
+version with its advanced location and browser-verification tools.
 
 ## Run on Windows
 
-1. Install Python 3 with Tk support (the standard python.org installer includes
-   it), then double-click **Run-My-Proxy.bat**, or run:
+1. Install Python 3 (the standard python.org installer is sufficient for the
+   web interface), then double-click **Run-My-Proxy.bat**, or run:
 
    ```bat
    py -3 My-Proxy.py
    ```
 
-2. Choose **Add links** and paste a VLESS, VMess, Trojan, Shadowsocks,
-   Hysteria2, HTTP or SOCKS5 link. Base64-encoded lists are supported.
-3. Select a server, choose **Test selected**, and then **Connect selected**.
-   Use **Open browser** to open the target in a browser through the local
-   tunnel. The application does not change Windows system proxy settings.
+2. The program prints a local address and opens it in your browser. Keep the
+   Python console open while using the proxy.
+3. Use **افزودن سرور** to paste one link per line, or **ایمپورت از URL** for a
+   list. Select a server, press **تست**, and then **اتصال**.
 
-The saved list remains compatible with `Arena-Saved-Proxies.txt` and personal
-links can be placed in `Arena-My-Configs.txt` next to the program.
+The interface has three clear steps: choose a server, test it, and connect.
+It uses only relative `/api` requests and local static files; no CDN or external
+web dependency is required.
 
 ## What the Python version does
 
-- Dark, responsive Tkinter dashboard, server table, settings and activity log.
-- Background tests so the interface remains usable during network checks.
+- Responsive Persian interface with large buttons, server search/filter,
+  connection status, settings and an activity log.
+- Background tests and Xray jobs with visible progress and error notifications.
 - Loopback-only SOCKS5 tunnels for classic HTTP/SOCKS5 proxies.
 - Whitelist-based parsing of common Xray share links, including TLS, REALITY,
   ECH, native uTLS fingerprints, FinalMask fragmentation and Hysteria2
@@ -35,20 +37,29 @@ links can be placed in `Arena-My-Configs.txt` next to the program.
   Settings.
 - Chromium and Firefox browser launch through a separate profile; no system
   proxy changes.
+- Compatible saved-list files: `Arena-Saved-Proxies.txt` and personal links in
+  `Arena-My-Configs.txt` next to the program.
 
 The Gecko mapping is a compatibility candidate, not a claim of identical
 wire-protocol interoperability with native Hysteria2 clients. Public proxies
 are not private; do not enter banking details or important passwords through
 them.
 
-## Tests
+## Tests and local preview
 
-The parser, storage and local tunnel can be tested without a display:
+The parser, storage, tunnel and HTTP API can be tested without a desktop:
 
 ```bash
 python -m unittest discover -s tests -v
 python -m py_compile My-Proxy.py arena_proxy/*.py
 ```
 
-The GUI itself requires a desktop Python installation with Tkinter. The legacy
-BAT is still available if a Python installation does not include Tk.
+For a remote preview, start the same server on all interfaces (the API remains
+same-origin and uses relative URLs):
+
+```bash
+python3 -m arena_proxy.web --host 0.0.0.0 --port 0 --no-browser
+```
+
+The legacy BAT is still available if you need its advanced Windows location or
+browser-verification features.

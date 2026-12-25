@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>آرنا پروکسی | اتصال ساده</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="آرنا پروکسی">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none"><path d="M12 3 20 6v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6l8-3Z" stroke="currentColor" stroke-width="1.8"/><path d="m8.5 12 2.2 2.2 4.8-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="brand-copy"><strong>آرنا پروکسی</strong><small>مدیریت ساده اتصال</small></span>
+    </a>
+    <nav class="topnav" aria-label="بخش‌های برنامه">
+      <button type="button" class="nav-button active" data-view="home">اتصال</button>
+      <button type="button" class="nav-button" data-view="servers">سرورها <span id="nav-count" class="nav-count">۰</span></button>
+      <button type="button" class="nav-button" data-view="settings">تنظیمات</button>
+      <button type="button" class="nav-button" data-view="logs">گزارش</button>
+    </nav>
+    <div id="header-status" class="status-pill" aria-live="polite"><span class="status-dot"></span><span id="header-status-text">در حال بارگذاری</span></div>
+  </header>
+
+  <main class="container">
+    <section id="view-home" class="view">
+      <div class="hero-grid">
+        <article class="card hero-card">
+          <div class="eyebrow"><span class="eyebrow-dot"></span> کنترل ساده اتصال</div>
+          <h1>اتصال، بدون پیچیدگی.</h1>
+          <p class="hero-copy">سرور را انتخاب کنید، نتیجه تست را ببینید و با یک دکمه مرورگر را باز کنید.</p>
+          <div class="steps" aria-label="مراحل کار">
+            <div class="step"><span>۱</span><div><strong>انتخاب سرور</strong><small>از لیست خودتان</small></div></div>
+            <div class="step-line"></div>
+            <div class="step"><span>۲</span><div><strong>تست اتصال</strong><small>قبل از استفاده</small></div></div>
+            <div class="step-line"></div>
+            <div class="step"><span>۳</span><div><strong>اتصال</strong><small>و باز کردن مرورگر</small></div></div>
+          </div>
+          <div class="selection-summary">
+            <span>سرور انتخاب‌شده</span>
+            <strong id="selected-name">هنوز سروری انتخاب نشده</strong>
+            <small id="selected-address" class="ltr">—</small>
+          </div>
+          <p id="job-message" class="job-message" hidden></p>
+          <div class="actions">
+            <button type="button" id="connect-main" class="button primary large">اتصال و باز کردن مرورگر</button>
+            <button type="button" id="test-main" class="button secondary large">تست اتصال</button>
+          </div>
+        </article>
+
+        <aside class="card active-card">
+          <div class="card-heading"><h2>وضعیت اتصال</h2><span id="active-badge" class="badge neutral">غیرفعال</span></div>
+          <div class="active-visual">
+            <span class="signal" aria-hidden="true"><i></i><i></i><i></i></span>
+            <div><h3 id="active-title">هنوز متصل نیستید</h3><p id="active-server">یک سرور انتخاب کنید تا شروع کنیم.</p></div>
+          </div>
+          <dl class="details">
+            <div><dt>آدرس محلی</dt><dd id="active-proxy" class="ltr">—</dd></div>
+            <div><dt>سرورهای سالم</dt><dd id="working-count">۰</dd></div>
+          </dl>
+          <div class="active-actions"><button type="button" id="open-browser-button" class="button secondary" disabled>باز کردن مرورگر</button><button type="button" id="disconnect-button" class="button danger" disabled>قطع اتصال</button></div>
+        </aside>
+      </div>
+
+      <section class="card list-card recent-card">
+        <div class="card-heading">
+          <div><h2>سرورهای اخیر</h2><p>برای شروع سریع، یکی را انتخاب کنید.</p></div>
+          <button type="button" class="text-button" data-view="servers">دیدن همه <span aria-hidden="true">←</span></button>
+        </div>
+        <div id="recent-list" class="server-list"></div>
+      </section>
+    </section>
+
+    <section id="view-servers" class="view" hidden>
+      <div class="page-heading">
+        <div><span class="eyebrow">کتابخانه سرورها</span><h1>سرورهای شما</h1><p>لینک‌ها را اضافه کنید و وضعیت هر کدام را یکجا ببینید.</p></div>
+        <div class="actions"><button type="button" id="add-button" class="button primary">＋ افزودن سرور</button><button type="button" id="import-button" class="button secondary">ایمپورت از URL</button></div>
+      </div>
+      <div class="card list-card">
+        <div class="toolbar">
+          <input id="search-input" class="input search-input" type="search" placeholder="جستجوی سرور یا آدرس…" aria-label="جستجوی سرور">
+          <select id="status-filter" class="input" aria-label="فیلتر وضعیت"><option value="all">همه وضعیت‌ها</option><option value="working">سالم</option><option value="failed">ناموفق</option><option value="unchecked">تست نشده</option></select>
+          <button type="button" id="test-all" class="button secondary">تست همه</button>
+          <button type="button" id="refresh-button" class="button icon-button" title="به‌روزرسانی" aria-label="به‌روزرسانی">↻</button>
+        </div>
+        <div id="full-list" class="server-list"></div>
+      </div>
+    </section>
+
+    <section id="view-settings" class="view" hidden>
+      <div class="page-heading"><div><span class="eyebrow">شخصی‌سازی</span><h1>تنظیمات</h1><p>آدرس تست، مرورگر و رفتار جستجو را مشخص کنید.</p></div></div>
+      <form id="settings-form" class="card form-card">
+        <div class="form-grid">
+          <label class="field field-wide"><span>آدرس صفحاتی که می‌خواهید باز کنید</span><input id="setting-target" class="input ltr" type="url" required></label>
+          <label class="field field-wide"><span>آدرس تست اتصال</span><input id="setting-test" class="input ltr" type="url" required></label>
+          <label class="field"><span>مهلت تست (ثانیه)</span><input id="setting-timeout" class="input" type="number" min="3" max="60" required></label>
+          <label class="field"><span>تعداد تست همزمان</span><input id="setting-workers" class="input" type="number" min="1" max="8" required></label>
+          <label class="field"><span>مرورگر</span><select id="setting-browser" class="input"></select></label>
+          <label class="field"><span>مسیر Xray (اختیاری)</span><input id="setting-xray" class="input ltr" type="text" placeholder="به‌طور خودکار پیدا می‌شود"></label>
+        </div>
+        <div class="checkbox-grid">
+          <label class="check-field"><input id="setting-auto" type="checkbox"><span>بعد از اتصال، مرورگر باز شود</span></label>
+          <label class="check-field"><input id="setting-scan-v2ray" type="checkbox"><span>اولویت با سرورهای Xray</span></label>
+          <label class="check-field"><input id="setting-scan-classic" type="checkbox"><span>شامل HTTP و SOCKS در تست همه</span></label>
+        </div>
+        <div class="form-actions"><button type="submit" class="button primary">ذخیره تنظیمات</button><button type="button" id="legacy-button" class="button secondary">نسخهٔ قدیمی BAT</button></div>
+      </form>
+      <div class="card notice-card"><strong>یادآوری امنیتی</strong><p>پروکسی‌های عمومی خصوصی نیستند. فقط برای سایت موردنظر استفاده کنید و اطلاعات بانکی یا رمزهای مهم را از طریق آن‌ها وارد نکنید.</p></div>
+    </section>
+
+    <section id="view-logs" class="view" hidden>
+      <div class="page-heading"><div><span class="eyebrow">شفافیت کار برنامه</span><h1>گزارش فعالیت</h1><p>خطاهای پارس کردن لینک و وضعیت موتور اتصال اینجا ثبت می‌شود.</p></div><button type="button" id="clear-log" class="button secondary">پاک کردن گزارش</button></div>
+      <div class="card log-card"><pre id="log-output" dir="ltr"></pre></div>
+    </section>
+  </main>
+
+  <footer class="footer"><span>آرنا پروکسی · نسخهٔ Python</span><span class="ltr">LOCAL TUNNEL · NO SYSTEM PROXY CHANGES</span></footer>
+
+  <dialog id="add-dialog" class="modal">
+    <form id="add-form">
+      <div class="modal-heading"><div><span class="eyebrow">سرور جدید</span><h2>لینک را اضافه کنید</h2></div><button type="button" class="close-button" data-close="add-dialog" aria-label="بستن">×</button></div>
+      <p class="modal-copy">هر خط یک لینک. VLESS، VMess، Trojan، Shadowsocks، Hysteria2، HTTP و SOCKS5 پشتیبانی می‌شوند.</p>
+      <label class="field"><span>لینک‌ها</span><textarea id="links-input" class="input textarea ltr" rows="7" placeholder="vless://…&#10;trojan://…&#10;http://…" required></textarea></label>
+      <label class="check-field modal-check"><input id="own-config" type="checkbox"><span>این‌ها کانفیگ‌های شخصی من هستند (اجازهٔ پروکسی classic در شبکهٔ محلی)</span></label>
+      <div class="modal-actions"><button type="button" class="button secondary" data-close="add-dialog">انصراف</button><button type="submit" class="button primary">افزودن لینک</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="import-dialog" class="modal">
+    <form id="import-form">
+      <div class="modal-heading"><div><span class="eyebrow">لیست آماده</span><h2>ایمپورت از URL</h2></div><button type="button" class="close-button" data-close="import-dialog" aria-label="بستن">×</button></div>
+      <p class="modal-copy">آدرس یک فایل متنی یا base64 را وارد کنید؛ لینک‌ها با همان validation پارس می‌شوند.</p>
+      <label class="field"><span>آدرس لیست</span><input id="import-url" class="input ltr" type="url" placeholder="https://example.com/configs.txt" required></label>
+      <div class="modal-actions"><button type="button" class="button secondary" data-close="import-dialog">انصراف</button><button type="submit" class="button primary">دریافت و ایمپورت</button></div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  <script src="/static/app.js" defer></script>
+</body>
+</html>
