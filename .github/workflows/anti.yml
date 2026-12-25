@@ -21,14 +21,16 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference = 'Continue'
-          & ./.ci/anti.ps1 *> anti-result.txt
+          $log = Join-Path $env:GITHUB_WORKSPACE 'anti-result.txt'
+          & "$PSHOME\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File ./.ci/anti.ps1 > $log 2>&1
           $code = $LASTEXITCODE
-          Get-Content anti-result.txt
+          Write-Host ("test exit=" + $code + " log=" + $log)
+          if (Test-Path $log) { Get-Content $log }
           if ($code -ne 0) { exit $code }
       - name: Upload focused test transcript
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: anti-filter-results
-          path: anti-result.txt
+          path: ${{ github.workspace }}/anti-result.txt
           if-no-files-found: error
