@@ -174,6 +174,7 @@ class WebState:
                 "status": "active",
                 "last_seen": time.monotonic(),
                 "close_at": None,
+                "close_reason": "",
             }
             # Closed records are only needed while a graceful close is being
             # resolved.  Do not let repeated reloads grow this map forever.
@@ -194,9 +195,20 @@ class WebState:
             session = self.browser_sessions.get(identifier)
             if session is None:
                 return False
-            # A heartbeat can also cancel a graceful close if navigation was
+            # Once pagehide explicitly closes a tab, a late in-flight
+            # heartbeat must not resurrect it.  Normal reloads use a new ID;
+            # BFCache restoration explicitly calls open_session instead.
+            # Timeout recovery may still reactivate a transiently silent page.
+            if session["status"] in {"closing", "closed"} and session.get("close_reason") == "pagehide":
+                return False
+            # A heartbeat can also cancel a timeout close if navigation was
             # canceled or the page was restored from the browser cache.
-            session.update({"status": "active", "last_seen": time.monotonic(), "close_at": None})
+            session.update({
+                "status": "active",
+                "last_seen": time.monotonic(),
+                "close_at": None,
+                "close_reason": "",
+            })
             self._browser_tracking = True
             self._sync_browser_session_locked()
         self._lifecycle_wakeup.set()
@@ -227,6 +239,7 @@ class WebState:
                 "status": "closing",
                 "last_seen": now,
                 "close_at": now + (self.close_grace if graceful else 0.0),
+                "close_reason": "pagehide",
             })
             active = any(item["status"] == "active" for item in self.browser_sessions.values())
             self._sync_browser_session_locked()
@@ -294,6 +307,7 @@ class WebState:
                 if status == "active" and now - session["last_seen"] >= self.session_timeout:
                     session["status"] = "closing"
                     session["close_at"] = now + self.close_grace
+                    session["close_reason"] = "timeout"
                     status = "closing"
                 if status == "closed":
                     has_closed = True

@@ -557,7 +557,8 @@
     });
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) {
-        sessionId = makeSessionId();
+        // Reuse the BFCache document's ID.  Opening it resets the heartbeat
+        // and avoids leaving a second, stale session alive in the server.
         sessionCloseSent = false;
         sessionOpen = false;
         startBrowserSession();

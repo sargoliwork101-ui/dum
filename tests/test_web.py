@@ -388,6 +388,14 @@ class BrowserLifecycleTests(unittest.TestCase):
         self.assert_server_stopped()
         connection.close.assert_called_once_with()
 
+    def test_late_heartbeat_does_not_reopen_a_closed_page(self):
+        self.app.state.close_grace = 5
+        self.json_request("/api/session/open", {"session_id": "closing-page"})
+        self.json_request("/api/session/close", {"session_id": "closing-page", "graceful": True})
+        result = self.json_request("/api/session/heartbeat", {"session_id": "closing-page"})
+        self.assertFalse(result["active"])
+        self.assertEqual(self.app.state.browser_sessions["closing-page"]["status"], "closing")
+
     def test_reload_during_grace_cancels_shutdown(self):
         self.json_request("/api/session/open", {"session_id": "old-page"})
         self.json_request("/api/session/close", {"session_id": "old-page", "graceful": True})
