@@ -20,3 +20,10 @@ jobs:
       - name: PowerShell parser and real Xray configuration checks
         shell: powershell
         run: ./.ci/anti.ps1
+      - name: Upload focused test transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: anti-filter-results
+          path: anti-result.txt
+          if-no-files-found: ignore
