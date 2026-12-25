@@ -16,6 +16,13 @@
   let firstSnapshot = true;
   const seenJobs = new Set();
 
+  function makeSessionId() {
+    if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
+    return `${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+  }
+  let sessionId = makeSessionId();
+  let sessionCloseSent = false;
+
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[char]));
@@ -25,11 +32,13 @@
     connect: 'در حال برقراری اتصال…',
     test: 'در حال تست اتصال…',
     import: 'در حال دریافت و بررسی لیست…',
+    discover: 'در حال جستجوی خودکار سرورها…',
   }[job.kind] || job.message || 'در حال انجام عملیات…');
   const doneJobText = (job) => ({
     connect: 'اتصال با موفقیت برقرار شد.',
     test: 'تست اتصال انجام شد.',
     import: 'دریافت و ایمپورت لیست انجام شد.',
+    discover: 'جستجوی خودکار سرورها انجام شد.',
   }[job.kind] || 'عملیات با موفقیت انجام شد.');
 
   async function api(path, options = {}) {
@@ -41,6 +50,95 @@
     try { data = await response.json(); } catch (_) { /* non-JSON error */ }
     if (!response.ok) throw new Error(data.error || `خطای سرور (${response.status})`);
     return data;
+  }
+
+  let sessionOpen = false;
+  let heartbeatInFlight = false;
+  let heartbeatTimer = null;
+  let stateTimer = null;
+
+  async function openBrowserSession(showError = true) {
+    const requestedSession = sessionId;
+    try {
+      const data = await api('/api/session/open', {
+        method: 'POST', body: JSON.stringify({ session_id: requestedSession }),
+      });
+      // The page may have unloaded while this request was in flight.  Do not
+      // let a late response revive a session that is already closing.
+      if (sessionCloseSent || requestedSession !== sessionId) {
+        if (sessionCloseSent && requestedSession === sessionId) sendSessionClose(requestedSession);
+        return null;
+      }
+      sessionOpen = true;
+      sessionCloseSent = false;
+      return data;
+    } catch (error) {
+      if (requestedSession === sessionId) sessionOpen = false;
+      if (showError && requestedSession === sessionId) toast(error.message, 'error');
+      return null;
+    }
+  }
+
+  function sendSessionClose(identifier) {
+    // graceful lets a reload open its replacement page before the server
+    // commits shutdown.  If this notification is lost, heartbeat expiry is
+    // the server-side fallback; it is not the only lifecycle mechanism.
+    const payload = JSON.stringify({ session_id: identifier, graceful: true });
+    let sent = false;
+    try {
+      if (navigator.sendBeacon) {
+        const body = typeof Blob === 'undefined' ? payload : new Blob([payload], { type: 'application/json' });
+        sent = navigator.sendBeacon('/api/session/close', body);
+      }
+    } catch (_) { sent = false; }
+    if (!sent) {
+      fetch('/api/session/close', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+        keepalive: true,
+      }).catch(() => { /* heartbeat expiry still closes the session */ });
+    }
+  }
+
+  function closeBrowserSession() {
+    if (sessionCloseSent) return;
+    sessionCloseSent = true;
+    sessionOpen = false;
+    sendSessionClose(sessionId);
+  }
+
+  async function heartbeatBrowserSession() {
+    if (sessionCloseSent || heartbeatInFlight) return;
+    const requestedSession = sessionId;
+    heartbeatInFlight = true;
+    try {
+      if (!sessionOpen) {
+        const opened = await openBrowserSession(false);
+        if (!opened || sessionCloseSent || requestedSession !== sessionId) return;
+      }
+      const data = await api('/api/session/heartbeat', {
+        method: 'POST', body: JSON.stringify({ session_id: requestedSession }),
+      });
+      if (sessionCloseSent || requestedSession !== sessionId) return;
+      if (!data.active) {
+        sessionOpen = false;
+        await openBrowserSession(false);
+      }
+    } catch (_) {
+      // A missed heartbeat is not proof that the page closed.  The server
+      // expires the session after its timeout if it really went away.
+    } finally {
+      heartbeatInFlight = false;
+    }
+  }
+
+  async function startBrowserSession() {
+    await openBrowserSession();
+    if (sessionCloseSent) return;
+    loadState();
+    if (stateTimer === null) stateTimer = setInterval(loadState, 1200);
+    if (heartbeatTimer === null) heartbeatTimer = setInterval(heartbeatBrowserSession, 2000);
   }
 
   function toast(message, type = '') {
@@ -110,6 +208,7 @@
     setValue('setting-workers', settings.workers);
     setValue('setting-xray', settings.xray_path);
     $('setting-auto').checked = Boolean(settings.auto_connect);
+    $('setting-discover').checked = Boolean(settings.auto_discover);
     $('setting-scan-v2ray').checked = Boolean(settings.scan_v2ray);
     $('setting-scan-classic').checked = Boolean(settings.scan_classic);
     const browser = $('setting-browser');
@@ -121,12 +220,14 @@
 
   function render() {
     const running = state.jobs.filter((job) => job.status === 'running');
-    const busy = running.length > 0;
+    const discovering = running.some((job) => job.kind === 'discover');
+    // Discovery is a background refresh; it must not lock the connection UI.
+    const busy = running.some((job) => job.kind !== 'discover');
     const current = state.current;
     const selected = selectedServer();
     const header = $('header-status');
-    header.className = `status-pill ${current ? 'online' : ''} ${busy ? 'busy' : ''}`;
-    $('header-status-text').textContent = busy ? 'در حال انجام کار' : current ? 'متصل' : 'آماده';
+    header.className = `status-pill ${current ? 'online' : ''} ${running.length ? 'busy' : ''}`;
+    $('header-status-text').textContent = busy ? 'در حال انجام کار' : discovering ? 'در حال جستجوی سرورها' : current ? 'متصل' : 'آماده';
     $('nav-count').textContent = fa(state.counts.total);
     $('working-count').textContent = fa(state.counts.working);
     $('last-ping').textContent = state.counts.last_ping == null ? '—' : `${fa(state.counts.last_ping)} ms`;
@@ -144,6 +245,9 @@
     $('test-main').disabled = busy || !selected;
     $('connect-main').textContent = sameCurrent ? 'باز کردن مرورگر' : 'اتصال';
     $('test-all').disabled = busy || !state.servers.length;
+    document.querySelectorAll('[data-action="discover"], #discover-button').forEach((button) => {
+      button.disabled = busy || discovering;
+    });
     $('disconnect-button').disabled = !current || busy;
     $('open-browser-button').disabled = !current || busy;
 
@@ -184,8 +288,11 @@
       if (!selectedId && state.servers.length) selectedId = state.servers[0].id;
       if (selectedId && !state.servers.some((server) => server.id === selectedId)) selectedId = state.servers[0]?.id || null;
       if (firstSnapshot) {
-        // Do not show a pile of old job notifications on the first page load.
-        state.jobs.forEach((job) => seenJobs.add(job.id));
+        // Do not show old finished jobs, but keep running jobs observable so
+        // an automatic startup discovery still reports its final result.
+        state.jobs.forEach((job) => {
+          if (job.status !== 'running') seenJobs.add(job.id);
+        });
         firstSnapshot = false;
       } else {
         state.jobs.forEach((job) => {
@@ -250,7 +357,19 @@
     }
     // false means "use the saved auto-connect setting"; the backend also
     // honors auto_connect when this value is false.
-    await runJob('/api/connect', { id: server.id, open_browser: openBrowser }, 'در حال اتصال به سرور…');
+    await runJob('/api/connect', { id: server.id, open_browser: openBrowser, session_id: sessionId }, 'در حال اتصال به سرور…');
+  }
+
+  async function discoverServers() {
+    if (state.jobs.some((job) => job.status === 'running' && job.kind !== 'discover')) {
+      toast('عملیات دیگری در حال اجرا است؛ صبر کنید.', 'error');
+      return;
+    }
+    if (state.jobs.some((job) => job.kind === 'discover' && job.status === 'running')) {
+      toast('جستجوی سرورها در حال اجرا است؛ صبر کنید.', 'error');
+      return;
+    }
+    await runJob('/api/servers/discover', {}, 'جستجوی خودکار سرورها شروع شد.');
   }
 
   async function testSelected(all = false) {
@@ -282,6 +401,7 @@
         const id = actionButton.dataset.id;
         if (action === 'add') openAddDialog();
         if (action === 'import') openImportDialog();
+        if (action === 'discover') await discoverServers();
         if (action === 'connect') { selectedId = id; await connectSelected(); }
         if (action === 'test') { selectedId = id; await testSelected(false); }
         if (action === 'remove' && id) {
@@ -300,6 +420,7 @@
     $('test-all').addEventListener('click', () => testSelected(true));
     $('add-button').addEventListener('click', openAddDialog);
     $('import-button').addEventListener('click', openImportDialog);
+    $('discover-button').addEventListener('click', discoverServers);
     $('refresh-button').addEventListener('click', async () => {
       try {
         const data = await api('/api/servers/refresh', { method: 'POST', body: '{}' });
@@ -407,8 +528,8 @@
         target_url: $('setting-target').value, test_url: $('setting-test').value,
         timeout: Number($('setting-timeout').value), workers: Number($('setting-workers').value),
         browser: $('setting-browser').value, xray_path: $('setting-xray').value,
-        auto_connect: $('setting-auto').checked, scan_v2ray: $('setting-scan-v2ray').checked,
-        scan_classic: $('setting-scan-classic').checked,
+        auto_connect: $('setting-auto').checked, auto_discover: $('setting-discover').checked,
+        scan_v2ray: $('setting-scan-v2ray').checked, scan_classic: $('setting-scan-classic').checked,
       };
       try {
         const data = await api('/api/settings', { method: 'POST', body: JSON.stringify(payload) });
@@ -428,7 +549,22 @@
 
   document.addEventListener('DOMContentLoaded', () => {
     bindEvents();
-    loadState();
-    setInterval(loadState, 1200);
+    startBrowserSession();
+    window.addEventListener('pagehide', (event) => {
+      if (!event.persisted) closeBrowserSession();
+      // A BFCache page is frozen rather than closed.  Its next pageshow
+      // heartbeat reactivates the session before the server timeout.
+    });
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) {
+        sessionId = makeSessionId();
+        sessionCloseSent = false;
+        sessionOpen = false;
+        startBrowserSession();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) heartbeatBrowserSession();
+    });
   });
 })();

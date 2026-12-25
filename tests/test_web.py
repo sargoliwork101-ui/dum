@@ -8,6 +8,8 @@ from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from arena_proxy.discovery import DiscoveryResult
+from arena_proxy.share_links import parse_classic
 from arena_proxy.web import WebApplication
 
 
@@ -56,6 +58,18 @@ class WebApiTests(unittest.TestCase):
         status, script = self.request("/static/app.js")
         self.assertEqual(status, 200)
         self.assertIn("connectSelected", script.decode("utf-8"))
+        status, css = self.request("/static/styles.css")
+        self.assertEqual(status, 200)
+        self.assertIn("Vazirmatn", css.decode("utf-8"))
+        self.assertNotIn("fonts.googleapis", css.decode("utf-8"))
+        for weight in ("Regular", "Medium", "SemiBold", "Bold"):
+            with urlopen(self.base + "/static/fonts/Vazirmatn-%s.woff2" % weight, timeout=5) as response:
+                self.assertEqual(response.status, 200)
+                self.assertEqual(response.headers.get_content_type(), "font/woff2")
+                self.assertTrue(response.read().startswith(b"wOF2"))
+        with urlopen(self.base + "/static/fonts/OFL.txt", timeout=5) as response:
+            self.assertEqual(response.status, 200)
+            self.assertIn(b"SIL OPEN FONT LICENSE", response.read().upper())
 
     def test_add_settings_and_remove_server(self):
         link = "trojan://secret@example.com:443?security=tls&sni=example.com"
@@ -65,9 +79,12 @@ class WebApiTests(unittest.TestCase):
         server = result["state"]["servers"][0]
         self.assertNotIn("link", server)
         self.assertNotIn("outbound", server)
-        status, result = self.json_request("/api/settings", "POST", {"timeout": 22, "workers": 2})
+        status, result = self.json_request(
+            "/api/settings", "POST", {"timeout": 22, "workers": 2, "auto_discover": False}
+        )
         self.assertEqual(status, 200)
         self.assertEqual(result["state"]["settings"]["timeout"], 22)
+        self.assertFalse(result["state"]["settings"]["auto_discover"])
         status, result = self.json_request("/api/servers/remove", "POST", {"id": server["id"]})
         self.assertEqual(status, 200)
         self.assertEqual(result["state"]["servers"], [])
@@ -185,6 +202,200 @@ class WebApiTests(unittest.TestCase):
                 time.sleep(0.1)
             self.assertEqual(job["status"], "done")
             open_browser.assert_called_once_with()
+
+    def test_browser_launch_and_disconnect_use_the_active_tunnel(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        server = next(iter(self.app.state.store.servers.values()))
+        connection = mock.Mock()
+        connection.is_alive = True
+        connection.server = server
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+        self.app.state.current = connection
+        browser = mock.Mock()
+        browser.name = "Google Chrome"
+        browser.path = "/fake/chrome"
+        browser.kind = "chromium"
+        with mock.patch("arena_proxy.web.find_browsers", return_value=[browser]), mock.patch(
+            "arena_proxy.web.launch_browser"
+        ) as launch:
+            status, result = self.json_request("/api/browser", "POST", {})
+        self.assertEqual(status, 200)
+        launch.assert_called_once()
+        status, result = self.json_request("/api/disconnect", "POST", {})
+        self.assertEqual(status, 200)
+        self.assertIsNone(result["state"]["current"])
+        connection.close.assert_called_once_with()
+
+    def test_discovery_endpoint_adds_validated_servers(self):
+        server = parse_classic("http://example.com:8080")
+        discovery = DiscoveryResult([server], [], 0, 1)
+        with mock.patch("arena_proxy.web.discover_servers", return_value=discovery):
+            status, result = self.json_request("/api/servers/discover", "POST", {})
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.1)
+        self.assertEqual(job["status"], "done")
+        _status, state = self.json_request("/api/state")
+        self.assertEqual(len(state["servers"]), 1)
+        self.assertEqual(state["servers"][0]["address"], "example.com:8080")
+
+    def test_browser_session_close_ignores_a_stale_page(self):
+        status, opened = self.json_request("/api/session/open", "POST", {"session_id": "page-one"})
+        self.assertEqual(status, 200)
+        self.assertEqual(opened["session_id"], "page-one")
+        first = mock.Mock()
+        first.is_alive = True
+        self.app.state.current = first
+        status, closed = self.json_request("/api/session/close", "POST", {"session_id": "page-one"})
+        self.assertEqual(status, 200)
+        self.assertTrue(closed["closed"])
+        self.assertIsNone(self.app.state.current)
+        first.close.assert_called_once_with()
+
+        self.json_request("/api/session/open", "POST", {"session_id": "page-two"})
+        second = mock.Mock()
+        second.is_alive = True
+        self.app.state.current = second
+        status, closed = self.json_request("/api/session/close", "POST", {"session_id": "page-one"})
+        self.assertEqual(status, 200)
+        self.assertFalse(closed["closed"])
+        self.assertIs(self.app.state.current, second)
+        second.close.assert_not_called()
+        self.json_request("/api/session/close", "POST", {"session_id": "page-two"})
+        self.assertIsNone(self.app.state.current)
+
+    def test_closing_page_cancels_a_pending_connection(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        identifier = result["state"]["servers"][0]["id"]
+        self.json_request("/api/session/open", "POST", {"session_id": "pending-page"})
+        started = threading.Event()
+        release = threading.Event()
+        connection = mock.Mock()
+        connection.is_alive = True
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+
+        def fake_connect(*_args):
+            started.set()
+            release.wait(3)
+            return connection
+
+        with mock.patch("arena_proxy.web.connect_server", side_effect=fake_connect):
+            status, result = self.json_request(
+                "/api/connect", "POST", {"id": identifier, "session_id": "pending-page"}
+            )
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            self.assertTrue(started.wait(2))
+            self.json_request("/api/session/close", "POST", {"session_id": "pending-page"})
+            release.set()
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.1)
+        self.assertEqual(job["status"], "error")
+        self.assertIsNone(self.app.state.current)
+        connection.close.assert_called_once_with()
+
+
+class BrowserLifecycleTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.app = WebApplication(
+            host="127.0.0.1",
+            port=0,
+            base_dir=Path(self.temp.name),
+            browser_lifecycle=True,
+            session_timeout=5,
+            close_grace=0.08,
+        )
+        self.app.state.lifecycle_interval = 0.02
+        self.thread = threading.Thread(target=self.app.serve_forever, daemon=True)
+        self.thread.start()
+        self.base = self.app.local_url
+
+    def tearDown(self):
+        self.app.close()
+        self.thread.join(timeout=3)
+        self.temp.cleanup()
+
+    def json_request(self, path, payload):
+        request = Request(
+            self.base + path,
+            data=json.dumps(payload).encode("utf-8"),
+            method="POST",
+            headers={"Content-Type": "application/json"},
+        )
+        with urlopen(request, timeout=3) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def assert_server_stopped(self):
+        self.thread.join(timeout=3)
+        self.assertFalse(self.thread.is_alive(), "the HTTP serve loop is still running")
+        for _ in range(50):
+            if self.app._server_closed:
+                break
+            time.sleep(0.02)
+        self.assertTrue(self.app._server_closed, "the HTTP socket was not closed")
+
+    def test_last_page_close_stops_server_and_tunnel(self):
+        self.json_request("/api/session/open", {"session_id": "last-page"})
+        connection = mock.Mock()
+        connection.is_alive = True
+        self.app.state.current = connection
+        result = self.json_request(
+            "/api/session/close", {"session_id": "last-page", "graceful": True}
+        )
+        self.assertTrue(result["closed"])
+        self.assert_server_stopped()
+        connection.close.assert_called_once_with()
+        self.assertIsNone(self.app.state.current)
+
+    def test_missing_heartbeat_also_stops_server(self):
+        # No close beacon is sent in this test: the server-side timeout must
+        # provide the fallback when a browser crashes or the request is lost.
+        self.app.state.session_timeout = 0.1
+        self.app.state.close_grace = 0
+        self.json_request("/api/session/open", {"session_id": "silent-page"})
+        connection = mock.Mock()
+        connection.is_alive = True
+        self.app.state.current = connection
+        self.assert_server_stopped()
+        connection.close.assert_called_once_with()
+
+    def test_closing_one_of_two_pages_keeps_the_app_alive(self):
+        self.json_request("/api/session/open", {"session_id": "page-one"})
+        self.json_request("/api/session/open", {"session_id": "page-two"})
+        connection = mock.Mock()
+        connection.is_alive = True
+        self.app.state.current = connection
+        self.json_request("/api/session/close", {"session_id": "page-one", "graceful": True})
+        time.sleep(0.2)
+        self.assertTrue(self.thread.is_alive())
+        self.assertIs(self.app.state.current, connection)
+        connection.close.assert_not_called()
+        self.json_request("/api/session/close", {"session_id": "page-two", "graceful": True})
+        self.assert_server_stopped()
+        connection.close.assert_called_once_with()
+
+    def test_reload_during_grace_cancels_shutdown(self):
+        self.json_request("/api/session/open", {"session_id": "old-page"})
+        self.json_request("/api/session/close", {"session_id": "old-page", "graceful": True})
+        self.json_request("/api/session/open", {"session_id": "new-page"})
+        time.sleep(0.2)
+        self.assertTrue(self.thread.is_alive())
+        result = self.json_request("/api/session/heartbeat", {"session_id": "new-page"})
+        self.assertTrue(result["active"])
 
 
 if __name__ == "__main__":

@@ -16,17 +16,40 @@ version with its advanced location and browser-verification tools.
 
 2. The program prints a local address and opens it in your browser. Keep the
    Python console open while using the proxy.
-3. Use **افزودن سرور** to paste one link per line, or **ایمپورت از URL** for a
-   list. Select a server, press **تست**, and then **اتصال**.
+3. Use **جستجوی خودکار سرورها** to find supported public lists, or **افزودن سرور**
+   to paste one link per line / **ایمپورت از URL** for a list. Select a server,
+   press **تست**, and then **اتصال**. Automatic discovery can be disabled in
+   Settings; it runs in the background and does not block the interface.
 
 The interface has three clear steps: choose a server, test it, and connect.
-It uses only relative `/api` requests and local static files; no CDN or external
-web dependency is required.
+All interface assets, including the Vazirmatn font, are served locally; the page
+itself does not need a CDN or internet connection. Public-list discovery,
+first-time Xray download, and external test/target pages may need internet
+access. Closing the last browser tab stops the active proxy tunnel
+(and a pending connection) and then shuts down the local application server;
+there is no separate shutdown click. Closing one tab while another Arena Proxy
+tab remains open leaves the app running for that tab. A short reload grace
+period lets a replacement page take over without losing the tunnel.
+
+Browser close notifications are only a fast path. Each page also sends a
+heartbeat, and the Python server expires silent sessions and performs the same
+tunnel/server shutdown if a tab crashes or the close request is lost. The
+fallback timeout is intentionally longer than a normal heartbeat interval so a
+background tab is not treated as closed merely because its timers are throttled.
+For an API-only or long-running preview, use `--no-browser-lifecycle` to keep
+the HTTP server alive after the last page closes.
 
 ## What the Python version does
 
 - Dark, responsive Persian (RTL) interface with large buttons, server
   search/filter, connection status, dashboard metrics, settings and an activity log.
+- Vazirmatn 33.0.3 Regular/Medium/SemiBold/Bold WOFF2 files are bundled in
+  `arena_proxy/static/fonts` with their OFL license and authors notice.
+- In the web interface, automatic background discovery restores the fresh-list
+  search from the BAT:
+  Xray/share-link lists and classic HTTP/SOCKS lists are downloaded in parallel,
+  deduplicated and validated. Unsupported protocols and private addresses are
+  skipped; discovery does not prove that a server works, so use **تست همه**.
 - Add links by pasting them or choosing a local text/base64 file; import a list
   from an HTTP(S) URL. Refresh reloads saved lists and settings from disk.
 - Background tests and Xray jobs with visible progress and error notifications.
@@ -64,8 +87,14 @@ For a remote preview, start the same server on all interfaces (the API remains
 same-origin and uses relative URLs):
 
 ```bash
-python3 -m arena_proxy.web --host 0.0.0.0 --port 0 --no-browser
+python3 -m arena_proxy.web --host 0.0.0.0 --port 0 --no-browser --no-discover
 ```
+
+`--no-discover` is useful for an offline preview or tests. Omit it when you want
+the normal startup discovery (also controlled by **جستجوی خودکار سرورها هنگام
+شروع** in Settings). Add `--no-browser-lifecycle` only when you intentionally
+want a persistent preview/API server instead of the normal close-the-last-tab
+shutdown behavior.
 
 The legacy BAT is still available if you need its advanced Windows location or
 browser-verification features.

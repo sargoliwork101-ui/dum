@@ -13,16 +13,18 @@ import os
 import subprocess
 import sys
 import threading
+import time
 import uuid
 import webbrowser
 from collections import deque
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 
+from .discovery import discover_servers
 from .engine import (
     EngineError,
     ProxyConnection,
@@ -37,6 +39,13 @@ from .store import ServerStore, app_data_dir
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+
+# A page can be throttled by the browser when it is in the background.  The
+# beacon/pagehide request is only a fast path; these server-side deadlines are
+# the fallback when that request is lost or the browser crashes.
+BROWSER_SESSION_TIMEOUT = 90.0
+BROWSER_CLOSE_GRACE = 5.0
+BROWSER_MONITOR_INTERVAL = 1.0
 
 
 def _program_dir() -> Path:
@@ -73,7 +82,13 @@ def _server_dict(server: Server) -> Dict[str, Any]:
 class WebState:
     """Thread-safe state shared by the HTTP handler and worker threads."""
 
-    def __init__(self, base_dir: Optional[Path] = None, settings_path: Optional[Path] = None):
+    def __init__(
+        self,
+        base_dir: Optional[Path] = None,
+        settings_path: Optional[Path] = None,
+        session_timeout: float = BROWSER_SESSION_TIMEOUT,
+        close_grace: float = BROWSER_CLOSE_GRACE,
+    ):
         # Keep test and portable installations isolated.  In the normal
         # launcher the saved lists stay next to My-Proxy.py, while settings,
         # Xray and browser profiles remain in the user data directory.
@@ -88,6 +103,22 @@ class WebState:
         self.settings: Settings = self.store.settings
         self.lock = threading.RLock()
         self.current: Optional[ProxyConnection] = None
+        # API-only users keep the original behavior until a browser page opts
+        # into a named session.  Each tab has its own record; closing one tab
+        # must not be able to close a newer tab's session or tunnel.
+        self.browser_session_active = True
+        self.browser_session_id = ""
+        self.browser_sessions: Dict[str, Dict[str, Any]] = {}
+        self._browser_tracking = False
+        self.session_timeout = max(0.1, float(session_timeout))
+        self.close_grace = max(0.0, float(close_grace))
+        self.lifecycle_interval = BROWSER_MONITOR_INTERVAL
+        self._lifecycle_enabled = False
+        self._lifecycle_stop = threading.Event()
+        self._lifecycle_wakeup = threading.Event()
+        self._lifecycle_thread: Optional[threading.Thread] = None
+        self._shutdown_callback: Optional[Callable[[], None]] = None
+        self._shutdown_requested = False
         self.logs = deque(maxlen=600)
         self.jobs: Dict[str, Dict[str, Any]] = {}
         xray_dir = self.base_dir / "xray" if base_dir is not None else app_data_dir() / "xray"
@@ -112,6 +143,196 @@ class WebState:
             self.current = None
             current.close()
             self.log("The active tunnel stopped; connection state was cleared.")
+
+    def _sync_browser_session_locked(self) -> None:
+        """Update the compatibility fields from the per-tab session map."""
+        if not self._browser_tracking:
+            # Before the first page opens, API-only callers retain the old
+            # behavior and can use the web API without a browser session.
+            self.browser_session_active = True
+            self.browser_session_id = ""
+            return
+        active = next(
+            (identifier for identifier, session in self.browser_sessions.items()
+             if session["status"] == "active"),
+            "",
+        )
+        self.browser_session_active = bool(active)
+        self.browser_session_id = active
+
+    def open_session(self, session_id: str) -> str:
+        identifier = str(session_id or "").strip()
+        if not identifier:
+            identifier = uuid.uuid4().hex
+        if len(identifier) > 128:
+            raise ValueError("Browser session id is too long.")
+        with self.lock:
+            if self._shutdown_requested:
+                raise EngineError("The application server is closing; restart it and reopen the page.")
+            self._browser_tracking = True
+            self.browser_sessions[identifier] = {
+                "status": "active",
+                "last_seen": time.monotonic(),
+                "close_at": None,
+            }
+            # Closed records are only needed while a graceful close is being
+            # resolved.  Do not let repeated reloads grow this map forever.
+            for old_id, old in list(self.browser_sessions.items()):
+                if old["status"] == "closed":
+                    del self.browser_sessions[old_id]
+            self._sync_browser_session_locked()
+        self._lifecycle_wakeup.set()
+        self.log("Browser session opened.")
+        return identifier
+
+    def heartbeat_session(self, session_id: str) -> bool:
+        """Refresh a page's liveness without relying on an unload event."""
+        identifier = str(session_id or "").strip()
+        with self.lock:
+            if not identifier or self._shutdown_requested:
+                return False
+            session = self.browser_sessions.get(identifier)
+            if session is None:
+                return False
+            # A heartbeat can also cancel a graceful close if navigation was
+            # canceled or the page was restored from the browser cache.
+            session.update({"status": "active", "last_seen": time.monotonic(), "close_at": None})
+            self._browser_tracking = True
+            self._sync_browser_session_locked()
+        self._lifecycle_wakeup.set()
+        return True
+
+    def session_is_active(self, session_id: str) -> bool:
+        identifier = str(session_id or "").strip()
+        with self.lock:
+            if not identifier:
+                return self.browser_session_active
+            session = self.browser_sessions.get(identifier)
+            return bool(session and session["status"] == "active")
+
+    def close_session(self, session_id: str, graceful: bool = False) -> bool:
+        """Close one tab, then stop the app when the last tab is gone.
+
+        ``graceful`` is used by ``pagehide`` so a reload can open a replacement
+        session during the grace period without losing the tunnel.  The normal
+        API path remains immediate for compatibility with API-only callers.
+        """
+        identifier = str(session_id or "").strip()
+        with self.lock:
+            session = self.browser_sessions.get(identifier)
+            if not identifier or session is None:
+                return False
+            now = time.monotonic()
+            session.update({
+                "status": "closing",
+                "last_seen": now,
+                "close_at": now + (self.close_grace if graceful else 0.0),
+            })
+            active = any(item["status"] == "active" for item in self.browser_sessions.values())
+            self._sync_browser_session_locked()
+            should_disconnect = not active and (not self._lifecycle_enabled or not graceful)
+            if not self._lifecycle_enabled:
+                # There is no monitor in API-only/embedded use.  Forget the
+                # closed record immediately; stale close requests are no-ops.
+                self.browser_sessions.pop(identifier, None)
+                self._sync_browser_session_locked()
+        self._lifecycle_wakeup.set()
+        if should_disconnect:
+            self.disconnect()
+        if should_disconnect:
+            self.log("Browser page closed; active tunnel stopped.")
+        else:
+            self.log("Browser page closed; waiting for the last active page.")
+        return True
+
+    def start_lifecycle(self, callback: Callable[[], None]) -> None:
+        """Start the server-side fallback that handles lost close events."""
+        with self.lock:
+            self._shutdown_callback = callback
+            if self._lifecycle_enabled:
+                return
+            self._lifecycle_enabled = True
+            self._lifecycle_stop.clear()
+            self._lifecycle_wakeup.clear()
+        thread = threading.Thread(target=self._lifecycle_loop, name="arena-browser-lifecycle", daemon=True)
+        self._lifecycle_thread = thread
+        thread.start()
+
+    def stop_lifecycle(self) -> None:
+        with self.lock:
+            self._lifecycle_enabled = False
+            self._lifecycle_stop.set()
+        self._lifecycle_wakeup.set()
+        thread = self._lifecycle_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=3)
+
+    def _lifecycle_loop(self) -> None:
+        while not self._lifecycle_stop.is_set():
+            try:
+                self._expire_browser_sessions()
+            except Exception as exc:  # keep the fallback alive after a bad callback/state
+                self.log("Browser lifecycle error: %s" % exc)
+            self._lifecycle_wakeup.wait(self.lifecycle_interval)
+            self._lifecycle_wakeup.clear()
+
+    def _expire_browser_sessions(self) -> None:
+        """Expire silent pages and request shutdown after the last one closes.
+
+        The callback is invoked outside the state lock.  Once shutdown has
+        been committed, a new page cannot resurrect a server that is already
+        stopping; before that commit, a reload simply cancels the close.
+        """
+        now = time.monotonic()
+        callback: Optional[Callable[[], None]] = None
+        with self.lock:
+            if not self._browser_tracking or self._shutdown_requested:
+                return
+            has_closed = False
+            for session in self.browser_sessions.values():
+                status = session["status"]
+                if status == "active" and now - session["last_seen"] >= self.session_timeout:
+                    session["status"] = "closing"
+                    session["close_at"] = now + self.close_grace
+                    status = "closing"
+                if status == "closed":
+                    has_closed = True
+                elif status == "closing":
+                    close_at = session["close_at"]
+                    if close_at is None or now >= close_at:
+                        session["status"] = "closed"
+                        has_closed = True
+            active = any(session["status"] == "active" for session in self.browser_sessions.values())
+            pending = any(
+                session["status"] == "closing"
+                and session["close_at"] is not None
+                and now < session["close_at"]
+                for session in self.browser_sessions.values()
+            )
+            if active or pending:
+                self._sync_browser_session_locked()
+                self.browser_sessions = {
+                    identifier: session for identifier, session in self.browser_sessions.items()
+                    if session["status"] != "closed"
+                }
+                return
+            if not has_closed:
+                self._sync_browser_session_locked()
+                return
+            self._shutdown_requested = True
+            self.browser_session_active = False
+            self.browser_session_id = ""
+            callback = self._shutdown_callback
+
+        try:
+            self.disconnect()
+        finally:
+            self.log("Last browser page closed; stopping the application server and tunnel.")
+            if callback is not None:
+                try:
+                    callback()
+                except Exception as exc:
+                    self.log("Could not request application shutdown: %s" % exc)
 
     def _job(self, kind: str, message: str) -> str:
         identifier = uuid.uuid4().hex
@@ -242,6 +463,50 @@ class WebState:
 
         return self._start("import", "Downloading list…", work)
 
+    def discover(self) -> str:
+        """Find supported servers from the legacy fresh-list sources."""
+        with self.lock:
+            if self._browser_tracking and not self.browser_session_active:
+                raise EngineError("The browser page is closed; reload the page before searching.")
+            if any(job["kind"] == "discover" and job["status"] == "running" for job in self.jobs.values()):
+                raise EngineError("A server search is already running.")
+
+        def work(job_id: str) -> str:
+            def progress(completed: int, total: int) -> None:
+                self._set_job(job_id, "running", "Downloaded %d of %d lists…" % (completed, total))
+
+            result = discover_servers(progress=progress)
+            if not self.browser_session_active:
+                raise EngineError("The browser page was closed; discovery was stopped.")
+            if not result.servers:
+                detail = "; ".join(result.errors[:3]) or "No supported servers were found in the lists."
+                raise ValueError(detail)
+            with self.lock:
+                existing = set(self.store.servers)
+                for server in result.servers:
+                    self.store.add_server(server, save=False)
+                self.store.save()
+                added = sum(1 for server in result.servers if server.url not in existing)
+                warnings = []
+                if result.errors:
+                    warnings.append("%d list(s) could not be downloaded" % len(result.errors))
+                if result.skipped:
+                    warnings.append("%d unsupported or invalid entr%s skipped" % (
+                        result.skipped, "y" if result.skipped == 1 else "ies"
+                    ))
+                if result.truncated:
+                    warnings.append("the result was limited to %d servers" % len(result.servers))
+                if warnings:
+                    job = self.jobs.get(job_id)
+                    if job is not None:
+                        job["warning"] = "; ".join(warnings)
+                self.log("Discovered %d server(s); %d new; %d list error(s)." % (
+                    len(result.servers), added, len(result.errors)
+                ))
+                return "%d server(s) discovered; %d new." % (len(result.servers), added)
+
+        return self._start("discover", "Searching for servers…", work)
+
     def remove(self, identifier: str) -> None:
         with self.lock:
             server = self._find(identifier)
@@ -322,9 +587,13 @@ class WebState:
 
         return self._start("test", "Testing %d server(s)…" % len(servers), work)
 
-    def connect(self, identifier: str, open_browser: Optional[bool] = None) -> str:
+    def connect(self, identifier: str, open_browser: Optional[bool] = None, session_id: str = "") -> str:
         with self.lock:
             self._prune_current()
+            if not self.browser_session_active:
+                raise EngineError("The browser page is closed; reload the page before connecting.")
+            if session_id and not self.session_is_active(session_id):
+                raise EngineError("This browser session is no longer active.")
             server = self._find(identifier)
             if server is None:
                 raise ValueError("Server not found.")
@@ -332,6 +601,9 @@ class WebState:
         def work(_job_id: str) -> str:
             connection = connect_server(server, self.settings, self.xray)
             with self.lock:
+                if not self.browser_session_active or (session_id and not self.session_is_active(session_id)):
+                    connection.close()
+                    raise EngineError("The browser page was closed before the connection finished.")
                 if self.current is not None and self.current is not connection:
                     self.current.close()
                 self.current = connection
@@ -398,6 +670,7 @@ class WebState:
             raise EngineError("The legacy version is a Windows BAT file: %s" % legacy)
 
     def close(self) -> None:
+        self.stop_lifecycle()
         self.disconnect()
 
 
@@ -485,7 +758,19 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         try:
             data = self._read_json()
-            if path == "/api/servers/add":
+            if path == "/api/session/open":
+                self._json({"ok": True, "session_id": self.state.open_session(str(data.get("session_id", "")))})
+            elif path == "/api/session/heartbeat":
+                active = self.state.heartbeat_session(str(data.get("session_id", "")))
+                self._json({"ok": True, "active": active})
+            elif path == "/api/session/close":
+                closed = self.state.close_session(
+                    str(data.get("session_id", "")), graceful=_bool(data.get("graceful", False))
+                )
+                self._json({"ok": True, "closed": closed})
+            elif path == "/api/servers/discover":
+                self._json({"job": self.state.discover()})
+            elif path == "/api/servers/add":
                 self._json(self.state.add_text(str(data.get("text", "")), _bool(data.get("own", False))))
             elif path == "/api/servers/import":
                 self._json({"job": self.state.import_url(str(data.get("url", "")).strip())})
@@ -499,7 +784,8 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             elif path == "/api/connect":
                 requested_browser = data.get("open_browser")
                 open_browser = None if requested_browser is None else _bool(requested_browser)
-                self._json({"job": self.state.connect(str(data.get("id", "")), open_browser)})
+                session_id = str(data.get("session_id", "") or "")
+                self._json({"job": self.state.connect(str(data.get("id", "")), open_browser, session_id)})
             elif path == "/api/disconnect":
                 self.state.disconnect()
                 self._json({"ok": True, "state": self.state.snapshot()})
@@ -543,6 +829,9 @@ class WebRequestHandler(BaseHTTPRequestHandler):
             ".html": "text/html; charset=utf-8",
             ".css": "text/css; charset=utf-8",
             ".js": "application/javascript; charset=utf-8",
+            ".woff2": "font/woff2",
+            ".ttf": "font/ttf",
+            ".txt": "text/plain; charset=utf-8",
             ".svg": "image/svg+xml",
             ".png": "image/png",
             ".ico": "image/x-icon",
@@ -551,25 +840,75 @@ class WebRequestHandler(BaseHTTPRequestHandler):
 
 
 class WebApplication:
-    def __init__(self, host: str = "127.0.0.1", port: int = 0, base_dir: Optional[Path] = None):
-        self.state = WebState(base_dir=base_dir)
+    def __init__(
+        self,
+        host: str = "127.0.0.1",
+        port: int = 0,
+        base_dir: Optional[Path] = None,
+        browser_lifecycle: bool = False,
+        session_timeout: float = BROWSER_SESSION_TIMEOUT,
+        close_grace: float = BROWSER_CLOSE_GRACE,
+    ):
+        self.state = WebState(
+            base_dir=base_dir,
+            session_timeout=session_timeout,
+            close_grace=close_grace,
+        )
         self.httpd = ThreadingHTTPServer((host, port), WebRequestHandler)
         self.httpd.daemon_threads = True
         self.httpd.state = self.state  # type: ignore[attr-defined]
         self.host = host
         self.port = int(self.httpd.server_address[1])
+        self._serving = threading.Event()
+        self._stop_request_lock = threading.Lock()
+        self._server_close_lock = threading.Lock()
+        self._stop_requested = False
+        self._server_closed = False
+        self._stop_thread: Optional[threading.Thread] = None
+        # Embedders and API-only tests can opt out.  The normal My-Proxy.py
+        # launcher enables it so closing the last page stops the whole app.
+        if browser_lifecycle:
+            self.state.start_lifecycle(self.request_stop)
 
     @property
     def local_url(self) -> str:
         return "http://127.0.0.1:%d" % self.port
 
     def serve_forever(self) -> None:
-        self.httpd.serve_forever()
+        self._serving.set()
+        try:
+            self.httpd.serve_forever()
+        finally:
+            self._serving.clear()
+
+    def request_stop(self) -> None:
+        """Request an idempotent shutdown from the lifecycle thread."""
+        with self._stop_request_lock:
+            if self._stop_requested:
+                return
+            self._stop_requested = True
+            thread = threading.Thread(target=self._stop_http, name="arena-http-shutdown", daemon=True)
+            self._stop_thread = thread
+        # HTTPServer.shutdown() must not be called by the serve_forever thread.
+        thread.start()
+
+    def _stop_http(self) -> None:
+        with self._server_close_lock:
+            if self._server_closed:
+                return
+            try:
+                if self._serving.is_set():
+                    self.httpd.shutdown()
+            finally:
+                self.httpd.server_close()
+                self._server_closed = True
 
     def close(self) -> None:
         self.state.close()
-        self.httpd.shutdown()
-        self.httpd.server_close()
+        self.request_stop()
+        thread = self._stop_thread
+        if thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=5)
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -577,13 +916,34 @@ def main(argv: Optional[List[str]] = None) -> int:
     parser.add_argument("--host", default="127.0.0.1", help="listen address (default: loopback)")
     parser.add_argument("--port", type=int, default=0, help="listen port (default: automatic)")
     parser.add_argument("--no-browser", action="store_true", help="do not open the local browser window")
+    parser.add_argument("--no-discover", action="store_true", help="do not automatically search public lists at startup")
+    parser.add_argument(
+        "--no-browser-lifecycle",
+        action="store_true",
+        help="keep the HTTP server running after the last browser page closes (for previews/API use)",
+    )
     parser.add_argument("--data-dir", type=Path, default=None, help="server list directory")
     args = parser.parse_args(argv)
-    app = WebApplication(args.host, args.port, args.data_dir)
+    app = WebApplication(
+        args.host,
+        args.port,
+        args.data_dir,
+        browser_lifecycle=not args.no_browser_lifecycle,
+    )
     print("Arena Proxy is running at %s" % app.local_url, flush=True)
-    print("Press Ctrl+C to stop. The browser uses only this local tunnel.", flush=True)
+    print("Press Ctrl+C to stop. Closing the last browser page stops the server and tunnel.", flush=True)
     if not args.no_browser:
         threading.Timer(0.4, lambda: webbrowser.open(app.local_url)).start()
+    if not args.no_discover and app.state.settings.auto_discover:
+        def start_discovery() -> None:
+            try:
+                app.state.discover()
+            except Exception as exc:
+                app.state.log("Automatic discovery could not start: %s" % exc)
+
+        timer = threading.Timer(1.0, start_discovery)
+        timer.daemon = True
+        timer.start()
     try:
         app.serve_forever()
     except KeyboardInterrupt:

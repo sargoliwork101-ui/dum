@@ -90,6 +90,7 @@ class Settings:
     browser: str = "auto"
     xray_path: str = ""
     auto_connect: bool = False
+    auto_discover: bool = True
     scan_v2ray: bool = True
     scan_classic: bool = True
 
@@ -106,7 +107,7 @@ class Settings:
             self.workers = max(1, min(8, int(self.workers)))
         except (TypeError, ValueError):
             self.workers = 3
-        for key in ("auto_connect", "scan_v2ray", "scan_classic"):
+        for key in ("auto_connect", "auto_discover", "scan_v2ray", "scan_classic"):
             value = getattr(self, key)
             if not isinstance(value, bool):
                 setattr(self, key, value is True or str(value).lower() in {"1", "true", "yes", "on"})

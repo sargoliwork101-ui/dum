@@ -69,6 +69,7 @@
       <div class="actions home-quick-actions" aria-label="اقدام‌های سریع">
         <button type="button" class="button primary" data-action="add">＋ افزودن لینک</button>
         <button type="button" class="button secondary" data-action="import">ایمپورت از URL</button>
+        <button type="button" class="button secondary" data-action="discover">جستجوی خودکار سرورها</button>
         <button type="button" class="button secondary" data-view="servers">مشاهدهٔ همهٔ سرورها</button>
       </div>
 
@@ -83,8 +84,8 @@
 
     <section id="view-servers" class="view" hidden>
       <div class="page-heading">
-        <div><span class="eyebrow">کتابخانه سرورها</span><h1>سرورهای شما</h1><p>لینک‌ها را اضافه کنید و وضعیت هر کدام را یکجا ببینید.</p></div>
-        <div class="actions"><button type="button" id="add-button" class="button primary">＋ افزودن سرور</button><button type="button" id="import-button" class="button secondary">ایمپورت از URL</button></div>
+        <div><span class="eyebrow">کتابخانه سرورها</span><h1>سرورهای شما</h1><p>لینک‌ها را اضافه کنید، یا جستجوی خودکار را اجرا کنید؛ فقط موارد سازگار اضافه می‌شوند. برای سنجش اتصال، «تست همه» را بزنید.</p></div>
+        <div class="actions"><button type="button" id="discover-button" class="button primary">جستجوی خودکار سرورها</button><button type="button" id="add-button" class="button secondary">＋ افزودن سرور</button><button type="button" id="import-button" class="button secondary">ایمپورت از URL</button></div>
       </div>
       <div class="card list-card">
         <div class="toolbar">
@@ -110,9 +111,11 @@
         </div>
         <div class="checkbox-grid">
           <label class="check-field"><input id="setting-auto" type="checkbox"><span>بعد از اتصال، مرورگر باز شود</span></label>
+          <label class="check-field"><input id="setting-discover" type="checkbox"><span>جستجوی خودکار سرورها هنگام شروع</span></label>
           <label class="check-field"><input id="setting-scan-v2ray" type="checkbox"><span>اولویت با سرورهای Xray</span></label>
           <label class="check-field"><input id="setting-scan-classic" type="checkbox"><span>شامل HTTP و SOCKS در تست همه</span></label>
         </div>
+        <p class="field-hint">بستن آخرین تب برنامه، سرور محلی و تونل فعال را هم می‌بندد.</p>
         <div class="form-actions"><button type="submit" class="button primary">ذخیره تنظیمات</button><button type="button" id="data-folder-button" class="button secondary">باز کردن پوشهٔ داده</button><button type="button" id="legacy-button" class="button secondary">نسخهٔ قدیمی BAT</button></div>
       </form>
       <div class="card notice-card"><strong>یادآوری امنیتی</strong><p>پروکسی‌های عمومی خصوصی نیستند. فقط برای سایت موردنظر استفاده کنید و اطلاعات بانکی یا رمزهای مهم را از طریق آن‌ها وارد نکنید.</p></div>
