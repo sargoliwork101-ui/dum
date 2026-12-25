@@ -28,8 +28,8 @@ $ps = "$PSHOME\powershell.exe"
 $chrome = [string](Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe').'(default)'
 $app = Join-Path $out 'app'
 New-Item -ItemType Directory -Force -Path $app | Out-Null
-Copy-Item "$ws\Arena-Chrome-Proxy.bat" $app
-$env:ARENA_SELF = "$app\Arena-Chrome-Proxy.bat"
+Copy-Item "$ws\My-Proxy-v8.7.bat" $app
+$env:ARENA_SELF = "$app\My-Proxy-v8.7.bat"
 $work = Join-Path $env:LOCALAPPDATA 'ArenaProxyChrome'
 New-Item -ItemType Directory -Force -Path "$work\gui" | Out-Null
 # the version before this change

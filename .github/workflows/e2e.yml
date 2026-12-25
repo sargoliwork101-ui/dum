@@ -7,7 +7,7 @@ on:
     paths:
       - '.github/workflows/e2e.yml'
       - '.ci/**'
-      - 'Arena-Chrome-Proxy.bat'
+      - 'My-Proxy-v8.7.bat'
 permissions:
   contents: write   # only to upload the logs as unreferenced git blobs
 concurrency:
@@ -30,7 +30,7 @@ jobs:
             [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$t, [ref]$e)
             foreach ($x in $e) { Write-Host "::error::$($f.Name):$($x.Extent.StartLineNumber): $($x.Message)"; $bad++ }
           }
-          $b = [IO.File]::ReadAllText("$env:GITHUB_WORKSPACE\Arena-Chrome-Proxy.bat")
+          $b = [IO.File]::ReadAllText("$env:GITHUB_WORKSPACE\My-Proxy-v8.7.bat")
           $m = '#' * 3 + 'PSCODE' + '#' * 3
           $t = $null; $e = $null
           [void][System.Management.Automation.Language.Parser]::ParseInput($b.Substring($b.IndexOf($m) + $m.Length), [ref]$t, [ref]$e)
