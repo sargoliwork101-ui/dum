@@ -11,6 +11,7 @@ import argparse
 import json
 import os
 import subprocess
+import sys
 import threading
 import uuid
 import webbrowser
@@ -42,9 +43,9 @@ def _program_dir() -> Path:
     candidate = Path(__file__).resolve().parent.parent
     try:
         candidate.mkdir(parents=True, exist_ok=True)
-        probe = candidate / ".arena-write-test"
-        probe.write_text("ok", encoding="ascii")
-        probe.unlink()
+        # Avoid leaving a probe file in the project just to detect writability.
+        if not os.access(candidate, os.W_OK):
+            return app_data_dir()
         return candidate
     except OSError:
         return app_data_dir()
@@ -73,15 +74,23 @@ class WebState:
     """Thread-safe state shared by the HTTP handler and worker threads."""
 
     def __init__(self, base_dir: Optional[Path] = None, settings_path: Optional[Path] = None):
-        if settings_path is None and base_dir is not None:
-            settings_path = Path(base_dir) / "settings.json"
-        self.store = ServerStore(base_dir or _program_dir(), settings_path)
+        # Keep test and portable installations isolated.  In the normal
+        # launcher the saved lists stay next to My-Proxy.py, while settings,
+        # Xray and browser profiles remain in the user data directory.
+        self.base_dir = Path(base_dir) if base_dir is not None else _program_dir()
+        if settings_path is None:
+            settings_path = (
+                self.base_dir / "settings.json"
+                if base_dir is not None
+                else app_data_dir() / "settings.json"
+            )
+        self.store = ServerStore(self.base_dir, settings_path)
         self.settings: Settings = self.store.settings
         self.lock = threading.RLock()
         self.current: Optional[ProxyConnection] = None
         self.logs = deque(maxlen=600)
         self.jobs: Dict[str, Dict[str, Any]] = {}
-        xray_dir = (Path(base_dir) / "xray") if base_dir is not None else (app_data_dir() / "xray")
+        xray_dir = self.base_dir / "xray" if base_dir is not None else app_data_dir() / "xray"
         self.xray = XrayManager(xray_dir, self.settings, self.log)
         self.log("Arena Proxy Python is ready.")
 
@@ -95,6 +104,14 @@ class WebState:
             if server.id == identifier or server.url == identifier:
                 return server
         return None
+
+    def _prune_current(self) -> None:
+        """Do not leave a dead Xray/classic tunnel looking connected."""
+        current = self.current
+        if current is not None and not getattr(current, "is_alive", True):
+            self.current = None
+            current.close()
+            self.log("The active tunnel stopped; connection state was cleared.")
 
     def _job(self, kind: str, message: str) -> str:
         identifier = uuid.uuid4().hex
@@ -132,6 +149,7 @@ class WebState:
 
     def snapshot(self) -> Dict[str, Any]:
         with self.lock:
+            self._prune_current()
             servers = [_server_dict(server) for server in self.store.all()]
             current = None
             if self.current is not None:
@@ -141,6 +159,8 @@ class WebState:
                     "proxy_url": self.current.proxy_url,
                 }
             jobs = [dict(job) for job in self.jobs.values()]
+            working_pings = [server["ping"] for server in servers if server["ping"] is not None]
+            engine_ready = bool(self.xray._exe and self.xray._exe.is_file())
             return {
                 "servers": servers,
                 "current": current,
@@ -148,17 +168,54 @@ class WebState:
                 "browsers": sorted({browser.name for browser in find_browsers()}),
                 "logs": list(self.logs)[-250:],
                 "jobs": jobs,
+                "engine": {"ready": engine_ready, "status": "ready" if engine_ready else "on-demand"},
                 "counts": {
                     "total": len(servers),
-                    "working": sum(1 for server in servers if server["ping"] is not None),
+                    "working": len(working_pings),
+                    "last_ping": min(working_pings) if working_pings else None,
                 },
             }
 
     def add_text(self, text: str, own: bool = False) -> Dict[str, Any]:
         with self.lock:
-            added, errors = self.store.add_text(text, own=bool(own))
+            added, errors = self.store.add_text(text, own=_bool(own))
             self.log("Added %d link(s); %d invalid." % (len(added), len(errors)))
-            return {"added": len(added), "errors": errors, "state": self.snapshot()}
+            return {
+                "added": len(added),
+                "ids": [server.id for server in added],
+                "errors": errors,
+                "state": self.snapshot(),
+            }
+
+    def refresh(self) -> Dict[str, Any]:
+        """Reload saved lists and settings after an external file change."""
+        with self.lock:
+            self.store.load()
+            self.store.load_settings()
+            self.settings = self.store.settings
+            self.xray.settings = self.settings
+            self.log("Saved server list and settings reloaded.")
+            return self.snapshot()
+
+    def open_data_folder(self) -> str:
+        """Open the folder containing the saved lists, without a shell."""
+        path = self.store.base_dir
+        path.mkdir(parents=True, exist_ok=True)
+        if os.name == "nt":
+            command = ["explorer.exe", str(path)]
+        elif sys.platform == "darwin":
+            command = ["open", str(path)]
+        else:
+            command = ["xdg-open", str(path)]
+        kwargs: Dict[str, Any] = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
+        if os.name == "nt":
+            kwargs["creationflags"] = subprocess.CREATE_NO_WINDOW
+        try:
+            subprocess.Popen(command, **kwargs)  # type: ignore[arg-type]
+        except OSError as exc:
+            raise EngineError("Could not open the data folder: %s" % exc) from exc
+        self.log("Opened data folder: %s" % path)
+        return str(path)
 
     def import_url(self, url: str) -> str:
         if not url.startswith(("http://", "https://")):
@@ -172,6 +229,15 @@ class WebState:
             with self.lock:
                 added, errors = self.store.add_text(raw.decode("utf-8", "replace"))
                 self.log("Imported %d link(s); skipped %d invalid." % (len(added), len(errors)))
+                if not added:
+                    detail = "; ".join(errors) or "No supported links were found in the downloaded list."
+                    raise ValueError(detail)
+                if errors:
+                    job = self.jobs.get(identifier)
+                    if job is not None:
+                        job["warning"] = "%d invalid list entr%s skipped." % (
+                            len(errors), "y" if len(errors) == 1 else "ies"
+                        )
             return "%d server(s) imported; %d skipped." % (len(added), len(errors))
 
         return self._start("import", "Downloading list…", work)
@@ -197,6 +263,16 @@ class WebState:
             self.store.save_settings()
             self.xray.settings = self.settings
             self.log("Settings saved.")
+
+    def check_xray(self, path: str) -> str:
+        """Validate a user-supplied executable path without starting a tunnel."""
+        candidate = Path(str(path or "")).expanduser()
+        if not candidate.is_file():
+            raise EngineError("The Xray executable was not found at this path.")
+        if not self.xray._version_ok(candidate):
+            raise EngineError("The file at this path could not be run as Xray.")
+        self.log("Xray executable path checked: %s" % candidate)
+        return str(candidate)
 
     def _apply_result(self, server: Server, result: TestResult) -> None:
         with self.lock:
@@ -246,8 +322,9 @@ class WebState:
 
         return self._start("test", "Testing %d server(s)…" % len(servers), work)
 
-    def connect(self, identifier: str, open_browser: bool = False) -> str:
+    def connect(self, identifier: str, open_browser: Optional[bool] = None) -> str:
         with self.lock:
+            self._prune_current()
             server = self._find(identifier)
             if server is None:
                 raise ValueError("Server not found.")
@@ -259,14 +336,31 @@ class WebState:
                     self.current.close()
                 self.current = connection
                 self.log("Connected: %s at %s" % (server.name, connection.proxy_url))
-            if open_browser:
-                self.open_browser()
-            return "%s connected at %s" % (server.name, connection.proxy_url)
+            # Match the desktop program: an explicit browser request opens the
+            # browser, and the saved auto-connect option does the same even
+            # when the request did not ask for it explicitly.  A browser
+            # failure must not discard an otherwise working tunnel.
+            browser_error = ""
+            if self.settings.auto_connect or bool(open_browser):
+                try:
+                    self.open_browser()
+                except (EngineError, OSError, ValueError) as exc:
+                    browser_error = str(exc)
+                    self.log("Browser error after connection: %s" % exc)
+                    with self.lock:
+                        job = self.jobs.get(_job_id)
+                        if job is not None:
+                            job["warning"] = browser_error
+            message = "%s connected at %s" % (server.name, connection.proxy_url)
+            if browser_error:
+                message += " (browser warning: %s)" % browser_error
+            return message
 
         return self._start("connect", "Connecting to %s…" % server.display_address, work)
 
     def open_browser(self) -> None:
         with self.lock:
+            self._prune_current()
             if self.current is None:
                 raise EngineError("Connect a server first.")
             connection = self.current
@@ -289,6 +383,10 @@ class WebState:
     def clear_logs(self) -> None:
         with self.lock:
             self.logs.clear()
+
+    def logs_text(self) -> str:
+        with self.lock:
+            return "\n".join(self.logs)
 
     def open_legacy(self) -> None:
         legacy = _program_dir() / "My-Proxy-v8.8.bat"
@@ -314,12 +412,20 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         # The in-app activity log is more useful than a noisy console.
         return
 
-    def _send(self, status: int, body: bytes, content_type: str = "application/json; charset=utf-8") -> None:
+    def _send(
+        self,
+        status: int,
+        body: bytes,
+        content_type: str = "application/json; charset=utf-8",
+        extra_headers: Optional[Dict[str, str]] = None,
+    ) -> None:
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        for key, value in (extra_headers or {}).items():
+            self.send_header(key, value)
         self.end_headers()
         self.wfile.write(body)
 
@@ -346,6 +452,14 @@ class WebRequestHandler(BaseHTTPRequestHandler):
         try:
             if path == "/api/health":
                 self._json({"ok": True})
+            elif path == "/api/logs/export":
+                body = (self.state.logs_text() + "\n").encode("utf-8")
+                self._send(
+                    200,
+                    body,
+                    "text/plain; charset=utf-8",
+                    {"Content-Disposition": 'attachment; filename="arena-proxy.log"'},
+                )
             elif path == "/api/state":
                 self._json(self.state.snapshot())
             elif path.startswith("/api/jobs/"):
@@ -375,19 +489,28 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 self._json(self.state.add_text(str(data.get("text", "")), _bool(data.get("own", False))))
             elif path == "/api/servers/import":
                 self._json({"job": self.state.import_url(str(data.get("url", "")).strip())})
+            elif path == "/api/servers/refresh":
+                self._json({"ok": True, "state": self.state.refresh()})
             elif path == "/api/servers/remove":
                 self.state.remove(str(data.get("id", "")))
                 self._json({"ok": True, "state": self.state.snapshot()})
             elif path == "/api/servers/test":
                 self._json({"job": self.state.test(data.get("id"), _bool(data.get("all", False)))})
             elif path == "/api/connect":
-                self._json({"job": self.state.connect(str(data.get("id", "")), _bool(data.get("open_browser", False)))})
+                requested_browser = data.get("open_browser")
+                open_browser = None if requested_browser is None else _bool(requested_browser)
+                self._json({"job": self.state.connect(str(data.get("id", "")), open_browser)})
             elif path == "/api/disconnect":
                 self.state.disconnect()
                 self._json({"ok": True, "state": self.state.snapshot()})
             elif path == "/api/browser":
                 self.state.open_browser()
                 self._json({"ok": True})
+            elif path == "/api/data-folder":
+                self._json({"ok": True, "path": self.state.open_data_folder()})
+            elif path == "/api/xray/check":
+                checked = self.state.check_xray(str(data.get("path", "")))
+                self._json({"ok": True, "path": checked, "message": "Xray executable is ready."})
             elif path == "/api/settings":
                 self.state.update_settings(data)
                 self._json({"ok": True, "state": self.state.snapshot()})

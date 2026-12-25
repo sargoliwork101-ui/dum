@@ -1,6 +1,6 @@
 # Arena Proxy — Python 9.0
 
-`My-Proxy.py` now starts a simple, Persian (RTL), responsive web interface with
+`My-Proxy.py` now starts a dark, Persian (RTL), responsive web interface with
 a Python backend. The earlier Tkinter interface is still available as
 `python -m arena_proxy.gui`, and `My-Proxy-v8.8.bat` remains the legacy Windows
 version with its advanced location and browser-verification tools.
@@ -25,9 +25,15 @@ web dependency is required.
 
 ## What the Python version does
 
-- Responsive Persian interface with large buttons, server search/filter,
-  connection status, settings and an activity log.
+- Dark, responsive Persian (RTL) interface with large buttons, server
+  search/filter, connection status, dashboard metrics, settings and an activity log.
+- Add links by pasting them or choosing a local text/base64 file; import a list
+  from an HTTP(S) URL. Refresh reloads saved lists and settings from disk.
 - Background tests and Xray jobs with visible progress and error notifications.
+- Save/download the activity log, open the saved-data folder, and validate an
+  Xray executable path from Settings. The browser file picker is used for text
+  lists; executable paths are entered manually because browsers cannot read an
+  arbitrary local file path.
 - Loopback-only SOCKS5 tunnels for classic HTTP/SOCKS5 proxies.
 - Whitelist-based parsing of common Xray share links, including TLS, REALITY,
   ECH, native uTLS fingerprints, FinalMask fragmentation and Hysteria2

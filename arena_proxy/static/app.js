@@ -4,11 +4,13 @@
   const $ = (id) => document.getElementById(id);
   const state = {
     servers: [], current: null, settings: {}, browsers: [], logs: [], jobs: [],
-    counts: { total: 0, working: 0 },
+    counts: { total: 0, working: 0, last_ping: null },
+    engine: { ready: false, status: 'on-demand' },
   };
   let selectedId = null;
   let currentView = 'home';
   let loading = false;
+  let reloadRequested = false;
   let settingsDirty = false;
   let toastTimer = null;
   let firstSnapshot = true;
@@ -19,6 +21,16 @@
   }[char]));
   const fa = (value) => Number(value || 0).toLocaleString('fa-IR');
   const statusFa = (status) => ({ working: 'سالم', failed: 'ناموفق', unchecked: 'تست نشده' }[status] || 'تست نشده');
+  const runningJobText = (job) => ({
+    connect: 'در حال برقراری اتصال…',
+    test: 'در حال تست اتصال…',
+    import: 'در حال دریافت و بررسی لیست…',
+  }[job.kind] || job.message || 'در حال انجام عملیات…');
+  const doneJobText = (job) => ({
+    connect: 'اتصال با موفقیت برقرار شد.',
+    test: 'تست اتصال انجام شد.',
+    import: 'دریافت و ایمپورت لیست انجام شد.',
+  }[job.kind] || 'عملیات با موفقیت انجام شد.');
 
   async function api(path, options = {}) {
     const response = await fetch(path, {
@@ -117,6 +129,8 @@
     $('header-status-text').textContent = busy ? 'در حال انجام کار' : current ? 'متصل' : 'آماده';
     $('nav-count').textContent = fa(state.counts.total);
     $('working-count').textContent = fa(state.counts.working);
+    $('last-ping').textContent = state.counts.last_ping == null ? '—' : `${fa(state.counts.last_ping)} ms`;
+    $('engine-status').textContent = state.engine && state.engine.ready ? 'آماده' : 'درخواست هنگام نیاز';
 
     if (selected) {
       $('selected-name').textContent = selected.name;
@@ -125,9 +139,10 @@
       $('selected-name').textContent = 'هنوز سروری انتخاب نشده';
       $('selected-address').textContent = '—';
     }
+    const sameCurrent = Boolean(current && selected && current.id === selected.id);
     $('connect-main').disabled = busy || !selected;
     $('test-main').disabled = busy || !selected;
-    $('connect-main').textContent = current && selected && current.id === selected.id ? 'باز کردن مرورگر' : 'اتصال و باز کردن مرورگر';
+    $('connect-main').textContent = sameCurrent ? 'باز کردن مرورگر' : 'اتصال';
     $('test-all').disabled = busy || !state.servers.length;
     $('disconnect-button').disabled = !current || busy;
     $('open-browser-button').disabled = !current || busy;
@@ -150,7 +165,7 @@
     const jobMessage = $('job-message');
     if (running.length) {
       jobMessage.hidden = false;
-      jobMessage.textContent = running[running.length - 1].message || 'در حال انجام عملیات…';
+      jobMessage.textContent = runningJobText(running[running.length - 1]);
     } else {
       jobMessage.hidden = true;
     }
@@ -161,7 +176,7 @@
   }
 
   async function loadState() {
-    if (loading) return;
+    if (loading) { reloadRequested = true; return; }
     loading = true;
     try {
       const data = await api('/api/state');
@@ -176,8 +191,11 @@
         state.jobs.forEach((job) => {
           if (!seenJobs.has(job.id) && job.status !== 'running') {
             seenJobs.add(job.id);
-            if (job.status === 'error') toast(job.message || 'عملیات ناموفق بود.', 'error');
-            else if (job.status === 'done') toast(job.message || 'عملیات انجام شد.', 'success');
+            if (job.status === 'error') toast(job.error || job.message || 'عملیات ناموفق بود.', 'error');
+            else if (job.status === 'done') {
+              const warning = job.warning ? ` ${job.warning}` : '';
+              toast(doneJobText(job) + warning, job.warning ? 'warning' : 'success');
+            }
           }
         });
       }
@@ -187,6 +205,10 @@
       if (!firstSnapshot) toast(error.message, 'error');
     } finally {
       loading = false;
+      if (reloadRequested) {
+        reloadRequested = false;
+        loadState();
+      }
     }
   }
 
@@ -212,16 +234,22 @@
     }
   }
 
-  async function connectSelected(openBrowser = true) {
+  async function connectSelected(openBrowser = false) {
     if (!state.servers.length) { openAddDialog(); return; }
     if (!selectedServer()) selectedId = state.servers[0].id;
     const server = selectedServer();
     if (!server) return;
-    if (state.current && state.current.id === server.id && openBrowser) {
+    if (state.current && state.current.id !== server.id &&
+        !window.confirm('اتصال فعلی قطع و سرور جدید استفاده شود؟')) return;
+    if (state.current && state.current.id === server.id) {
+      // As in the desktop version, pressing Connect on the active server is
+      // the explicit "open browser" action.
       try { await api('/api/browser', { method: 'POST', body: '{}' }); toast('مرورگر با اتصال فعال باز شد.', 'success'); }
       catch (error) { toast(error.message, 'error'); }
       return;
     }
+    // false means "use the saved auto-connect setting"; the backend also
+    // honors auto_connect when this value is false.
     await runJob('/api/connect', { id: server.id, open_browser: openBrowser }, 'در حال اتصال به سرور…');
   }
 
@@ -233,8 +261,14 @@
     await runJob('/api/servers/test', all ? { all: true } : { id: selectedId }, all ? 'تست همهٔ سرورها شروع شد.' : 'تست سرور شروع شد.');
   }
 
-  function openAddDialog() { $('add-dialog').showModal(); setTimeout(() => $('links-input').focus(), 50); }
-  function openImportDialog() { $('import-dialog').showModal(); setTimeout(() => $('import-url').focus(), 50); }
+  function openAddDialog() {
+    if (!$('add-dialog').open) $('add-dialog').showModal();
+    setTimeout(() => $('links-input').focus(), 50);
+  }
+  function openImportDialog() {
+    if (!$('import-dialog').open) $('import-dialog').showModal();
+    setTimeout(() => $('import-url').focus(), 50);
+  }
 
   function bindEvents() {
     document.addEventListener('click', async (event) => {
@@ -248,7 +282,7 @@
         const id = actionButton.dataset.id;
         if (action === 'add') openAddDialog();
         if (action === 'import') openImportDialog();
-        if (action === 'connect') { selectedId = id; await connectSelected(true); }
+        if (action === 'connect') { selectedId = id; await connectSelected(); }
         if (action === 'test') { selectedId = id; await testSelected(false); }
         if (action === 'remove' && id) {
           if (!window.confirm('این سرور از لیست حذف شود؟')) return;
@@ -261,12 +295,34 @@
       if (row) { selectedId = row.dataset.serverId; render(); }
     });
 
-    $('connect-main').addEventListener('click', () => connectSelected(true));
+    $('connect-main').addEventListener('click', () => connectSelected());
     $('test-main').addEventListener('click', () => testSelected(false));
     $('test-all').addEventListener('click', () => testSelected(true));
     $('add-button').addEventListener('click', openAddDialog);
     $('import-button').addEventListener('click', openImportDialog);
-    $('refresh-button').addEventListener('click', async () => { await loadState(); toast('وضعیت به‌روز شد.', 'success'); });
+    $('refresh-button').addEventListener('click', async () => {
+      try {
+        const data = await api('/api/servers/refresh', { method: 'POST', body: '{}' });
+        Object.assign(state, data.state);
+        if (!selectedId || !state.servers.some((server) => server.id === selectedId)) selectedId = state.servers[0]?.id || null;
+        render();
+        toast('لیست سرورها و تنظیمات از دیسک به‌روز شد.', 'success');
+      } catch (error) { toast(error.message, 'error'); }
+    });
+    $('data-folder-button').addEventListener('click', async () => {
+      try {
+        const data = await api('/api/data-folder', { method: 'POST', body: '{}' });
+        toast(`پوشهٔ داده باز شد: ${data.path}`, 'success');
+      } catch (error) { toast(error.message, 'error'); }
+    });
+    $('check-xray').addEventListener('click', async () => {
+      const path = $('setting-xray').value.trim();
+      if (!path) { toast('ابتدا مسیر executable را وارد کنید.', 'error'); return; }
+      try {
+        await api('/api/xray/check', { method: 'POST', body: JSON.stringify({ path }) });
+        toast('مسیر Xray معتبر است.', 'success');
+      } catch (error) { toast(error.message, 'error'); }
+    });
     $('disconnect-button').addEventListener('click', async () => {
       try { await api('/api/disconnect', { method: 'POST', body: '{}' }); await loadState(); toast('اتصال قطع شد.', 'success'); }
       catch (error) { toast(error.message, 'error'); }
@@ -275,8 +331,34 @@
       try { await api('/api/browser', { method: 'POST', body: '{}' }); toast('مرورگر با اتصال فعال باز شد.', 'success'); }
       catch (error) { toast(error.message, 'error'); }
     });
+    $('links-file').addEventListener('change', async (event) => {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      try {
+        if (file.size > 5 * 1024 * 1024) throw new Error('حجم فایل نباید بیشتر از ۵ مگابایت باشد.');
+        const text = await file.text();
+        $('links-input').value = text;
+        toast(`فایل ${file.name} خوانده شد؛ اکنون می‌توانید لینک‌ها را اضافه کنید.`, 'success');
+      } catch (error) { toast(error.message || 'خواندن فایل ممکن نشد.', 'error'); }
+    });
     $('search-input').addEventListener('input', renderServers);
     $('status-filter').addEventListener('change', renderServers);
+    $('save-log').addEventListener('click', async () => {
+      try {
+        const response = await fetch('/api/logs/export');
+        if (!response.ok) throw new Error(`خطای دریافت گزارش (${response.status})`);
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'arena-proxy.log';
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        toast('گزارش دانلود شد.', 'success');
+      } catch (error) { toast(error.message, 'error'); }
+    });
     $('clear-log').addEventListener('click', async () => {
       try { await api('/api/logs/clear', { method: 'POST', body: '{}' }); await loadState(); }
       catch (error) { toast(error.message, 'error'); }
@@ -295,8 +377,13 @@
         $('add-dialog').close();
         $('add-form').reset();
         Object.assign(state, data.state);
+        const addedIds = Array.isArray(data.ids) ? data.ids : [];
+        if (addedIds.length) selectedId = addedIds[0];
+        if (selectedId && !state.servers.some((server) => server.id === selectedId)) selectedId = state.servers[0]?.id || null;
+        if (!state.servers.length) selectedId = null;
         render();
-        if (data.errors.length) toast(`${data.added} لینک اضافه شد؛ ${data.errors.length} لینک نامعتبر بود.`, 'error');
+        if (data.errors.length) toast(`${data.added} لینک اضافه شد؛ ${data.errors.length} لینک نامعتبر بود. ${data.errors[0]}`, 'error');
+        else if (!data.added) toast('لینک معتبر یا پشتیبانی‌شده پیدا نشد.', 'error');
         else toast(`${data.added} سرور با موفقیت اضافه شد.`, 'success');
       } catch (error) { toast(error.message, 'error'); }
       finally { button.disabled = false; }

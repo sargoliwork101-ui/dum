@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7fb">
+  <meta name="theme-color" content="#0b1020">
   <title>آرنا پروکسی | اتصال ساده</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
@@ -30,7 +30,7 @@
         <article class="card hero-card">
           <div class="eyebrow"><span class="eyebrow-dot"></span> کنترل ساده اتصال</div>
           <h1>اتصال، بدون پیچیدگی.</h1>
-          <p class="hero-copy">سرور را انتخاب کنید، نتیجه تست را ببینید و با یک دکمه مرورگر را باز کنید.</p>
+          <p class="hero-copy">سرور را انتخاب کنید، نتیجه تست را ببینید و اتصال را برقرار کنید؛ در صورت فعال بودن، مرورگر هم باز می‌شود.</p>
           <div class="steps" aria-label="مراحل کار">
             <div class="step"><span>۱</span><div><strong>انتخاب سرور</strong><small>از لیست خودتان</small></div></div>
             <div class="step-line"></div>
@@ -45,7 +45,7 @@
           </div>
           <p id="job-message" class="job-message" hidden></p>
           <div class="actions">
-            <button type="button" id="connect-main" class="button primary large">اتصال و باز کردن مرورگر</button>
+            <button type="button" id="connect-main" class="button primary large">اتصال</button>
             <button type="button" id="test-main" class="button secondary large">تست اتصال</button>
           </div>
         </article>
@@ -59,9 +59,17 @@
           <dl class="details">
             <div><dt>آدرس محلی</dt><dd id="active-proxy" class="ltr">—</dd></div>
             <div><dt>سرورهای سالم</dt><dd id="working-count">۰</dd></div>
+            <div><dt>آخرین پینگ</dt><dd id="last-ping">—</dd></div>
+            <div><dt>موتور Xray</dt><dd id="engine-status">درخواست هنگام نیاز</dd></div>
           </dl>
           <div class="active-actions"><button type="button" id="open-browser-button" class="button secondary" disabled>باز کردن مرورگر</button><button type="button" id="disconnect-button" class="button danger" disabled>قطع اتصال</button></div>
         </aside>
+      </div>
+
+      <div class="actions home-quick-actions" aria-label="اقدام‌های سریع">
+        <button type="button" class="button primary" data-action="add">＋ افزودن لینک</button>
+        <button type="button" class="button secondary" data-action="import">ایمپورت از URL</button>
+        <button type="button" class="button secondary" data-view="servers">مشاهدهٔ همهٔ سرورها</button>
       </div>
 
       <section class="card list-card recent-card">
@@ -98,20 +106,20 @@
           <label class="field"><span>مهلت تست (ثانیه)</span><input id="setting-timeout" class="input" type="number" min="3" max="60" required></label>
           <label class="field"><span>تعداد تست همزمان</span><input id="setting-workers" class="input" type="number" min="1" max="8" required></label>
           <label class="field"><span>مرورگر</span><select id="setting-browser" class="input"></select></label>
-          <label class="field"><span>مسیر Xray (اختیاری)</span><input id="setting-xray" class="input ltr" type="text" placeholder="به‌طور خودکار پیدا می‌شود"></label>
+          <div class="field field-wide"><span>مسیر Xray (اختیاری)</span><div class="input-with-action"><input id="setting-xray" class="input ltr" type="text" placeholder="به‌طور خودکار پیدا می‌شود"><button type="button" id="check-xray" class="button secondary">بررسی مسیر</button></div><small class="field-hint">برای استفاده از فایل محلی، مسیر کامل executable را وارد کنید.</small></div>
         </div>
         <div class="checkbox-grid">
           <label class="check-field"><input id="setting-auto" type="checkbox"><span>بعد از اتصال، مرورگر باز شود</span></label>
           <label class="check-field"><input id="setting-scan-v2ray" type="checkbox"><span>اولویت با سرورهای Xray</span></label>
           <label class="check-field"><input id="setting-scan-classic" type="checkbox"><span>شامل HTTP و SOCKS در تست همه</span></label>
         </div>
-        <div class="form-actions"><button type="submit" class="button primary">ذخیره تنظیمات</button><button type="button" id="legacy-button" class="button secondary">نسخهٔ قدیمی BAT</button></div>
+        <div class="form-actions"><button type="submit" class="button primary">ذخیره تنظیمات</button><button type="button" id="data-folder-button" class="button secondary">باز کردن پوشهٔ داده</button><button type="button" id="legacy-button" class="button secondary">نسخهٔ قدیمی BAT</button></div>
       </form>
       <div class="card notice-card"><strong>یادآوری امنیتی</strong><p>پروکسی‌های عمومی خصوصی نیستند. فقط برای سایت موردنظر استفاده کنید و اطلاعات بانکی یا رمزهای مهم را از طریق آن‌ها وارد نکنید.</p></div>
     </section>
 
     <section id="view-logs" class="view" hidden>
-      <div class="page-heading"><div><span class="eyebrow">شفافیت کار برنامه</span><h1>گزارش فعالیت</h1><p>خطاهای پارس کردن لینک و وضعیت موتور اتصال اینجا ثبت می‌شود.</p></div><button type="button" id="clear-log" class="button secondary">پاک کردن گزارش</button></div>
+      <div class="page-heading"><div><span class="eyebrow">شفافیت کار برنامه</span><h1>گزارش فعالیت</h1><p>خطاهای پارس کردن لینک و وضعیت موتور اتصال اینجا ثبت می‌شود.</p></div><div class="actions"><button type="button" id="save-log" class="button secondary">ذخیرهٔ گزارش</button><button type="button" id="clear-log" class="button secondary">پاک کردن گزارش</button></div></div>
       <div class="card log-card"><pre id="log-output" dir="ltr"></pre></div>
     </section>
   </main>
@@ -123,6 +131,7 @@
       <div class="modal-heading"><div><span class="eyebrow">سرور جدید</span><h2>لینک را اضافه کنید</h2></div><button type="button" class="close-button" data-close="add-dialog" aria-label="بستن">×</button></div>
       <p class="modal-copy">هر خط یک لینک. VLESS، VMess، Trojan، Shadowsocks، Hysteria2، HTTP و SOCKS5 پشتیبانی می‌شوند.</p>
       <label class="field"><span>لینک‌ها</span><textarea id="links-input" class="input textarea ltr" rows="7" placeholder="vless://…&#10;trojan://…&#10;http://…" required></textarea></label>
+      <label class="field file-field"><span>یا یک فایل متنی/base64 انتخاب کنید</span><input id="links-file" class="input file-input" type="file" accept=".txt,.json,.conf,.base64,text/plain"></label>
       <label class="check-field modal-check"><input id="own-config" type="checkbox"><span>این‌ها کانفیگ‌های شخصی من هستند (اجازهٔ پروکسی classic در شبکهٔ محلی)</span></label>
       <div class="modal-actions"><button type="button" class="button secondary" data-close="add-dialog">انصراف</button><button type="submit" class="button primary">افزودن لینک</button></div>
     </form>

@@ -2,3 +2,11 @@ __pycache__/
 *.py[cod]
 .pytest_cache/
 .arena-write-test
+
+# Runtime data is intentionally kept out of source control.
+Arena-Saved-Proxies.txt
+Arena-My-Configs.txt
+settings.json
+xray/
+browser-*/
+*.log

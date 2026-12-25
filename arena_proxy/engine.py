@@ -524,6 +524,14 @@ class ProxyConnection:
     def proxy_url(self) -> str:
         return "socks5://127.0.0.1:%d" % self.port
 
+    @property
+    def is_alive(self) -> bool:
+        if self.classic is not None:
+            return self.classic._httpd is not None
+        if self.xray is not None:
+            return self.xray.process.poll() is None
+        return False
+
     def close(self) -> None:
         if self.classic is not None:
             self.classic.close()

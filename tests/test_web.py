@@ -4,6 +4,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -44,6 +45,10 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn('dir="rtl"', body.decode("utf-8"))
         self.assertIn("اتصال", body.decode("utf-8"))
+        self.assertIn('content="#0b1020"', body.decode("utf-8"))
+        self.assertIn('id="links-file"', body.decode("utf-8"))
+        self.assertIn('id="save-log"', body.decode("utf-8"))
+        self.assertIn('id="data-folder-button"', body.decode("utf-8"))
         status, state = self.json_request("/api/state")
         self.assertEqual(status, 200)
         self.assertEqual(state["servers"], [])
@@ -93,6 +98,93 @@ class WebApiTests(unittest.TestCase):
         status, result = self.json_request("/api/servers/test", "POST", {})
         self.assertEqual(status, 400)
         self.assertIn("error", result)
+
+    def test_refresh_export_and_invalid_link_feedback(self):
+        link = "trojan://secret@example.com:443?security=tls&sni=example.com"
+        status, result = self.json_request("/api/servers/add", "POST", {"text": link})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["ids"]), 1)
+        # Simulate an external edit: the in-memory map is empty, but the saved
+        # file still contains the link and Refresh must restore it.
+        self.app.state.store.servers.clear()
+        status, result = self.json_request("/api/servers/refresh", "POST", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(result["state"]["servers"]), 1)
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "shadowtls://not-supported"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["added"], 0)
+        self.assertTrue(result["errors"])
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://example.com:8080\nshadowtls://bad"}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["added"], 1)
+        self.assertTrue(result["errors"])
+        self.app.state.log("export-check")
+        status, body = self.request("/api/logs/export")
+        self.assertEqual(status, 200)
+        self.assertIn(b"export-check", body)
+
+    def test_socks5h_file_style_input_and_data_folder(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "socks5h://127.0.0.1:1080", "own": True}
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["added"], 1)
+        with mock.patch("arena_proxy.web.subprocess.Popen") as popen:
+            status, result = self.json_request("/api/data-folder", "POST", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["path"], str(self.app.state.store.base_dir))
+        popen.assert_called_once()
+        status, result = self.json_request(
+            "/api/xray/check", "POST", {"path": str(Path(self.temp.name) / "missing-xray")}
+        )
+        self.assertEqual(status, 400)
+        self.assertIn("error", result)
+
+    def test_import_with_no_supported_links_reports_an_error(self):
+        with mock.patch("arena_proxy.web.urlopen") as urlopen:
+            urlopen.return_value.__enter__.return_value.read.return_value = b"shadowtls://bad"
+            status, result = self.json_request(
+                "/api/servers/import", "POST", {"url": "https://example.com/list.txt"}
+            )
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.1)
+        self.assertEqual(job["status"], "error")
+        self.assertTrue(job["error"])
+
+    def test_auto_connect_option_is_honored(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        identifier = result["state"]["servers"][0]["id"]
+        self.app.state.settings.auto_connect = True
+        connection = mock.Mock()
+        connection.is_alive = True
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+        with mock.patch("arena_proxy.web.connect_server", return_value=connection), mock.patch.object(
+            self.app.state, "open_browser"
+        ) as open_browser:
+            status, result = self.json_request(
+                "/api/connect", "POST", {"id": identifier, "open_browser": False}
+            )
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.1)
+            self.assertEqual(job["status"], "done")
+            open_browser.assert_called_once_with()
 
 
 if __name__ == "__main__":

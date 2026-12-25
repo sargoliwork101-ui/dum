@@ -1006,7 +1006,7 @@ def extract_links(text: str) -> List[str]:
     """Extract plain share/proxy links, including a base64-encoded list."""
 
     value = text or ""
-    if not re.search(r"(?:vless|vmess|trojan|ss|hysteria2|hy2|http|socks5)://", value):
+    if not re.search(r"(?:vless|vmess|trojan|ss|hysteria2|hy2|http|socks5h?)://", value, re.IGNORECASE):
         try:
             value = decode_b64(value)
         except ShareLinkError:

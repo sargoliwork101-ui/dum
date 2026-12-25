@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
@@ -132,7 +133,20 @@ class ServerStore:
     def add_text(self, text: str, own: bool = False) -> Tuple[List[Server], List[str]]:
         added: List[Server] = []
         errors: List[str] = []
-        for link in extract_links(text):
+        raw_text = text or ""
+        links = extract_links(raw_text)
+        if not links and raw_text.strip() and not raw_text.lstrip().startswith("#"):
+            errors.append("No supported link was found; check the link or use a base64-encoded list.")
+        elif links and re.search(r"(?:vless|vmess|trojan|ss|hysteria2|hy2|http|socks5h?)://", raw_text, re.IGNORECASE):
+            # Do not silently discard a bad line when at least one other line
+            # is valid.  Base64-only input is handled by extract_links above.
+            supported = re.compile(r"^(?:vless|vmess|trojan|ss|hysteria2|hy2|http|socks5h?)://", re.IGNORECASE)
+            for line in re.split(r"[\r\n]+", raw_text):
+                candidate = line.strip().strip("\"'")
+                if not candidate or candidate.startswith("#") or supported.match(candidate):
+                    continue
+                errors.append("Unsupported or invalid line: %s" % candidate[:240])
+        for link in links:
             try:
                 if own and link.lower().startswith(("http://", "socks5://", "socks5h://")):
                     server = parse_classic(link, allow_private=True)
@@ -181,6 +195,9 @@ class ServerStore:
         temporary.replace(self.saved_path)
 
     def load_settings(self) -> None:
+        # A refresh must not retain values from a previous file when a key was
+        # removed or the settings file was deleted.
+        self.settings = Settings()
         try:
             data = json.loads(self.settings_path.read_text(encoding="utf-8"))
             if isinstance(data, dict):
