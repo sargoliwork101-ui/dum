@@ -1,0 +1,263 @@
+import base64
+import json
+import select
+import socket
+import socketserver
+import tempfile
+import threading
+import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import quote
+
+from arena_proxy.engine import ClassicTunnel, XrayManager, request_through_proxy
+from arena_proxy.models import Server, Settings
+from arena_proxy.share_links import (
+    ShareLinkError,
+    extract_links,
+    parse_classic,
+    parse_share_link,
+)
+from arena_proxy.store import ServerStore
+
+
+UUID = "11111111-1111-1111-1111-111111111111"
+PBK = "A" * 43
+PIN = "a" * 64
+
+
+class ShareLinkTests(unittest.TestCase):
+    def test_vless_reality(self):
+        link = (
+            "vless://%s@example.com:443?security=reality&type=tcp&encryption=none"
+            "&pbk=%s&sid=abcd&sni=example.com&fp=hellochrome_58#name" % (UUID, PBK)
+        )
+        server = parse_share_link(link)
+        self.assertEqual(server.kind, "xray")
+        self.assertEqual(server.port, 443)
+        stream = server.outbound["streamSettings"]
+        self.assertEqual(stream["security"], "reality")
+        self.assertEqual(stream["realitySettings"]["fingerprint"], "chrome")
+        self.assertNotIn("#name", server.link)
+
+    def test_tls_ech_pin_and_native_fingerprint(self):
+        link = (
+            "trojan://secret@example.com:443?security=tls&sni=example.com"
+            "&fp=hellochrome_120&ech=AQID&pcs=%s" % PIN
+        )
+        server = parse_share_link(link)
+        tls = server.outbound["streamSettings"]["tlsSettings"]
+        self.assertEqual(tls["echConfigList"], "AQID")
+        self.assertEqual(tls["fingerprint"], "hellochrome_120")
+        self.assertEqual(tls["pinnedPeerCertSha256"], PIN)
+
+    def test_invalid_ech_and_private_hosts_are_rejected(self):
+        with self.assertRaises(ShareLinkError):
+            parse_share_link("vless://id@127.0.0.1:443?security=tls")
+        with self.assertRaises(ShareLinkError):
+            parse_share_link(
+                "trojan://secret@example.com:443?security=tls&ech=https://127.0.0.1/dns-query"
+            )
+        with self.assertRaises(ShareLinkError):
+            parse_share_link("trojan://secret@example.com:443?security=tls&ech=!!!")
+
+    def test_finalmask_is_whitelisted(self):
+        fragment = {
+            "tcp": [
+                {
+                    "type": "fragment",
+                    "settings": {
+                        "packets": "tlshello",
+                        "lengths": ["10", "20"],
+                        "delays": ["1"],
+                        "unknown": "do-not-copy",
+                    },
+                }
+            ]
+        }
+        link = (
+            "trojan://secret@example.com:443?security=tls&sni=example.com&fm=%s"
+            % quote(json.dumps(fragment), safe="")
+        )
+        server = parse_share_link(link)
+        finalmask = server.outbound["streamSettings"]["finalmask"]
+        settings = finalmask["tcp"][0]["settings"]
+        self.assertEqual(settings["lengths"], ["10", "20"])
+        self.assertNotIn("unknown", settings)
+
+    def test_hysteria2_gecko_and_default_port(self):
+        server = parse_share_link(
+            "hy2://secret@example.com?obfs=gecko&obfs-password=pw&sni=example.com"
+            "&minpacketsize=600&maxpacketsize=900"
+        )
+        self.assertEqual(server.port, 443)
+        stream = server.outbound["streamSettings"]
+        self.assertEqual(stream["finalmask"]["udp"][0]["settings"]["packetSize"], "600-900")
+        with self.assertRaises(ShareLinkError):
+            parse_share_link(
+                "hy2://secret@example.com?obfs=gecko&obfs-password=pw&minpacketsize=900&maxpacketsize=600"
+            )
+
+    def test_vmess_json_and_shadowsocks(self):
+        document = {
+            "add": "example.com",
+            "port": "443",
+            "id": UUID,
+            "net": "ws",
+            "type": "none",
+            "host": "example.com",
+            "path": "/socket",
+            "tls": "tls",
+            "sni": "example.com",
+            "fp": "hellofirefox_120",
+        }
+        encoded = base64.b64encode(json.dumps(document).encode()).decode()
+        server = parse_share_link("vmess://" + encoded)
+        self.assertEqual(server.outbound["protocol"], "vmess")
+        self.assertEqual(server.outbound["streamSettings"]["wsSettings"]["path"], "/socket")
+        ss = parse_share_link("ss://YWVzLTI1Ni1nY206cGFzc3dvcmQ=@example.com:8388")
+        self.assertEqual(ss.outbound["protocol"], "shadowsocks")
+        self.assertEqual(ss.port, 8388)
+
+    def test_legacy_reality_ech_and_gecko_representatives(self):
+        uuid = "11111111-2222-3333-4444-555555555555"
+        fragment = '{"tcp":[{"type":"fragment","settings":{"packets":"tlshello","length":"100-200","delay":"10-20"}}]}'
+        reality = (
+            "vless://%s@example.com:443?security=reality&type=raw&sni=www.microsoft.com"
+            "&pbk=%s&sid=abcd&fp=HelloChrome_120&flow=xtls-rprx-vision&fm=%s"
+            % (uuid, PBK, quote(fragment, safe=""))
+        )
+        server = parse_share_link(reality)
+        self.assertEqual(server.outbound["streamSettings"]["realitySettings"]["fingerprint"], "hellochrome_120")
+        self.assertEqual(len(server.outbound["streamSettings"]["finalmask"]["tcp"]), 1)
+        ech = "AF7+DQBaAAAgACA51i3Ssu4wUMV4FNCc8iRX5J+YC4Bhigz9sacl2lCfSQAkAAEAAQABAAIAAQADAAIAAQACAAIAAgADAAMAAQADAAIAAwADAAtleGFtcGxlLmNvbQAA"
+        tls = parse_share_link(
+            "vless://%s@example.com:443?security=tls&type=raw&sni=example.com&ech=%s"
+            % (uuid, quote(ech, safe=""))
+        )
+        self.assertEqual(tls.outbound["streamSettings"]["tlsSettings"]["echConfigList"], ech)
+        dns = parse_share_link(
+            "vless://%s@example.com:443?security=tls&type=raw&sni=example.com&ech=%s"
+            % (uuid, quote("cloudflare-ech.com+https://1.1.1.1/dns-query", safe=""))
+        )
+        self.assertEqual(
+            dns.outbound["streamSettings"]["tlsSettings"]["echConfigList"],
+            "cloudflare-ech.com+https://1.1.1.1/dns-query",
+        )
+        hy = parse_share_link(
+            "hysteria2://password@example.com:443?obfs=gecko&obfs-password=secret&sni=example.com&ech=%s"
+            % quote(ech, safe="")
+        )
+        self.assertEqual(hy.outbound["streamSettings"]["finalmask"]["udp"][0]["settings"]["packetSize"], "512-1200")
+
+    def test_classic_private_policy_and_base64_extraction(self):
+        with self.assertRaises(ShareLinkError):
+            parse_classic("http://127.0.0.1:8080")
+        self.assertEqual(parse_classic("http://127.0.0.1:8080", allow_private=True).port, 8080)
+        with self.assertRaises(ShareLinkError):
+            parse_classic("http://example.com:0")
+        raw = "vless://id@example.com:443?security=tls"
+        encoded = base64.b64encode(raw.encode()).decode()
+        self.assertEqual(extract_links(encoded), [raw])
+
+
+class StoreTests(unittest.TestCase):
+    def test_saved_round_trip_and_unknown_line_preservation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = ServerStore(Path(directory), Path(directory) / "settings.json")
+            link = "trojan://secret@example.com:443?security=tls&sni=example.com"
+            added, errors = store.add_text(link)
+            self.assertEqual(len(added), 1)
+            self.assertEqual(errors, [])
+            store.saved_path.write_text(
+                store.saved_path.read_text() + "future://keep-me|1|-|-\n", encoding="utf-8"
+            )
+            store.load()
+            store.save()
+            self.assertIn("future://keep-me", store.saved_path.read_text())
+            self.assertEqual(len(store.servers), 1)
+            store.settings.timeout = 22
+            store.save_settings()
+            self.assertEqual(ServerStore(Path(directory), Path(directory) / "settings.json").settings.timeout, 22)
+
+    def test_xray_config_is_loopback_and_tagged(self):
+        server = parse_share_link("trojan://secret@example.com:443?security=tls&sni=example.com")
+        config = XrayManager.config_for(server, 23456)
+        self.assertEqual(config["inbounds"][0]["listen"], "127.0.0.1")
+        self.assertEqual(config["inbounds"][0]["port"], 23456)
+        self.assertEqual(config["outbounds"][0]["tag"], "out0")
+        self.assertEqual(config["routing"]["rules"][0]["outboundTag"], "out0")
+
+
+class _TargetHandler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(204)
+        self.end_headers()
+
+    def log_message(self, *_args):
+        pass
+
+
+class _ConnectProxyHandler(socketserver.BaseRequestHandler):
+    def handle(self):
+        upstream = None
+        try:
+            data = b""
+            while b"\r\n\r\n" not in data:
+                data += self.request.recv(4096)
+            first = data.split(b"\r\n", 1)[0].decode()
+            authority = first.split()[1]
+            host, port = authority.rsplit(":", 1)
+            upstream = socket.create_connection((host.strip("[]"), int(port)), timeout=5)
+            self.request.sendall(b"HTTP/1.1 200 Connection established\r\n\r\n")
+            while True:
+                readable, _, _ = select.select([self.request, upstream], [], [], 2)
+                if not readable:
+                    return
+                for source in readable:
+                    destination = upstream if source is self.request else self.request
+                    chunk = source.recv(65536)
+                    if not chunk:
+                        return
+                    destination.sendall(chunk)
+        except OSError:
+            return
+        finally:
+            if upstream is not None:
+                upstream.close()
+
+
+class _ConnectProxy(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+
+
+class TunnelTests(unittest.TestCase):
+    def test_classic_tunnel_carries_http_connect_traffic(self):
+        target = ThreadingHTTPServer(("127.0.0.1", 0), _TargetHandler)
+        proxy = _ConnectProxy(("127.0.0.1", 0), _ConnectProxyHandler)
+        threads = [
+            threading.Thread(target=target.serve_forever, daemon=True),
+            threading.Thread(target=proxy.serve_forever, daemon=True),
+        ]
+        for thread in threads:
+            thread.start()
+        try:
+            proxy_url = "http://127.0.0.1:%d" % proxy.server_address[1]
+            server = Server("test", "local test", "http", "127.0.0.1", proxy.server_address[1], link=proxy_url)
+            with ClassicTunnel(server) as tunnel:
+                status, _elapsed, _size = request_through_proxy(
+                    tunnel.port,
+                    "http://127.0.0.1:%d/generate_204" % target.server_address[1],
+                    timeout=5,
+                )
+            self.assertEqual(status, 204)
+        finally:
+            proxy.shutdown()
+            target.shutdown()
+            proxy.server_close()
+            target.server_close()
+
+
+if __name__ == "__main__":
+    unittest.main()
