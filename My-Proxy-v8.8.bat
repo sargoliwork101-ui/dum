@@ -81,10 +81,11 @@ rem      get 3 small requests (stability) and a short download (speed, compared
 rem      with the others): stable and fast ones are tried first. If only slow
 rem      ones are found, a few more are tested before the best one is used.
 rem  - v7.0 V2RAY: V2Ray servers (VLESS Reality, Trojan, VMess, Shadowsocks,
-rem      Hysteria2) from lists made for users in Iran are tested FIRST, with the
-rem      official Xray-core engine (downloaded once, about 16 MB, SHA-256 checked).
-rem      It listens only on 127.0.0.1 and the browser uses it like a proxy. Some
-rem      servers get TLS fragmentation. Classic HTTP/SOCKS proxies are still
+rem      Hysteria2 Salamander/Gecko and ECH) from lists made for users in Iran are
+rem      tested FIRST, with the official Xray-core engine (downloaded once, about
+rem      16 MB, SHA-256 checked). It listens only on 127.0.0.1 and the browser uses
+rem      it like a proxy. TLS and REALITY servers can get fragmentation. Classic
+rem      HTTP/SOCKS proxies are still
 rem      tested afterwards. Your own V2Ray links put in Arena-My-Configs.txt next
 rem      to this file are tested before everything else and preferred if they work.
 rem  - v6.5: fresher validated proxy lists are tested FIRST (ProxyScrape, VPSLab,
@@ -3536,7 +3537,7 @@ function Show-DirectCheck {
 
 # ================================================================================
 # V2RAY ENGINE (Xray-core). Free V2Ray share links (VLESS Reality, Trojan, VMess,
-# Shadowsocks, Hysteria2) from lists made for users in Iran are tested BEFORE the
+# Shadowsocks, Hysteria2 Salamander/Gecko and ECH) from lists made for users in Iran are tested BEFORE the
 # classic HTTP/SOCKS proxies. The official xray.exe (downloaded once, SHA-256
 # checked) listens only on 127.0.0.1 and gives every server its own local SOCKS5
 # port, so the same tests and the same browser work for them.
@@ -4330,7 +4331,8 @@ function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
     }
     elseif ($proto -eq 'vmess') { $class = 6; if ($sec -eq 'tls') { $class = 4 }; $kind = 'vmess-' + $netName }
     else { $class = 5; $kind = 'ss' }
-    # Xray always checks certificates, so "insecure" servers often fail
+    # Xray 26.11.9 removed allowInsecure. Insecure-only links remain low-priority
+    # best-effort entries; pinSHA256/pcs and vcn are the supported verification settings.
     if ($sec -eq 'tls' -and (([string]$q['insecure']) -eq '1' -or ([string]$q['allowinsecure']) -eq '1')) { $class = 6 }
     $show = $kind -replace '^httpupgrade', 'upgrade'
     if ($frag) { $show = $show + '+frag' }
