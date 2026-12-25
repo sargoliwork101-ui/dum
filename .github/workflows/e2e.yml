@@ -11,7 +11,7 @@ on:
 permissions:
   contents: write   # only to upload the logs as unreferenced git blobs
 concurrency:
-  group: e2e
+  group: e2e-display
   cancel-in-progress: true
 jobs:
   local:
