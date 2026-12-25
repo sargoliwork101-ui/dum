@@ -1,0 +1,45 @@
+# Temporary: the v8.8 browser-reopen and restore change on Windows runners.
+# Removed again once the run is checked.
+name: e2e
+on:
+  push:
+    branches: [arena/18028730-dum]
+    paths:
+      - '.github/workflows/e2e.yml'
+      - '.ci/**'
+      - 'My-Proxy-v8.8.bat'
+permissions:
+  contents: write   # only to upload the logs as unreferenced git blobs
+concurrency:
+  group: e2e
+  cancel-in-progress: true
+jobs:
+  local:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: parse
+        shell: powershell
+        run: |
+          $bad = 0
+          foreach ($f in Get-ChildItem .ci\*.ps1) {
+            $t = $null; $e = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile($f.FullName, [ref]$t, [ref]$e)
+            foreach ($x in $e) { Write-Host "::error::$($f.Name):$($x.Extent.StartLineNumber): $($x.Message)"; $bad++ }
+          }
+          $b = [IO.File]::ReadAllText("$env:GITHUB_WORKSPACE\My-Proxy-v8.8.bat")
+          $m = '#' * 3 + 'PSCODE' + '#' * 3
+          $t = $null; $e = $null
+          [void][System.Management.Automation.Language.Parser]::ParseInput($b.Substring($b.IndexOf($m) + $m.Length), [ref]$t, [ref]$e)
+          foreach ($x in $e) { Write-Host "::error::bat:$($x.Extent.StartLineNumber): $($x.Message)"; $bad++ }
+          Write-Host "::notice title=parse::engine parse errors: $(@($e).Count)"
+          if ($bad) { exit 1 }
+      - name: run
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CI_JOB: local
+        run: ./.ci/local.ps1
