@@ -1,7 +1,6 @@
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $ws = $env:GITHUB_WORKSPACE
-Start-Transcript -Path (Join-Path $ws 'anti-result.txt') -Force | Out-Null
 $bat = Join-Path $ws 'My-Proxy-v8.8.bat'
 $text = [IO.File]::ReadAllText($bat)
 $m = '###PSCODE###'
