@@ -1,0 +1,22 @@
+name: anti-filter-check
+on:
+  push:
+    branches: [arena/18028730-dum]
+    paths:
+      - '.github/workflows/anti.yml'
+      - '.ci/anti.ps1'
+      - 'My-Proxy-v8.8.bat'
+permissions:
+  contents: read
+concurrency:
+  group: anti-filter-check
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: PowerShell parser and real Xray configuration checks
+        shell: powershell
+        run: ./.ci/anti.ps1

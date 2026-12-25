@@ -3953,9 +3953,72 @@ function Add-XhttpExtra([hashtable]$x, [string]$extra) {
     return $true
 }
 
+# ECH is part of the standard VLESS/Trojan/VMess link format.  Keep the
+# value in the form Xray expects: base64, or [name+]udp/https/h2c://...
+# DNS endpoints are restricted to public hosts; no arbitrary URL is passed on.
+# $null means that a non-empty ECH value was invalid; '' means not requested.
+function Get-LinkECH([hashtable]$q, [string]$addr) {
+    $e = ([string]$q['ech']).Trim()
+    if (-not $e) { $e = ([string]$q['echconfiglist']).Trim() }
+    if (-not $e -or @('0', 'false', 'none') -contains $e.ToLower()) { return '' }
+    if ($e.Contains('://')) {
+        $m = [regex]::Match($e, '^(?:(?<name>[A-Za-z0-9._-]+)\+)?(?<scheme>udp|https|h2c)://(?<host>\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9._-]+)(?::(?<port>\d{1,5}))?(?<path>/dns-query)?$', 'IgnoreCase')
+        if (-not $m.Success) { return $null }
+        $hostName = $m.Groups['host'].Value.Trim('[', ']')
+        if (-not (Test-V2Host $hostName)) { return $null }
+        if ($m.Groups['name'].Success -and -not (Test-V2Host $m.Groups['name'].Value)) { return $null }
+        $port = $m.Groups['port'].Value
+        if ($port -and ([int]$port -lt 1 -or [int]$port -gt 65535)) { return $null }
+        $scheme = $m.Groups['scheme'].Value.ToLower()
+        $path = $m.Groups['path'].Value
+        if ($path -and $scheme -eq 'udp') { return $null }
+        if (-not $m.Groups['name'].Success) {
+            # Xray needs a domain to query when no explicit name+ prefix is
+            # present.  An IP-only server cannot supply that name by itself.
+            $target = ([string]$q['sni']).Trim()
+            if (-not $target) { $target = ([string]$q['peer']).Trim() }
+            if ($target -notmatch '^[A-Za-z0-9._-]*$') { $target = '' }
+            if (-not $target) { $target = (([string]$q['host']).Split(',')[0].Trim() -replace ':\d+$', '') }
+            if ($target -notmatch '^[A-Za-z0-9._-]*$') { $target = '' }
+            if (-not $target -and $addr -match '^[A-Za-z]' -and -not $addr.Contains(':')) { $target = $addr }
+            if ($target -notmatch '^[A-Za-z0-9._-]+$') { return $null }
+        }
+        $canonical = ''
+        if ($m.Groups['name'].Success) { $canonical += $m.Groups['name'].Value + '+' }
+        $canonical += $scheme + '://' + $m.Groups['host'].Value
+        if ($port) { $canonical += ':' + $port }
+        if ($path) { $canonical += '/dns-query' }
+        return $canonical
+    }
+    # Accept URL-safe base64 as well, but always emit standard padded base64
+    # because Xray uses StdEncoding.DecodeString for a fixed ECH config.
+    $t = $e.Replace('-', '+').Replace('_', '/').TrimEnd('=')
+    if ($t.Length -eq 0 -or ($t.Length % 4) -eq 1 -or $t -notmatch '^[A-Za-z0-9+/]+$') { return $null }
+    $r = $t.Length % 4
+    if ($r -gt 0) { $t += ('=' * (4 - $r)) }
+    try {
+        $bytes = [Convert]::FromBase64String($t)
+        if ($bytes.Length -lt 2 -or $bytes.Length -gt 65535) { return $null }
+    } catch { return $null }
+    return $t
+}
+
 function Get-V2Fingerprint([string]$fp, [bool]$reality) {
     $f = $fp.Trim().ToLower()
     if (@('chrome', 'firefox', 'safari', 'ios', 'android', 'edge', '360', 'qq', 'random', 'randomized', 'randomizednoalpn') -contains $f) { return $f }
+    # These are the native uTLS names in Xray 26.11.9.  Older hello names
+    # are useful for TLS, but REALITY requires a current browser profile.
+    $native = @(
+        'hellogolang', 'hellorandomized', 'hellorandomizedalpn', 'hellorandomizednoalpn',
+        'hellofirefox_auto', 'hellofirefox_55', 'hellofirefox_56', 'hellofirefox_63', 'hellofirefox_65', 'hellofirefox_99', 'hellofirefox_102', 'hellofirefox_105', 'hellofirefox_120', 'hellofirefox_148',
+        'hellochrome_auto', 'hellochrome_58', 'hellochrome_62', 'hellochrome_70', 'hellochrome_72', 'hellochrome_83', 'hellochrome_87', 'hellochrome_96', 'hellochrome_100', 'hellochrome_102', 'hellochrome_106_shuffle', 'hellochrome_120', 'hellochrome_131', 'hellochrome_133', 'hellochrome_155',
+        'helloios_auto', 'helloios_11_1', 'helloios_12_1', 'helloios_13', 'helloios_14', 'helloandroid_11_okhttp',
+        'helloedge_85', 'helloedge_106', 'helloedge_auto', 'hellosafari_16_0', 'hellosafari_26_3', 'hellosafari_auto',
+        'hello360_auto', 'hello360_7_5', 'hello360_11_0', 'helloqq_auto', 'helloqq_11_1',
+        'hellochrome_100_psk', 'hellochrome_112_psk_shuf', 'hellochrome_114_padding_psk_shuf', 'hellochrome_115_pq', 'hellochrome_115_pq_psk', 'hellochrome_120_pq'
+    )
+    $realityNative = @('hellofirefox_120', 'hellofirefox_148', 'hellochrome_120', 'hellochrome_131', 'hellochrome_133', 'hellochrome_155', 'helloios_13', 'helloios_14', 'helloedge_106', 'hellosafari_26_3', 'hello360_11_0', 'helloqq_11_1')
+    if ($native -contains $f -and (-not $reality -or $realityNative -contains $f)) { return $f }
     if ($f -eq 'unsafe' -and -not $reality) { return 'unsafe' }
     return 'chrome'
 }
@@ -4047,6 +4110,11 @@ function New-V2Stream([hashtable]$q, [string]$addr, [bool]$frag) {
         $s['xhttpSettings'] = $x
     }
 
+    # FinalMask is also valid after REALITY, not only after ordinary TLS.
+    # Parse the link's fragment layers before choosing the security branch.
+    $fm = [string]$q['fm']
+    $own = $null
+    if ($fm) { $own = Get-LinkFragment $fm }
     if ($sec -eq 'none') { return $s }
     $sni = ([string]$q['sni']).Trim()
     if (-not $sni) { $sni = ([string]$q['peer']).Trim() }
@@ -4064,6 +4132,10 @@ function New-V2Stream([hashtable]$q, [string]$addr, [bool]$frag) {
         if ($spx) { if (-not $spx.StartsWith('/')) { $spx = '/' + $spx }; $r['spiderX'] = $spx }
         if (([string]$q['pqv']) -match '^[A-Za-z0-9_-]{2603}$') { $r['mldsa65Verify'] = [string]$q['pqv'] }
         $s['realitySettings'] = $r
+        if ($own) { $s['finalmask'] = $own }
+        # Use the conservative split for REALITY.  The empty-record Iran
+        # preset below is specifically for Cloudflare TLS, not every peer.
+        elseif ($frag -or $fm -match '"fragment"') { $s['finalmask'] = New-SimpleFragment }
         return $s
     }
 
@@ -4074,11 +4146,11 @@ function New-V2Stream([hashtable]$q, [string]$addr, [bool]$frag) {
     if ($pins.Count -gt 0) { $t['pinnedPeerCertSha256'] = ($pins -join ',') }
     $vcn = ([string]$q['vcn']).Trim()
     if ($vcn -match '^[A-Za-z0-9._,*-]+$') { $t['verifyPeerCertByName'] = $vcn }
+    $ech = Get-LinkECH $q $addr
+    if ($null -eq $ech) { return $null }
+    if ($ech) { $t['echConfigList'] = $ech }
     $cs = ([string]$q['cs']).Trim()
     if ($cs -notmatch '^[A-Z0-9_:]+$') { $cs = '' }
-    $fm = [string]$q['fm']
-    $own = $null
-    if ($fm) { $own = Get-LinkFragment $fm }
     if ($own) { $s['finalmask'] = $own }
     elseif ($frag -and @('ws', 'httpupgrade') -contains $net -and (Test-Cloudflare $addr ($sni + ' ' + $hostHdr))) {
         $fp = 'unsafe'
@@ -4108,7 +4180,7 @@ function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
     $proto = $clean.Substring(0, $i).ToLower()
     if ($proto -eq 'hy2') { $proto = 'hysteria2' }
     $addr = ''; $port = 0; $user = ''; $method = ''; $q = @{}
-    $m = [regex]::Match($clean, '^(vless|vmess|trojan|hysteria2|hy2)://([^/?#]*)@(\[[^\]]*\]|[^:/?#@\[\]]+):(\d{1,5})(?:[,-]\d+)*(?:/[^?#]*)?(?:\?(.*))?$', 'IgnoreCase')
+    $m = [regex]::Match($clean, '^(vless|vmess|trojan|hysteria2|hy2)://([^/?#]*)@(\[[^\]]*\]|[^:/?#@\[\]]+)(?::(\d{1,5})(?:[,-]\d+)*)?(?:/[^?#]*)?(?:\?(.*))?$', 'IgnoreCase')
 
     if ($proto -eq 'ss') {
         $b = $clean.Substring($i + 3)
@@ -4141,7 +4213,9 @@ function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
         $user = (Get-JsonText $j 'id').Trim()
         $net = (Get-JsonText $j 'net').ToLower(); $type = (Get-JsonText $j 'type').ToLower()
         $q = @{ type = $net; security = (Get-JsonText $j 'tls'); host = (Get-JsonText $j 'host'); path = (Get-JsonText $j 'path')
-            sni = (Get-JsonText $j 'sni'); alpn = (Get-JsonText $j 'alpn'); fp = (Get-JsonText $j 'fp'); scy = (Get-JsonText $j 'scy') }
+            sni = (Get-JsonText $j 'sni'); alpn = (Get-JsonText $j 'alpn'); fp = (Get-JsonText $j 'fp'); scy = (Get-JsonText $j 'scy')
+            ech = (Get-JsonText $j 'ech'); echconfiglist = (Get-JsonText $j 'echConfigList'); fm = (Get-JsonText $j 'fm')
+            pcs = (Get-JsonText $j 'pcs'); vcn = (Get-JsonText $j 'vcn'); pinsha256 = (Get-JsonText $j 'pinSHA256') }
         if (($net -eq '' -or $net -eq 'tcp') -and $type -eq 'http') { $q['headertype'] = 'http' }
         elseif ($net -eq 'grpc') { $q['servicename'] = $q['path']; $q['authority'] = $q['host']; $q['mode'] = $type }
         elseif ($net -eq 'xhttp' -or $net -eq 'splithttp') { $q['mode'] = $type }
@@ -4151,7 +4225,9 @@ function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
         $user = $m.Groups[2].Value
         try { $user = [uri]::UnescapeDataString($user) } catch {}
         $addr = $m.Groups[3].Value.Trim('[', ']')
-        $port = [int]$m.Groups[4].Value
+        $port = 0
+        if ($m.Groups[4].Success) { $port = [int]$m.Groups[4].Value }
+        elseif ($proto -eq 'hysteria2') { $port = 443 }
         $q = Get-LinkQuery $m.Groups[5].Value
     }
     if (-not (Test-V2Host $addr) -or $port -lt 1 -or $port -gt 65535 -or -not $user) { return $null }
@@ -4199,14 +4275,36 @@ function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
         if (-not $sni) { $sni = ([string]$q['peer']).Trim() }
         if ($sni -notmatch '^[A-Za-z0-9._-]*$') { $sni = '' }
         $t = @{ serverName = $sni; alpn = @('h3') }
-        $pin = ([string]$q['pinsha256']).Replace(':', '').Trim()
-        if ($pin -match '^[0-9A-Fa-f]{64}$') { $t['pinnedPeerCertSha256'] = $pin }
+        # Hysteria2 links use pinSHA256; pcs is the Xray/VLESS alias.
+        $pins = @((([string]$q['pcs']) + ',' + ([string]$q['pinsha256'])).Split(',') | ForEach-Object { $_.Replace(':', '').Trim() } | Where-Object { $_ -match '^[0-9A-Fa-f]{64}$' })
+        if ($pins.Count -gt 0) { $t['pinnedPeerCertSha256'] = ($pins -join ',') }
+        $vcn = ([string]$q['vcn']).Trim()
+        if ($vcn -match '^[A-Za-z0-9._,*-]+$') { $t['verifyPeerCertByName'] = $vcn }
+        $ech = Get-LinkECH $q $addr
+        if ($null -eq $ech) { return $null }
+        if ($ech) { $t['echConfigList'] = $ech }
         $s = @{ network = 'hysteria'; security = 'tls'; tlsSettings = $t; hysteriaSettings = @{ version = 2; auth = $user } }
         $obfs = ([string]$q['obfs']).ToLower()
+        $mask = @{}
         if ($obfs -and $obfs -ne 'none') {
-            if ($obfs -ne 'salamander' -or -not $q['obfs-password']) { return $null }
-            $s['finalmask'] = @{ udp = @( @{ type = 'salamander'; settings = @{ password = [string]$q['obfs-password'] } } ) }
+            if (@('salamander', 'gecko') -notcontains $obfs -or -not $q['obfs-password']) { return $null }
+            $settings = @{ password = [string]$q['obfs-password'] }
+            if ($obfs -eq 'gecko') {
+                # Gecko is Xray's Salamander UDP mask with packetSize set.
+                # The URI default is Hysteria's 512..1200 byte handshake range.
+                $min = 512; $max = 1200
+                $minText = ([string]$q['minpacketsize']).Trim()
+                $maxText = ([string]$q['maxpacketsize']).Trim()
+                if ($minText -or $maxText) {
+                    if (-not $minText -or -not $maxText -or $minText -notmatch '^\d{1,4}$' -or $maxText -notmatch '^\d{1,4}$') { return $null }
+                    $min = [int]$minText; $max = [int]$maxText
+                    if ($min -lt 1 -or $max -gt 2048 -or $min -gt $max) { return $null }
+                }
+                $settings['packetSize'] = $min.ToString($Invariant) + '-' + $max.ToString($Invariant)
+            }
+            $mask['udp'] = @( @{ type = 'salamander'; settings = $settings } )
         }
+        if ($mask.Count -gt 0) { $s['finalmask'] = $mask }
         $ob = @{ protocol = 'hysteria'; settings = @{ version = 2; address = $addr; port = $port }; streamSettings = $s }
         $udp = $true
     }
@@ -4225,7 +4323,11 @@ function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
     elseif ($proto -eq 'vless' -and $sec -eq 'none') { $class = 2; $kind = 'vless-pq' }
     elseif ($proto -eq 'vless') { $class = 4; if ($net -ne 'raw') { $class = 3 }; $kind = $netName + '-tls' }
     elseif ($proto -eq 'trojan') { $class = 4; if ($net -ne 'raw') { $class = 3 }; $kind = 'trojan-' + $netName }
-    elseif ($proto -eq 'hysteria2') { $class = 3; $kind = 'hy2' }
+    elseif ($proto -eq 'hysteria2') {
+        $class = 3; $kind = 'hy2'
+        if ($obfs -eq 'gecko') { $kind = 'hy2-gecko' }
+        if ($ech) { $kind = $kind + '+ech' }
+    }
     elseif ($proto -eq 'vmess') { $class = 6; if ($sec -eq 'tls') { $class = 4 }; $kind = 'vmess-' + $netName }
     else { $class = 5; $kind = 'ss' }
     # Xray always checks certificates, so "insecure" servers often fail
@@ -4237,7 +4339,7 @@ function ConvertFrom-ShareLink([string]$link, [bool]$frag) {
     if ($frag) { $id = $id + '-f' }
     $key = [string]::Join('|', [string[]]@($proto, $addr, [string]$port, $user, $method, $net, [string]$q['path'], $sni, [string]$q['host'], [string]$q['pbk'], [string]$q['servicename']))
     return (New-Object PSObject -Property @{ Id = $id; Link = $clean; Host = $addr; Port = $port; Udp = $udp; Class = $class; Label = $label
-            CanFrag = ($sec -eq 'tls' -and $proto -ne 'hysteria2' -and -not $q['fm']); Key = $key.ToLower(); Server = ($addr + ':' + $port + '|' + $sni).ToLower()
+            CanFrag = (($sec -eq 'reality' -or ($sec -eq 'tls' -and $proto -ne 'hysteria2')) -and -not $q['fm']); Key = $key.ToLower(); Server = ($addr + ':' + $port + '|' + $sni).ToLower()
             Outbound = $ob; Order = 0; Rand = 0 })
 }
 
