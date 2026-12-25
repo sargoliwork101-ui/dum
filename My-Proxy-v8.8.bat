@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v8.7 (window + V2Ray + Quick Connect + Deep Scan + Location)
+title Arena.ai - Auto Proxy v8.8 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -24,7 +24,7 @@ if defined ESC (
 )
 
 rem ============================================================================
-rem  My-Proxy-v8.7.bat
+rem  My-Proxy-v8.8.bat
 rem  - Downloads FRESH free-proxy lists on every run (lists update hourly)
 rem  - Fast TCP pre-scan -> keeps only closest / lowest-ping proxies
 rem  - STRICT test: the proxy must load the REAL arena.ai page and pass a
@@ -40,6 +40,8 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
+rem  - NEW v8.8 CURRENT SERVER: the main label names the server being connected
+rem      to or used now and includes its address; double-click uses the clicked row.
 rem  - NEW v8.7 BACK: when the browser window is closed the window offers
 rem      an "open the browser" button that brings it back on the same server;
 rem      closing this window with no browser open stops the tunnel and puts
@@ -368,8 +370,8 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
-rem ---------------- The window (v8.7) ----------------
-rem "My-Proxy-v8.7.bat menu" opens the old text menu instead.
+rem ---------------- The window (v8.8) ----------------
+rem "My-Proxy-v8.8.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
 echo %KC%[*]%K0% Opening the Arena Proxy window...
@@ -406,7 +408,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.7%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.8%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -2941,7 +2943,7 @@ function Read-SavedMap {
 
 function Write-SavedMap($map) {
     $items = @($map.Values | Sort-Object Ping, Url | Select-Object -First 3000)
-    $lines = @('# Arena proxy list - saved by My-Proxy-v8.7.bat, best ping first',
+    $lines = @('# Arena proxy list - saved by My-Proxy-v8.8.bat, best ping first',
                '# proxy | ping in ms (99999 = did not work at the last check) | country | last time it worked | V2Ray link')
     foreach ($i in $items) {
         $ln = $i.Url + '|' + $i.Ping + '|' + $i.Cc + '|' + $i.Date
@@ -4998,7 +5000,7 @@ function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
 
 function Initialize-UiText {
     $script:UiText = @{
-        AppTitle    = 'Arena Proxy v8.7'
+        AppTitle    = 'Arena Proxy v8.8'
         VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
         Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
         QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f \u06cc\u0627 \u0647\u0645\u0647 \u06a9\u0646\u062f \u0628\u0648\u062f\u0646\u062f\u060c \u062e\u0648\u062f\u0634 \u062f\u0646\u0628\u0627\u0644 \u0633\u0631\u0648\u0631 \u0633\u0631\u06cc\u0639\u200c\u062a\u0631 \u0645\u06cc\u200c\u06af\u0631\u062f\u062f.'
@@ -5079,7 +5081,7 @@ function Initialize-UiText {
         NotConn     = Tx '\u0645\u062a\u0635\u0644 \u0646\u06cc\u0633\u062a.'
         ConnStart   = Tx '\u062f\u0631 \u062d\u0627\u0644 \u0631\u0627\u0647\u200c\u0627\u0646\u062f\u0627\u0632\u06cc {0} ...'
         ConnCheck   = Tx '\u0628\u0631\u0631\u0633\u06cc \u0627\u062a\u0635\u0627\u0644 {0} (\u062a\u0627 \u062d\u062f\u0648\u062f \u06f3\u06f0 \u062b\u0627\u0646\u06cc\u0647)...'
-        Connected   = '{0}'
+        Connected   = Tx '\u0633\u0631\u0648\u0631 \u0641\u0639\u0644\u06CC: {0}'
         BrowserOpened = Tx '{0} \u0628\u0627\u0632 \u0634\u062f. \u0627\u06af\u0631 Cloudflare \u06a9\u0627\u062f\u0631 \u062a\u0623\u06cc\u06cc\u062f \u0646\u0634\u0627\u0646 \u062f\u0627\u062f\u060c \u062a\u06cc\u06a9 \u0628\u0632\u0646\u06cc\u062f \u0648 \u0635\u0628\u0631 \u06a9\u0646\u06cc\u062f.'
         Lost        = Tx '\u0627\u062a\u0635\u0627\u0644 \u0642\u0637\u0639 \u0634\u062f (\u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0633\u062a\u0647 \u0634\u062f \u06cc\u0627 \u0645\u0648\u062a\u0648\u0631 \u0645\u062a\u0648\u0642\u0641 \u0634\u062f).'
         MWait       = Tx '\u0645\u0646\u062a\u0638\u0631 \u062f\u0627\u062f\u0647...'
@@ -5160,7 +5162,8 @@ function Initialize-UiText {
         AlreadyOpen = Tx '\u0628\u0631\u0646\u0627\u0645\u0647 \u0627\u0632 \u0642\u0628\u0644 \u0628\u0627\u0632 \u0627\u0633\u062a.'
         TextMenu    = Tx '\u0645\u0646\u0648\u06cc \u0645\u062a\u0646\u06cc \u0642\u062f\u06cc\u0645\u06cc'  # old text menu
         TextMenuTip = Tx '\u067e\u0646\u062c\u0631\u0647 \u0628\u0633\u062a\u0647 \u0645\u06cc\u200c\u0634\u0648\u062f \u0648 \u0647\u0645\u0627\u0646 \u0645\u0646\u0648\u06cc \u0645\u062a\u0646\u06cc \u0646\u0633\u062e\u0647\u200c\u06cc \u0642\u0628\u0644 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f.'
-        ConnRunning = '{0}'
+        ConnRunning = Tx '\u0633\u0631\u0648\u0631 \u0641\u0639\u0644\u06CC: {0}'
+        CurrentServerTip = Tx '\u0633\u0631\u0648\u0631 \u0641\u0639\u0644\u06CC: {0} \u2014 \u0622\u062F\u0631\u0633: {1}'
         InfoLine    = Tx '\u0645\u062d\u0644 \u062e\u0631\u0648\u062c: {0}     \u067e\u06cc\u0646\u06af: {1}     \u0633\u0631\u0639\u062a: {2}'
         NotMeasured = Tx '\u0627\u0646\u062f\u0627\u0632\u0647\u200c\u06af\u06cc\u0631\u06cc \u0646\u0634\u062f'
         SReal       = Tx '\u0635\u0641\u062d\u0647\u200c\u06cc \u0648\u0627\u0642\u0639\u06cc \u0628\u0627\u0632 \u0634\u062f'
@@ -5732,8 +5735,8 @@ function Load-SavedGrid {
     $script:NavSaved.Text = ($script:UiText.TabSaved -f $items.Count)
 }
 
-function Connect-Saved {
-    $row = $script:GridSaved.CurrentRow
+function Connect-Saved($row = $null) {
+    if (-not $row) { $row = $script:GridSaved.CurrentRow }
     if (-not $row -or -not $row.Tag) { return }
     $u = [string]$row.Tag
     $q = @($u)
@@ -5954,6 +5957,32 @@ function Add-EngineLine($job, [string]$line) {
     if ($job -eq $script:SearchJob -and $text.Trim() -and $text -notmatch '^[-=\s]+$') { $script:LblDetail.Text = Format-Ltr ($text.Trim() -replace '^\[.\]\s*', '') }
 }
 
+# The main label always describes the server in Cur, never the previous row.
+function Get-UiServerAddress([string]$url) {
+    if ($url -like 'xray://*') {
+        $x = Get-XrayItem $url.Substring(7)
+        if ($x) { return ([string]$x.Host + ':' + [string]$x.Port) }
+    }
+    $m = [regex]::Match($url, '^[A-Za-z0-9]+://(.+)$')
+    if ($m.Success) { return $m.Groups[1].Value }
+    return $url
+}
+
+function Set-UiServerLabel([string]$format) {
+    if (-not $script:Cur -or -not $script:LblConn) { return }
+    $name = [string]$script:Cur.Name
+    $address = Get-UiServerAddress $script:Cur.Url
+    $shown = $name
+    # Some saved V2Ray entries only have an id as their name; show host:port too.
+    if ($address -and $name.IndexOf($address, [StringComparison]::OrdinalIgnoreCase) -lt 0) {
+        $shown = $name + '  |  ' + $address
+    }
+    $script:LblConn.Text = ($format -f (Format-Ltr $shown))
+    if ($script:Tips) {
+        $script:Tips.SetToolTip($script:LblConn, ($script:UiText.CurrentServerTip -f (Format-Ltr $name), (Format-Ltr $address)))
+    }
+}
+
 # ---------------- connecting ----------------
 # $follow = "try the next one" after a failure: the answer about the window stays
 function Connect-Proxy([string]$url, [array]$queue, [bool]$follow) {
@@ -5990,7 +6019,7 @@ function Connect-Proxy([string]$url, [array]$queue, [bool]$follow) {
     elseif ($url -like 'xray://*') { $x = Get-XrayItem $url.Substring(7); if ($x) { $name = 'V2Ray ' + $x.Label } }
     $script:Cur = @{ Url = $url; Name = $name; Proxy = ''; TProxy = '' }
     Remove-Item (Join-Path $WorkDir 'connect.txt'), (Join-Path $WorkDir 'connect_test.txt') -Force -ErrorAction SilentlyContinue
-    $script:LblConn.Text = ($script:UiText.ConnStart -f (Format-Ltr $name))
+    Set-UiServerLabel $script:UiText.ConnStart
     $script:LblInfo.Text = ''
     $script:LblDetail.Text = ''   # what it said about the previous server
     Reset-Meter ''
@@ -6026,7 +6055,7 @@ function On-ConnectDone($job) {
     $script:Cur.Proxy = $px
     $script:Cur.TProxy = $tp
     Remove-Item (Join-Path $WorkDir 'proxy_info.txt') -Force -ErrorAction SilentlyContinue
-    $script:LblConn.Text = ($script:UiText.ConnCheck -f (Format-Ltr $script:Cur.Name))
+    Set-UiServerLabel $script:UiText.ConnCheck
     $script:ConnJob = Start-Engine 'info' @('-Mode', 'info', '-Proxy', $tp, '-Exclude', (Get-UiExclude), '-Source', $url, '-TestSite', $script:Cfg.TESTSITE) 'On-InfoDone'
 }
 
@@ -6193,7 +6222,7 @@ function Set-Connected {
     $script:HadEngine = Test-Path (Join-Path $WorkDir 'xray_session.stats')
     $script:MeterNext = Get-Date
     try { Set-Content -Path (Join-Path $WorkDir 'gui_session.txt') -Value @($script:Cur.Url, $script:Cur.Name, $script:Cur.Proxy, $script:Cur.TProxy) -Encoding UTF8 } catch {}
-    $script:LblConn.Text = ($script:UiText.Connected -f (Format-Ltr $script:Cur.Name))
+    Set-UiServerLabel $script:UiText.Connected
     if ($script:HadEngine) { Reset-Meter '' } else { Reset-Meter $script:UiText.NoMeter }
     Set-UiStatus ($script:UiText.BrowserOpened -f (Get-UiBrowser).Name)
 }
@@ -6202,6 +6231,7 @@ function Set-ConnIdle([string]$text) {
     $script:BrowserClosed = $false
     $script:Connected = $false
     $script:LblConn.Text = $text
+    if ($script:Tips) { $script:Tips.SetToolTip($script:LblConn, '') }
     $script:LblInfo.Text = ''
     $script:LblDetail.Text = ''
     Reset-Meter ''
@@ -6229,7 +6259,7 @@ function Restore-Session {
     if ($script:QueueIx -lt 0) { $script:Queue = @($f[0]) + $script:Queue; $script:QueueIx = 0 }
     Set-Connected
     Set-UiStatus $script:UiText.StillConnected
-    $script:LblConn.Text = ($script:UiText.ConnRunning -f (Format-Ltr $script:Cur.Name))
+    Set-UiServerLabel $script:UiText.ConnRunning
     $script:LblInfo.Text = Get-UiInfo (Get-FirstLine (Join-Path $WorkDir 'proxy_info.txt'))
 }
 
@@ -6919,7 +6949,7 @@ function Build-ResultsPage {
     $script:Grid.Columns[2].ValueType = [int]
     Set-UiCentered $script:Grid @('cat', 'ping')
     $script:Grid.Add_CellDoubleClick({ param($src, $ev)
-            if ($ev.RowIndex -ge 0) { Invoke-UiAction { $row = $script:Grid.CurrentRow; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } }
+            if ($ev.RowIndex -ge 0) { Invoke-UiAction { $row = $script:Grid.Rows[$ev.RowIndex]; if ($row) { Connect-Proxy ([string]$row.Tag) (Get-GridQueue ([string]$row.Tag)) $false } } }
         })
     $script:Grid.Add_CellPainting({ param($src, $ev)
             if ($ev.RowIndex -ge 0 -and $ev.ColumnIndex -eq 1) { try { Show-CatBadge $src $ev } catch {} }
@@ -6952,7 +6982,7 @@ function Build-SavedPage {
         @('date', $u.ColDate, 20, 120), @('server', $u.ColServer, 62, 220)) $u.EmptySaved
     foreach ($c in $script:GridSaved.Columns) { $c.SortMode = 'NotSortable' }
     Set-UiCentered $script:GridSaved @('ping', 'cc')
-    $script:GridSaved.Add_CellDoubleClick({ param($src, $ev) if ($ev.RowIndex -ge 0) { Invoke-UiAction { Connect-Saved } } })
+    $script:GridSaved.Add_CellDoubleClick({ param($src, $ev) if ($ev.RowIndex -ge 0) { Invoke-UiAction { Connect-Saved $script:GridSaved.Rows[$ev.RowIndex] } } })
     $bar = New-UiRow
     $bar.Dock = 'Bottom'
     $bar.Height = (Px 42)
@@ -7536,7 +7566,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy $KeepLocal }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v8.7: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.8: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
