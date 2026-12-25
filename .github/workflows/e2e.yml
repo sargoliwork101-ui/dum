@@ -42,4 +42,4 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           CI_JOB: local
-        run: ./.ci/local.ps1
+        run: ./.ci/display.ps1
