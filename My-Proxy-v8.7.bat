@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title Arena.ai - Auto Proxy v8.6 (window + V2Ray + Quick Connect + Deep Scan + Location)
+title Arena.ai - Auto Proxy v8.7 (window + V2Ray + Quick Connect + Deep Scan + Location)
 
 rem ---------------- Colors: ANSI on Windows 10/11, plain text on older Windows ----------------
 set "ESC="
@@ -24,7 +24,7 @@ if defined ESC (
 )
 
 rem ============================================================================
-rem  My-Proxy-v8.6.bat
+rem  My-Proxy-v8.7.bat
 rem  - Downloads FRESH free-proxy lists on every run (lists update hourly)
 rem  - Fast TCP pre-scan -> keeps only closest / lowest-ping proxies
 rem  - STRICT test: the proxy must load the REAL arena.ai page and pass a
@@ -40,6 +40,10 @@ rem      * browser GPS location + time zone are set to the proxy exit
 rem        location (Chromium browsers: GPS + time zone, Firefox: GPS)
 rem  - Working proxies are saved next to this file (with ping, no duplicates,
 rem      best ping first); the saved list can be re-tested and cleaned
+rem  - NEW v8.7 BACK: when the browser window is closed the window offers
+rem      an "open the browser" button that brings it back on the same server;
+rem      closing this window with no browser open stops the tunnel and puts
+rem      the Windows location back at once.
 rem  - NEW v8.6 DOES NOT GET DELETED: the window offers once to add this
 rem      .bat file, the work folder and xray.exe to the Windows Defender
 rem      exclusion list (one Windows confirmation is asked). The Settings
@@ -364,8 +368,8 @@ call :EXTRACT_PS
 if errorlevel 1 goto PS1_FAILED
 if exist "%WORKDIR%\win_original.txt" "%PS_EXE%" -NoProfile -ExecutionPolicy Bypass -File "%PS1FILE%" -Mode winrestore -WorkDir "%WORKDIR%"
 
-rem ---------------- The window (v8.6) ----------------
-rem "My-Proxy-v8.6.bat menu" opens the old text menu instead.
+rem ---------------- The window (v8.7) ----------------
+rem "My-Proxy-v8.7.bat menu" opens the old text menu instead.
 if /i "%~1"=="menu" goto MENU
 echo.
 echo %KC%[*]%K0% Opening the Arena Proxy window...
@@ -402,7 +406,7 @@ if /i "%LOCSCOPE%"=="WINDOWS" set "SCTXT=WINDOWS"
 set "SAVEDN=0"
 for /f %%C in ('findstr /r /c:"^http" /c:"^socks5" /c:"^xray" "%SAVEFILE%" 2^>nul ^| find /c /v ""') do set "SAVEDN=%%C"
 echo %KW%============================================================%K0%
-echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.6%K0%
+echo %KC%      A R E N A . A I     A U T O - P R O X Y     v8.7%K0%
 echo %KW%============================================================%K0%
 echo  %KD%Browsers found:%K0% %KW%%BCOUNT%%K0%     %KD%Saved proxies:%K0% %KY%%SAVEDN%%K0%
 echo  %KD%Site ^(tested AND opened^):%K0% %KY%%TSTXT%%K0%
@@ -2937,7 +2941,7 @@ function Read-SavedMap {
 
 function Write-SavedMap($map) {
     $items = @($map.Values | Sort-Object Ping, Url | Select-Object -First 3000)
-    $lines = @('# Arena proxy list - saved by My-Proxy-v8.6.bat, best ping first',
+    $lines = @('# Arena proxy list - saved by My-Proxy-v8.7.bat, best ping first',
                '# proxy | ping in ms (99999 = did not work at the last check) | country | last time it worked | V2Ray link')
     foreach ($i in $items) {
         $ln = $i.Url + '|' + $i.Ping + '|' + $i.Cc + '|' + $i.Date
@@ -4843,7 +4847,18 @@ function Watch-XraySession {
                         $_.CommandLine -like '*ArenaProxyChrome*' -and $_.CommandLine -notlike '*TestProfile_*' }).Count -gt 0)
         } catch {}
         if ($open) { $seen = $true; $gone = 0 } elseif ($seen) { $gone++ }
-        if ($gone -ge 5 -or (-not $seen -and $sw.Elapsed.TotalMinutes -ge 30)) { break }
+        # the window keeps the tunnel alive so the browser can be reopened;
+        # without a window the tunnel dies with the browser (as before)
+        $gui = $false
+        try {
+            $made = $false
+            $mx = New-Object System.Threading.Mutex($false, 'Local\ArenaProxyGui', [ref]$made)
+            $gui = (-not $made)
+            $mx.Close()
+        } catch {}
+        if (-not $gui) {
+            if ($gone -ge 5 -or (-not $seen -and $sw.Elapsed.TotalMinutes -ge 30)) { break }
+        } elseif (-not $seen -and $sw.Elapsed.TotalMinutes -ge 30) { break }
         Start-Sleep -Seconds 3
     }
     try { $p.Kill() } catch {}
@@ -4983,7 +4998,7 @@ function Tx([string]$s) { return [Text.RegularExpressions.Regex]::Unescape($s) }
 
 function Initialize-UiText {
     $script:UiText = @{
-        AppTitle    = 'Arena Proxy v8.6'
+        AppTitle    = 'Arena Proxy v8.7'
         VpnWarn     = Tx '\u0647\u0634\u062f\u0627\u0631: \u0633\u0627\u06cc\u062a \u0628\u062f\u0648\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u0647\u0645 \u0628\u0627\u0632 \u0645\u06cc\u200c\u0634\u0648\u062f (VPN \u0631\u0648\u0634\u0646 \u0627\u0633\u062a\u061f). \u062f\u0631 \u0627\u06cc\u0646 \u062d\u0627\u0644\u062a \u0646\u062a\u06cc\u062c\u0647\u200c\u06cc \u062a\u0633\u062a\u200c\u0647\u0627 \u0642\u0627\u0628\u0644 \u0627\u0639\u062a\u0645\u0627\u062f \u0646\u06cc\u0633\u062a.'  # VPN warning
         Quick       = Tx '\u0627\u062a\u0635\u0627\u0644 \u0633\u0631\u06cc\u0639'  # Quick connect
         QuickTip    = Tx '\u0628\u0647\u062a\u0631\u06cc\u0646 \u0633\u0631\u0648\u0631 V2Ray \u0630\u062e\u06cc\u0631\u0647\u200c\u0634\u062f\u0647 \u0631\u0627 \u0648\u0635\u0644 \u0645\u06cc\u200c\u06a9\u0646\u062f\u061b \u0627\u06af\u0631 \u0647\u06cc\u0686\u200c\u06a9\u062f\u0627\u0645 \u06a9\u0627\u0631 \u0646\u06a9\u0631\u062f \u06cc\u0627 \u0647\u0645\u0647 \u06a9\u0646\u062f \u0628\u0648\u062f\u0646\u062f\u060c \u062e\u0648\u062f\u0634 \u062f\u0646\u0628\u0627\u0644 \u0633\u0631\u0648\u0631 \u0633\u0631\u06cc\u0639\u200c\u062a\u0631 \u0645\u06cc\u200c\u06af\u0631\u062f\u062f.'
@@ -5138,6 +5153,9 @@ function Initialize-UiText {
         DefCancel   = Tx '\u062a\u0623\u06cc\u06cc\u062f \u0648\u06cc\u0646\u062f\u0648\u0632 \u0644\u063a\u0648 \u0634\u062f. \u0647\u0631 \u0648\u0642\u062a \u062e\u0648\u0627\u0633\u062a\u06cc\u062f\u060c \u0627\u0632 \u0647\u0645\u06cc\u0646 \u062f\u06a9\u0645\u0647 \u062f\u0648\u0628\u0627\u0631\u0647 \u0627\u0645\u062a\u062d\u0627\u0646 \u06a9\u0646\u06cc\u062f.'
         DefLater    = Tx '\u0628\u0627\u0634\u0647\u061b \u0628\u0639\u062f\u0627\u064b \u0645\u06cc\u200c\u062a\u0648\u0627\u0646\u06cc\u062f \u0627\u0632 \u0628\u0631\u06af\u0647\u0654 \u00ab\u062a\u0646\u0638\u06cc\u0645\u0627\u062a\u00bb \u062f\u06a9\u0645\u0647\u0654 \u0627\u0633\u062a\u062b\u0646\u0627 \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f.'
         DefLog      = Tx '\u062f\u06cc\u0641\u0646\u062f\u0631 \u0627\u0633\u062a\u062b\u0646\u0627\u06cc \u0627\u06cc\u0646 \u0628\u0631\u0646\u0627\u0645\u0647 \u0631\u0627 \u0646\u062f\u0627\u0631\u062f \u0648 \u0645\u0645\u06a9\u0646 \u0627\u0633\u062a \u0641\u0627\u06cc\u0644\u200c\u0647\u0627 \u0631\u0627 \u062d\u0630\u0641 \u06a9\u0646\u062f.'
+        OpenBrowser = Tx '\u0628\u0627\u0632 \u06a9\u0631\u062f\u0646 \u0645\u0631\u0648\u0631\u06af\u0631'
+        OpenBrowserTip= Tx '\u0647\u0645\u0627\u0646 \u0645\u0631\u0648\u0631\u06af\u0631 \u0631\u0627 \u0628\u0627 \u0647\u0645\u0627\u0646 \u067e\u0631\u0648\u06a9\u0633\u06cc \u062f\u0648\u0628\u0627\u0631\u0647 \u0628\u0627\u0632 \u0645\u06cc\u200c\u06a9\u0646\u062f'
+        BrowserClosed= Tx '\u0645\u0631\u0648\u0631\u06af\u0631 \u0628\u0633\u062a\u0647 \u0634\u062f \u2014 \u062f\u06a9\u0645\u0647\u0654 \u00ab\u0628\u0627\u0632 \u06a9\u0631\u062f\u0646 \u0645\u0631\u0648\u0631\u06af\u0631\u00bb \u0631\u0627 \u0628\u0632\u0646\u06cc\u062f \u062a\u0627 \u062f\u0648\u0628\u0627\u0631\u0647 \u0628\u0627\u0632 \u0634\u0648\u062f.'
         CloseAsk    = Tx '\u062c\u0633\u062a\u062c\u0648 \u0647\u0646\u0648\u0632 \u062f\u0631 \u062d\u0627\u0644 \u0627\u062c\u0631\u0627\u0633\u062a. \u0645\u062a\u0648\u0642\u0641 \u0634\u0648\u062f \u0648 \u0628\u0631\u0646\u0627\u0645\u0647 \u0628\u0633\u062a\u0647 \u0634\u0648\u062f\u061f'
         AlreadyOpen = Tx '\u0628\u0631\u0646\u0627\u0645\u0647 \u0627\u0632 \u0642\u0628\u0644 \u0628\u0627\u0632 \u0627\u0633\u062a.'
         TextMenu    = Tx '\u0645\u0646\u0648\u06cc \u0645\u062a\u0646\u06cc \u0642\u062f\u06cc\u0645\u06cc'  # old text menu
@@ -6097,6 +6115,7 @@ function Write-FirefoxPrefs([string]$dir, [string]$px) {
 }
 
 function Open-ArenaBrowser {
+    Stop-LocHelpers   # helpers of a previous browser must not outlive it
     $b = Get-UiBrowser
     $dir = Get-UiProfile $b
     if (-not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
@@ -6124,6 +6143,7 @@ function Open-ArenaBrowser {
     catch { Add-Log ('[X] ' + $_) 'Red'; return }
     if ($debug) {
         [void](Start-Engine 'loc' @('-Mode', 'loc', '-Scope', $script:Cfg.LOCSCOPE, '-Proxy', $script:Cur.TProxy, '-ProfileDir', $dir, '-ResultFile', $locStatus) '')
+        if ($script:Cfg.LOCSCOPE -eq 'WINDOWS') { [void](Start-Engine 'winwatch' @('-Mode', 'winwatch', '-Proxy', $script:Cur.TProxy) '') }
         $script:LocUntil = (Get-Date).AddSeconds(24)
     }
     Set-Connected
@@ -6169,6 +6189,7 @@ function Set-Connected {
     $script:Meter = $null
     $script:Missed = 0
     $script:SeenWindow = $false
+    $script:BrowserClosed = $false
     $script:HadEngine = Test-Path (Join-Path $WorkDir 'xray_session.stats')
     $script:MeterNext = Get-Date
     try { Set-Content -Path (Join-Path $WorkDir 'gui_session.txt') -Value @($script:Cur.Url, $script:Cur.Name, $script:Cur.Proxy, $script:Cur.TProxy) -Encoding UTF8 } catch {}
@@ -6178,6 +6199,7 @@ function Set-Connected {
 }
 
 function Set-ConnIdle([string]$text) {
+    $script:BrowserClosed = $false
     $script:Connected = $false
     $script:LblConn.Text = $text
     $script:LblInfo.Text = ''
@@ -6279,7 +6301,6 @@ function Update-UiMeter {
         # no engine to watch: just notice when the browser window is closed
         $script:MeterNext = (Get-Date).AddSeconds(10)
         if (@(Get-ArenaWindows).Count -gt 0) { $script:SeenWindow = $true }
-        elseif ($script:SeenWindow) { Set-ConnLost }
         return
     }
     $script:MeterNext = (Get-Date).AddSeconds(1)
@@ -6333,6 +6354,18 @@ function Invoke-UiTick {
             if ((Test-Path $f) -or (Get-Date) -gt $script:LocUntil) { $script:LocUntil = $null; Show-LocResult $f }
         }
         Update-UiMeter
+        if ($script:Connected -and (Get-Date) -ge $script:BrowserNext) {
+            $script:BrowserNext = (Get-Date).AddSeconds(4)
+            $open = (@(Get-ArenaWindows).Count -gt 0)
+            if ($open) {
+                $script:SeenWindow = $true
+                if ($script:BrowserClosed) { $script:BrowserClosed = $false; Set-UiStatus ($script:UiText.BrowserOpened -f (Get-UiBrowser).Name) }
+            } elseif ($script:SeenWindow -and -not $script:BrowserClosed) {
+                $script:BrowserClosed = $true
+                Add-Log $script:UiText.BrowserClosed 'Yellow'
+                Set-UiStatus $script:UiText.BrowserClosed
+            }
+        }
         if ($script:LogDirty) {
             $script:LogDirty = $false
             $script:RtbLog.SelectionStart = $script:RtbLog.TextLength
@@ -6353,6 +6386,8 @@ function Update-UiState {
     $script:BtnSkip.Visible = ($busy -and @('top100', 'deep') -contains $script:SearchMode -and -not $script:SearchStopped)
     $script:BtnClassic.Visible = ($busy -and [bool]$script:ClassicUntil)
     $script:BtnWorks.Visible = $script:Connected
+    $script:BtnOpen.Visible = ($script:Connected -and $script:BrowserClosed)
+    $script:BtnOpen.Enabled = (-not $script:ConnJob)
     $script:BtnNext.Visible = $script:Connected
     $script:BtnNext.Enabled = -not $connecting
     $script:BtnDiag.Visible = $script:Connected
@@ -7226,8 +7261,9 @@ function Build-Hero {
     $script:BtnWorks = New-UiButton $u.Works { Confirm-Works } $u.WorksTip 'hero'
     $script:BtnNext = New-UiButton $u.Next { Invoke-NextProxy } $u.NextTip 'hero'
     $script:BtnDiag = New-UiButton $u.Diag { Start-Diag } $u.DiagTip 'hero'
+    $script:BtnOpen = New-UiButton $u.OpenBrowser { Open-ArenaBrowser } $u.OpenBrowserTip 'hero'
     $script:BtnDisconnect = New-UiButton $u.Disconnect { Disconnect-Proxy } $u.DisconnectTip 'hero'
-    foreach ($b in @($script:BtnWorks, $script:BtnNext, $script:BtnDiag, $script:BtnDisconnect)) { $b.Visible = $false; $f.Controls.Add($b) }
+    foreach ($b in @($script:BtnOpen, $script:BtnWorks, $script:BtnNext, $script:BtnDiag, $script:BtnDisconnect)) { $b.Visible = $false; $f.Controls.Add($b) }
     $info.Controls.Add($f, 0, 4)
     $t.Controls.Add($info, 1, 0)
 
@@ -7393,6 +7429,13 @@ function Build-MainForm {
                 $script:AnimTimer.Stop()
                 if ($script:ConnJob) { Stop-UiJob $script:ConnJob; if (-not $script:Connected) { Stop-XraySession } }
                 Stop-UiJob $script:DiagJob
+                # with no browser open nothing is left to serve: the tunnel
+                # and the changed Windows location come back right now
+                if ($script:Connected -and (@(Get-ArenaWindows).Count -eq 0)) {
+                    Stop-XraySession
+                    Stop-LocHelpers
+                    Restore-WindowsLocation -Force
+                }
                 Save-UiSettings
             } catch {}
             # a connected browser keeps working; the engine stops after it is closed
@@ -7434,6 +7477,7 @@ function Start-Gui {
     $script:SearchJob = $null; $script:ConnJob = $null; $script:DiagJob = $null
     $script:KeptWindow = ''
     $script:Connected = $false; $script:Cur = $null; $script:Queue = @(); $script:QueueIx = 0
+    $script:BrowserClosed = $false; $script:BrowserNext = [datetime]::MinValue
     $script:ClassicUntil = $null; $script:LocUntil = $null
     $script:PowerState = 'idle'; $script:PowerCaption = ''; $script:PowerHover = $false; $script:PowerAt = [datetime]::MinValue
     $script:Spin = 0; $script:AnimTimer = $null; $script:Page = ''
@@ -7492,7 +7536,7 @@ if ($Mode -eq 'connect') { Start-XraySession $Proxy $KeepLocal }
 if ($Mode -eq 'stopv2') { Stop-XraySession; exit 0 }
 if ($Mode -eq 'xraywatch') { Watch-XraySession; exit 0 }
 if (-not $ResultFile -or -not $CacheFile) { Write-Host 'Missing -ResultFile / -CacheFile'; exit 2 }
-Info ("[*] Target: " + $Target + "   (v8.6: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
+Info ("[*] Target: " + $Target + "   (v8.7: V2Ray first, tested on " + $SiteName + " / Quick Connect / Deep Scan / TOP-100 / location changer)")
 
 # Fresh proxy-list sources, best-quality first (republished roughly every hour)
 # The FIRST lists are the freshest and already validated by their owners (ProxyScrape,
