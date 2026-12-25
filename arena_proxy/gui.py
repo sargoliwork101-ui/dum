@@ -87,6 +87,7 @@ class ArenaProxyApp:
         self.log_lines: List[str] = []
         self.log_widget = None
         self.tree = None
+        self.row_urls: Dict[str, str] = {}
         self.details_labels: Dict[str, "tk.Label"] = {}
         self.dashboard_labels: Dict[str, "tk.Label"] = {}
         self.nav_buttons: Dict[str, "ttk.Button"] = {}
@@ -217,6 +218,7 @@ class ArenaProxyApp:
         for child in self.content.winfo_children():
             child.destroy()
         self.tree = None
+        self.row_urls = {}
         self.details_labels = {}
         self.dashboard_labels = {}
         self.log_widget = None
@@ -402,30 +404,39 @@ class ArenaProxyApp:
         children = self.tree.get_children()
         if children:
             self.tree.delete(*children)
-        for server in self.store.all():
+        self.row_urls = {}
+        if not self.selected_url:
+            working = self.store.working()
+            if working:
+                self.selected_url = working[0].url
+        for index, server in enumerate(self.store.all()):
             ping = "—" if server.ping >= 99999 else "%d ms" % server.ping
             status = server.status if server.status != "unchecked" else "not tested"
-            iid = self.tree.insert(
+            iid = str(index)
+            self.row_urls[iid] = server.url
+            self.tree.insert(
                 "",
                 "end",
-                iid=server.url,
+                iid=iid,
                 values=(server.name, server.protocol_label, server.display_address, ping, status),
                 tags=(server.status,),
             )
-            if not self.selected_url and self.store.working():
-                self.selected_url = self.store.working()[0].url
-        if self.selected_url and self.tree.exists(self.selected_url):
-            self.tree.selection_set(self.selected_url)
-            self.tree.focus(self.selected_url)
+        selected_iid = self._row_for_url(self.selected_url)
+        if selected_iid:
+            self.tree.selection_set(selected_iid)
+            self.tree.focus(selected_iid)
         self._server_selected(None)
         self._refresh_dashboard()
+
+    def _row_for_url(self, url: str) -> str:
+        return next((iid for iid, candidate in self.row_urls.items() if candidate == url), "")
 
     def _server_selected(self, _event) -> None:
         if self.tree is None:
             return
         selection = self.tree.selection()
         if selection:
-            self.selected_url = selection[0]
+            self.selected_url = self.row_urls.get(selection[0], "")
         server = self.store.get(self.selected_url)
         if server is None:
             return
@@ -444,7 +455,7 @@ class ArenaProxyApp:
         if self.tree is not None:
             selection = self.tree.selection()
             if selection:
-                self.selected_url = selection[0]
+                self.selected_url = self.row_urls.get(selection[0], "")
         return self.store.get(self.selected_url)
 
     def remove_selected(self) -> None:
@@ -767,8 +778,9 @@ class ArenaProxyApp:
 
     def _apply_test_result(self, server: Server, result: TestResult) -> None:
         self.store.mark_result(server, result.ping_ms, result.ok, result.message)
-        if self.tree is not None and self.tree.exists(server.url):
-            self.tree.item(server.url, values=(server.name, server.protocol_label, server.display_address, "—" if not result.ok else "%d ms" % result.ping_ms, server.status), tags=(server.status,))
+        row = self._row_for_url(server.url) if self.tree is not None else ""
+        if row:
+            self.tree.item(row, values=(server.name, server.protocol_label, server.display_address, "—" if not result.ok else "%d ms" % result.ping_ms, server.status), tags=(server.status,))
         self._refresh_dashboard()
 
     def test_all(self) -> None:
