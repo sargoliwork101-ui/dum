@@ -64,7 +64,7 @@ try {
     if (-not (Install-Xray)) { Check 'official Xray install' $false 'download failed' }
     else {
         Check 'official Xray install' $true $XrayVersion
-        $configs = @{ reality = $r; reality-frag = $rf; tls-ech = $t; tls-dns-ech = $d; hy2-gecko = $hy; hy2-gecko-custom = $hyCustom; hy2-default = $hyDefault }
+        $configs = @{ 'reality' = $r; 'reality-frag' = $rf; 'tls-ech' = $t; 'tls-dns-ech' = $d; 'hy2-gecko' = $hy; 'hy2-gecko-custom' = $hyCustom; 'hy2-default' = $hyDefault }
         $n = 31000
         foreach ($name in $configs.Keys) {
             $item = $configs[$name]
