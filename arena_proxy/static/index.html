@@ -46,7 +46,7 @@
         <article class="card hero-card">
           <div class="eyebrow"><span class="eyebrow-dot"></span> کنترل ساده اتصال</div>
           <h1>اتصال، بدون پیچیدگی.</h1>
-          <p class="hero-copy">سرور را انتخاب کنید، نتیجه تست را ببینید و اتصال را برقرار کنید؛ در صورت فعال بودن، مرورگر هم باز می‌شود.</p>
+          <p class="hero-copy">سرور را انتخاب کنید، نتیجه تست را ببینید و مقصد اتصال را مشخص کنید؛ هنگام باز کردن صفحه هم مرورگر را انتخاب می‌کنید.</p>
           <div class="steps" aria-label="مراحل کار">
             <div class="step"><span>۱</span><div><strong>انتخاب سرور</strong><small>از لیست خودتان</small></div></div>
             <div class="step-line"></div>
@@ -76,6 +76,7 @@
             <div><dt>سرورهای سالم</dt><dd id="working-count">۰</dd></div>
             <div><dt>آخرین پینگ</dt><dd id="last-ping">—</dd></div>
             <div class="advanced-only"><dt>موتور Xray</dt><dd id="engine-status">درخواست هنگام نیاز</dd></div>
+            <div><dt>مقصد فعال</dt><dd id="active-target">—</dd></div>
           </dl>
           <div class="active-actions"><button type="button" id="open-browser-button" class="button secondary" disabled>باز کردن مرورگر</button><button type="button" id="disconnect-button" class="button danger" disabled>قطع اتصال</button></div>
         </aside>
@@ -163,6 +164,31 @@
   </main>
 
   <footer class="footer"><span>آرنا پروکسی · نسخهٔ Python</span><span class="ltr">SYSTEM PROXY · RESTORED ON DISCONNECT</span></footer>
+
+  <dialog id="connection-dialog" class="modal">
+    <form id="connection-form">
+      <div class="modal-heading"><div><span class="eyebrow">مقصد اتصال</span><h2>اتصال را کجا فعال کنیم؟</h2></div><button type="button" class="close-button" data-close="connection-dialog" aria-label="بستن">×</button></div>
+      <p class="modal-copy">مقصد را خودتان انتخاب کنید. حالت «فقط مرورگر» تنظیمات پروکسی ویندوز را تغییر نمی‌دهد.</p>
+      <label class="field"><span>مقصد اتصال</span><select id="connection-target" class="input" required>
+        <option value="">انتخاب مقصد…</option>
+        <option value="browser">فقط مرورگر (بدون تغییر پروکسی ویندوز)</option>
+        <option value="system">ویندوز / سیستم (پروکسی سیستم)</option>
+        <option value="both">مرورگر و ویندوز / سیستم</option>
+      </select></label>
+      <label class="field" id="connection-browser-field" hidden><span>کدام مرورگر باز شود؟</span><select id="connection-browser" class="input"></select></label>
+      <p id="connection-browser-note" class="modal-copy" hidden>برای حالت مرورگر یا هر دو، انتخاب مرورگر لازم است.</p>
+      <div class="modal-actions"><button type="button" class="button secondary" data-close="connection-dialog">انصراف</button><button type="submit" class="button primary">تأیید و اتصال</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="browser-dialog" class="modal">
+    <form id="browser-form">
+      <div class="modal-heading"><div><span class="eyebrow">باز کردن صفحه</span><h2>کدام مرورگر را باز کنیم؟</h2></div><button type="button" class="close-button" data-close="browser-dialog" aria-label="بستن">×</button></div>
+      <p class="modal-copy">قبل از باز شدن صفحه، یکی از مرورگرهای نصب‌شده را انتخاب کنید.</p>
+      <label class="field"><span>مرورگر</span><select id="browser-choice" class="input" required></select></label>
+      <div class="modal-actions"><button type="button" class="button secondary" data-close="browser-dialog">انصراف</button><button type="submit" class="button primary">باز کردن مرورگر</button></div>
+    </form>
+  </dialog>
 
   <dialog id="add-dialog" class="modal">
     <form id="add-form">

@@ -19,7 +19,7 @@ from collections import deque
 from datetime import datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 from urllib.request import urlopen
 
 from .diagnostics import capture
@@ -104,6 +104,8 @@ class WebState:
         self.settings: Settings = self.store.settings
         self.lock = threading.RLock()
         self.current: Optional[ProxyConnection] = None
+        self._connection_target = "system"
+        self._connection_browser = ""
         self.system_proxy = system_proxy if system_proxy is not None else SystemProxyManager()
         self._system_proxy_token: Optional[int] = None
         self._system_proxy_error: Optional[str] = None
@@ -534,6 +536,8 @@ class WebState:
                     "proxy_url": connection.proxy_url,
                     "system_proxy": self._system_proxy_token is not None,
                     "system_proxy_error": self._system_proxy_error,
+                    "target": self._connection_target,
+                    "browser": self._connection_browser,
                 }
             jobs = [dict(job) for job in self.jobs.values()]
             working_pings = [server["ping"] for server in servers if server["ping"] is not None]
@@ -852,7 +856,77 @@ class WebState:
 
         return self._start("test", "Testing %d server(s)…" % len(servers), work)
 
-    def connect(self, identifier: str, open_browser: Optional[bool] = None, session_id: str = "") -> str:
+    def _activate_system_for_connection(
+        self, connection: ProxyConnection, previous: Optional[ProxyConnection]
+    ) -> Tuple[Optional[int], str]:
+        """Activate the OS proxy while preserving legacy switch semantics."""
+
+        try:
+            token = self.system_proxy.activate(connection.proxy_url)
+        except SystemProxyUnavailable as exc:
+            if previous is not None and self._system_proxy_token is not None:
+                raise EngineError("Could not configure system proxy: %s" % exc) from exc
+            try:
+                self.system_proxy.close()
+            except Exception as cleanup_exc:
+                self.log("Could not clean up system proxy after unavailable backend: %s" % cleanup_exc)
+            warning = (
+                "System proxy unavailable: %s. The local tunnel is active; "
+                "the browser was not opened." % exc
+            )
+            self._system_proxy_error = warning
+            self.log(warning)
+            return None, warning
+        except Exception as exc:
+            if previous is None:
+                try:
+                    self.system_proxy.close()
+                except Exception as cleanup_exc:
+                    self.log("Could not restore system proxy after a failed connection: %s" % cleanup_exc)
+            if isinstance(exc, EngineError):
+                raise
+            raise EngineError("Could not configure system proxy: %s" % exc) from exc
+        self._system_proxy_error = None
+        return token, ""
+
+    def connect(
+        self,
+        identifier: str,
+        open_browser: Optional[bool] = None,
+        session_id: str = "",
+        target: Optional[str] = None,
+        browser: Optional[str] = None,
+    ) -> str:
+        if target is None:
+            # Old API callers retain their original system-proxy/auto-connect
+            # behavior.  The new UI always sends an explicit destination.
+            connection_target = "legacy"
+        else:
+            connection_target = str(target).strip().lower()
+            if connection_target not in {"browser", "system", "both"}:
+                raise ValueError("Connection target must be browser, system or both")
+        use_system_proxy = connection_target != "browser"
+        if connection_target == "legacy":
+            should_open_browser = self.settings.auto_connect or bool(open_browser)
+            active_target = "both" if should_open_browser else "system"
+        else:
+            # Browser/both explicitly request a browser.  System mode keeps
+            # the saved auto-connect/request flag, but any resulting browser
+            # opening still requires an explicit browser choice below.
+            should_open_browser = connection_target in {"browser", "both"} or (
+                connection_target == "system"
+                and (self.settings.auto_connect or bool(open_browser))
+            )
+            active_target = connection_target
+        if connection_target != "legacy" and should_open_browser:
+            # The explicit UI flow must not silently choose the saved/first
+            # browser.  Old API calls (target omitted) keep their legacy behavior.
+            browser_name = str(browser or "").strip()
+            if not browser_name or browser_name.lower() == "auto":
+                raise ValueError("Choose a browser before opening a browser connection")
+        else:
+            browser_name = str(browser or self.settings.browser or "auto").strip()
+
         with self.lock:
             self._prune_current()
             generation = self._connection_generation
@@ -865,7 +939,10 @@ class WebState:
                 raise ValueError("Server not found.")
 
         def work(_job_id: str) -> str:
-            self.log("Connect requested: %s" % server.display_address)
+            self.log(
+                "Connect requested: %s; target=%s; browser=%s"
+                % (server.display_address, active_target, browser_name)
+            )
             with capture(self.log):
                 connection = connect_server(server, self.settings, self.xray)
             proxy_warning = ""
@@ -879,53 +956,48 @@ class WebState:
                     connection.close()
                     raise EngineError("The browser page was closed before the connection finished.")
                 previous = self.current
+                previous_token = self._system_proxy_token
+                proxy_token: Optional[int] = None
                 try:
-                    proxy_token = self.system_proxy.activate(connection.proxy_url)
-                except SystemProxyUnavailable as exc:
-                    if previous is not None and self._system_proxy_token is not None:
-                        # Keep an active system-proxied connection when a switch
-                        # cannot be configured; never silently browse directly.
-                        connection.close()
-                        raise EngineError("Could not configure system proxy: %s" % exc) from exc
-                    proxy_token = None
-                    try:
-                        self.system_proxy.close()
-                    except Exception as cleanup_exc:
-                        self.log("Could not clean up system proxy after unavailable backend: %s" % cleanup_exc)
-                    proxy_warning = (
-                        "System proxy unavailable: %s. The local tunnel is active; "
-                        "the browser was not opened." % exc
-                    )
-                    self._system_proxy_error = proxy_warning
-                    self.log(proxy_warning)
-                except Exception as exc:
+                    if use_system_proxy:
+                        proxy_token, proxy_warning = self._activate_system_for_connection(
+                            connection, previous
+                        )
+                    elif previous_token is not None:
+                        # Switching from Windows/system mode to browser-only
+                        # mode must not leave the OS proxy pointed at the old
+                        # tunnel after the new connection is installed.
+                        if not self._restore_system_proxy(previous_token):
+                            raise EngineError("Could not restore the previous system proxy")
+                        if self._system_proxy_token == previous_token:
+                            self._system_proxy_token = None
+                    if not use_system_proxy:
+                        self._system_proxy_error = None
+                except Exception:
                     connection.close()
-                    if previous is None:
-                        try:
-                            self.system_proxy.close()
-                        except Exception as cleanup_exc:
-                            self.log("Could not restore system proxy after a failed connection: %s" % cleanup_exc)
-                    if isinstance(exc, EngineError):
-                        raise
-                    raise EngineError("Could not configure system proxy: %s" % exc) from exc
-                else:
-                    self._system_proxy_error = None
+                    raise
                 self.current = connection
                 self._system_proxy_token = proxy_token
+                self._connection_target = active_target
+                self._connection_browser = browser_name if should_open_browser else ""
                 if proxy_token is not None:
                     self.log("System proxy enabled through the local HTTP bridge.")
                 if previous is not None and previous is not connection:
                     self._remember_traffic(previous)
                     previous.close()
-                self.log("Connected: %s at %s" % (server.name, connection.proxy_url))
-            # Match the desktop program: an explicit browser request opens the
-            # browser, and the saved auto-connect option does the same even
-            # when the request did not ask for it explicitly.  A browser
-            # failure must not discard an otherwise working tunnel.
+                self.log(
+                    "Connected: %s at %s; target=%s"
+                    % (server.name, connection.proxy_url, active_target)
+                )
+            # A browser failure must not discard an otherwise working tunnel.
+            # Legacy callers keep the original no-argument open_browser call.
             browser_error = ""
-            if self.settings.auto_connect or bool(open_browser):
+            if should_open_browser:
                 try:
-                    self.open_browser()
+                    if connection_target == "legacy":
+                        self.open_browser()
+                    else:
+                        self.open_browser(browser_name)
                 except (EngineError, OSError, ValueError) as exc:
                     browser_error = str(exc)
                     self.log("Browser error after connection: %s" % exc)
@@ -944,18 +1016,25 @@ class WebState:
 
         return self._start("connect", "Connecting to %s…" % server.display_address, work)
 
-    def open_browser(self) -> None:
+    def open_browser(self, browser_name: Optional[str] = None) -> None:
         with self.lock:
             self._prune_current()
             if self.current is None:
                 raise EngineError("Connect a server first.")
             connection = self.current
             settings = self.settings
+            target = self._connection_target
         browsers = find_browsers()
         if not browsers:
             raise EngineError("No supported browser was found. Install Chrome, Edge, Brave or Firefox.")
-        chosen = next((browser for browser in browsers if browser.name == settings.browser), browsers[0])
+        requested = str(browser_name if browser_name is not None else settings.browser or "auto")
+        chosen = next((item for item in browsers if item.name == requested), None)
+        if chosen is None:
+            if browser_name is not None and requested not in {"", "auto"}:
+                raise EngineError("The selected browser is not available: %s" % requested)
+            chosen = browsers[0]
         profile = app_data_dir() / ("browser-" + chosen.name.lower().replace(" ", "-"))
+        use_system_proxy = target != "browser"
         with self.lock:
             self._prune_current()
             if (
@@ -964,20 +1043,36 @@ class WebState:
                 or not getattr(connection, "is_alive", True)
             ):
                 raise EngineError("The active connection changed; connect again before opening a browser.")
-            if self._system_proxy_token is None:
-                try:
-                    self._system_proxy_token = self.system_proxy.activate(connection.proxy_url)
-                    self._system_proxy_error = None
-                except SystemProxyUnavailable as exc:
-                    self._system_proxy_error = "System proxy unavailable: %s" % exc
-                    raise
-                except Exception as exc:
-                    self._system_proxy_error = str(exc)
-                    if isinstance(exc, EngineError):
+            if use_system_proxy:
+                if self._system_proxy_token is None:
+                    try:
+                        self._system_proxy_token = self.system_proxy.activate(connection.proxy_url)
+                        self._system_proxy_error = None
+                    except SystemProxyUnavailable as exc:
+                        self._system_proxy_error = "System proxy unavailable: %s" % exc
                         raise
-                    raise EngineError("Could not configure system proxy: %s" % exc) from exc
-            launch_browser(chosen, connection.proxy_url, settings.target_url, profile)
-            self.log("Opened %s with the active system proxy." % chosen.name)
+                    except Exception as exc:
+                        self._system_proxy_error = str(exc)
+                        if isinstance(exc, EngineError):
+                            raise
+                        raise EngineError("Could not configure system proxy: %s" % exc) from exc
+                proxy_url = connection.proxy_url
+            else:
+                # Browser-only mode uses a loopback HTTP CONNECT bridge owned
+                # by ProxyConnection; it never changes the Windows/GNOME proxy.
+                proxy_url = connection.browser_proxy_url()
+        if use_system_proxy:
+            # Keep the original call shape for integrations which mock or wrap
+            # launch_browser; browser-only mode opts into the new argument.
+            launch_browser(chosen, proxy_url, settings.target_url, profile)
+        else:
+            launch_browser(
+                chosen, proxy_url, settings.target_url, profile, browser_proxy=True
+            )
+        self.log(
+            "Opened %s with the %s."
+            % (chosen.name, "active system proxy" if use_system_proxy else "browser-only proxy")
+        )
 
     def disconnect(self) -> None:
         with self.lock:
@@ -994,6 +1089,8 @@ class WebState:
             finally:
                 restored = self._restore_system_proxy(token)
             self._system_proxy_error = None
+            self._connection_target = "system"
+            self._connection_browser = ""
             self.log(
                 "Tunnel stopped; system proxy settings restored."
                 if restored

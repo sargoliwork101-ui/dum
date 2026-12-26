@@ -8,6 +8,7 @@
     engine: { ready: false, status: 'on-demand' },
   };
   let selectedId = null;
+  let connectionServerId = null;
   let currentView = 'home';
   let loading = false;
   let reloadRequested = false;
@@ -516,6 +517,8 @@
       $('active-title').textContent = proxyWarning ? 'پراکسی سیستم در دسترس نیست' : 'اتصال فعال است';
       $('active-server').textContent = proxyWarning ? `${current.name} · مرورگر مستقیم باز نشد` : current.name;
       $('active-proxy').textContent = current.proxy_url;
+      const targetLabels = { browser: 'فقط مرورگر', system: 'ویندوز / سیستم', both: 'مرورگر و ویندوز / سیستم' };
+      $('active-target').textContent = targetLabels[current.target] || '—';
       document.querySelector('.signal').classList.add('active');
     } else {
       $('active-badge').textContent = 'غیرفعال';
@@ -523,6 +526,7 @@
       $('active-title').textContent = 'هنوز متصل نیستید';
       $('active-server').textContent = 'یک سرور انتخاب کنید تا شروع کنیم.';
       $('active-proxy').textContent = '—';
+      $('active-target').textContent = '—';
       document.querySelector('.signal').classList.remove('active');
     }
     renderJobProgress(running);
@@ -598,7 +602,42 @@
     }
   }
 
-  async function connectSelected(openBrowser = false) {
+  function fillBrowserPicker(select) {
+    const names = [...new Set(state.browsers || [])];
+    select.innerHTML = '<option value="">انتخاب مرورگر…</option>' + names.map((name) =>
+      `<option value="${esc(name)}">${esc(name)}</option>`).join('');
+    select.value = '';
+  }
+
+  function updateConnectionBrowserField() {
+    const target = $('connection-target').value;
+    const autoOpen = target === 'system' && Boolean(state.settings && state.settings.auto_connect);
+    const needed = ['browser', 'both'].includes(target) || autoOpen;
+    $('connection-browser-field').hidden = !needed;
+    $('connection-browser-note').hidden = !needed;
+    $('connection-browser-note').textContent = autoOpen
+      ? 'باز شدن خودکار مرورگر فعال است؛ برای ادامه، مرورگر را انتخاب کنید.'
+      : 'برای حالت مرورگر یا هر دو، انتخاب مرورگر لازم است.';
+    $('connection-browser').required = needed;
+  }
+
+  function openConnectionDialog(serverId) {
+    connectionServerId = serverId;
+    $('connection-target').value = '';
+    fillBrowserPicker($('connection-browser'));
+    updateConnectionBrowserField();
+    if (!$('connection-dialog').open) $('connection-dialog').showModal();
+    setTimeout(() => $('connection-target').focus(), 50);
+  }
+
+  function openBrowserPicker() {
+    if (!state.current) { toast('ابتدا یک اتصال فعال بسازید.', 'error'); return; }
+    fillBrowserPicker($('browser-choice'));
+    if (!$('browser-dialog').open) $('browser-dialog').showModal();
+    setTimeout(() => $('browser-choice').focus(), 50);
+  }
+
+  async function connectSelected() {
     if (!state.servers.length) { openAddDialog(); return; }
     if (!selectedServer()) selectedId = state.servers[0].id;
     const server = selectedServer();
@@ -606,15 +645,12 @@
     if (state.current && state.current.id !== server.id &&
         !window.confirm('اتصال فعلی قطع و سرور جدید استفاده شود؟')) return;
     if (state.current && state.current.id === server.id) {
-      // As in the desktop version, pressing Connect on the active server is
-      // the explicit "open browser" action.
-      try { await api('/api/browser', { method: 'POST', body: '{}' }); toast('مرورگر با اتصال فعال باز شد.', 'success'); }
-      catch (error) { toast(error.message, 'error'); }
+      // Pressing Connect on the active server still asks for a browser; it
+      // never silently chooses the saved or first discovered browser.
+      openBrowserPicker();
       return;
     }
-    // false means "use the saved auto-connect setting"; the backend also
-    // honors auto_connect when this value is false.
-    await runJob('/api/connect', { id: server.id, open_browser: openBrowser, session_id: sessionId }, 'در حال اتصال به سرور…');
+    openConnectionDialog(server.id);
   }
 
   async function discoverServers() {
@@ -720,9 +756,34 @@
       try { await api('/api/disconnect', { method: 'POST', body: '{}' }); await loadState(); toast('اتصال قطع شد.', 'success'); }
       catch (error) { toast(error.message, 'error'); }
     });
-    $('open-browser-button').addEventListener('click', async () => {
-      try { await api('/api/browser', { method: 'POST', body: '{}' }); toast('مرورگر با اتصال فعال باز شد.', 'success'); }
-      catch (error) { toast(error.message, 'error'); }
+    $('open-browser-button').addEventListener('click', () => openBrowserPicker());
+    $('connection-target').addEventListener('change', updateConnectionBrowserField);
+    $('connection-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const target = $('connection-target').value;
+      const browserName = $('connection-browser').value;
+      if (!target) { toast('ابتدا مقصد اتصال را انتخاب کنید.', 'error'); return; }
+      const autoOpen = target === 'system' && Boolean(state.settings && state.settings.auto_connect);
+      if ((['browser', 'both'].includes(target) || autoOpen) && !browserName) {
+        toast('برای باز کردن مرورگر، یکی از مرورگرها را انتخاب کنید.', 'error');
+        return;
+      }
+      const id = connectionServerId;
+      $('connection-dialog').close();
+      const payload = { id, target, session_id: sessionId };
+      if (browserName) payload.browser_name = browserName;
+      if (target !== 'system') payload.open_browser = true;
+      await runJob('/api/connect', payload, 'در حال اتصال به سرور…');
+    });
+    $('browser-form').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const browserName = $('browser-choice').value;
+      if (!browserName) { toast('ابتدا یک مرورگر انتخاب کنید.', 'error'); return; }
+      $('browser-dialog').close();
+      try {
+        await api('/api/browser', { method: 'POST', body: JSON.stringify({ browser_name: browserName }) });
+        toast('مرورگر با اتصال فعال باز شد.', 'success');
+      } catch (error) { toast(error.message, 'error'); }
     });
     $('links-file').addEventListener('change', async (event) => {
       const file = event.target.files && event.target.files[0];

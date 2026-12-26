@@ -45,10 +45,26 @@ class ProxyConnection:
         self.classic = classic
         self.xray = xray
         self.traffic = classic.traffic if classic is not None else TrafficMonitor(server.name, "xray")
+        self._browser_bridge: Optional[HttpProxyBridge] = None
 
     @property
     def proxy_url(self) -> str:
         return "socks5://127.0.0.1:%d" % self.port
+
+    def browser_proxy_url(self) -> str:
+        """Return a private HTTP CONNECT bridge for browser-only mode."""
+
+        if not self.is_alive:
+            raise EngineError("The active tunnel is not running")
+        if self._browser_bridge is None:
+            bridge = HttpProxyBridge(self.port)
+            try:
+                bridge.__enter__()
+            except Exception:
+                bridge.close()
+                raise
+            self._browser_bridge = bridge
+        return self._browser_bridge.proxy_url
 
     @property
     def is_alive(self) -> bool:
@@ -60,12 +76,19 @@ class ProxyConnection:
 
     def close(self) -> None:
         try:
-            if self.classic is not None:
-                self.classic.close()
-            if self.xray is not None:
-                self.xray.stop()
+            if self._browser_bridge is not None:
+                try:
+                    self._browser_bridge.close()
+                finally:
+                    self._browser_bridge = None
         finally:
-            self.traffic.close()
+            try:
+                if self.classic is not None:
+                    self.classic.close()
+                if self.xray is not None:
+                    self.xray.stop()
+            finally:
+                self.traffic.close()
 
 
 def _server_description(server: Server) -> str:

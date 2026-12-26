@@ -132,12 +132,33 @@ class WebRequestHandler(BaseHTTPRequestHandler):
                 requested_browser = data.get("open_browser")
                 open_browser = None if requested_browser is None else _bool(requested_browser)
                 session_id = str(data.get("session_id", "") or "")
-                self._json({"job": self.state.connect(str(data.get("id", "")), open_browser, session_id)})
+                target = data.get("target")
+                browser_name = data.get("browser_name")
+                if target is not None and not isinstance(target, str):
+                    raise ValueError("target must be browser, system or both")
+                if browser_name is not None and not isinstance(browser_name, str):
+                    raise ValueError("browser_name must be a string")
+                identifier = str(data.get("id", ""))
+                if target is None and browser_name is None:
+                    # Preserve the original positional call for older clients
+                    # and integrations which wrap WebState.connect.
+                    job = self.state.connect(identifier, open_browser, session_id)
+                else:
+                    job = self.state.connect(
+                        identifier, open_browser, session_id, target, browser_name
+                    )
+                self._json({"job": job})
             elif path == "/api/disconnect":
                 self.state.disconnect()
                 self._json({"ok": True, "state": self.state.snapshot()})
             elif path == "/api/browser":
-                self.state.open_browser()
+                browser_name = data.get("browser_name")
+                if browser_name is None or browser_name == "":
+                    self.state.open_browser()
+                else:
+                    if not isinstance(browser_name, str):
+                        raise ValueError("browser_name must be a string")
+                    self.state.open_browser(browser_name)
                 self._json({"ok": True})
             elif path == "/api/data-folder":
                 self._json({"ok": True, "path": self.state.open_data_folder()})

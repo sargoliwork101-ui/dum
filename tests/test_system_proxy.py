@@ -256,6 +256,41 @@ class BrowserLaunchTests(unittest.TestCase):
             self.assertIn('user_pref("extensions.enabled", false);', preferences)
             self.assertNotIn("network.proxy.socks_port", preferences)
 
+    def test_chromium_browser_only_mode_uses_the_http_bridge(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch(
+            "arena_proxy.engine.subprocess.Popen"
+        ) as popen:
+            browser = Browser("Chrome", "/fake/chrome", "chromium")
+            launch_browser(
+                browser,
+                "http://127.0.0.1:4321",
+                "https://example.com",
+                Path(directory),
+                browser_proxy=True,
+            )
+            command = popen.call_args[0][0]
+            self.assertIn("--proxy-server=http://127.0.0.1:4321", command)
+
+    def test_firefox_browser_only_mode_uses_http_and_https_bridge(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch(
+            "arena_proxy.engine.subprocess.Popen"
+        ):
+            browser = Browser("Firefox", "/fake/firefox", "firefox")
+            launch_browser(
+                browser,
+                "http://127.0.0.1:4321",
+                "https://example.com",
+                Path(directory),
+                browser_proxy=True,
+            )
+            profiles = list(Path(directory).iterdir())
+            self.assertEqual(len(profiles), 1)
+            preferences = (profiles[0] / "user.js").read_text(encoding="utf-8")
+            self.assertIn('user_pref("network.proxy.type", 1);', preferences)
+            self.assertIn('user_pref("network.proxy.http", "127.0.0.1");', preferences)
+            self.assertIn('user_pref("network.proxy.http_port", 4321);', preferences)
+            self.assertIn('user_pref("network.proxy.ssl_port", 4321);', preferences)
+
 
 if __name__ == "__main__":
     unittest.main()

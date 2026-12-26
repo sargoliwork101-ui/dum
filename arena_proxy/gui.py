@@ -85,6 +85,9 @@ class ArenaProxyApp:
         self.system_proxy = system_proxy if system_proxy is not None else SystemProxyManager()
         self._system_proxy_token: Optional[int] = None
         self._system_proxy_error: Optional[str] = None
+        self._current_target = "system"
+        self._requested_target = "system"
+        self.connection_target_var = tk.StringVar(value="system")
         self._connection_generation = 0
         self._closing = False
         self.current_url = ""
@@ -285,7 +288,21 @@ class ArenaProxyApp:
         self.dashboard_labels["server"] = tk.Label(hero, text="Select a server to begin", bg=PANEL, fg=MUTED, font=("Segoe UI", 11))
         self.dashboard_labels["server"].pack(anchor="w")
         self.dashboard_labels["proxy"] = tk.Label(hero, text="No active tunnel", bg=PANEL, fg=MUTED, font=("Segoe UI", 10))
-        self.dashboard_labels["proxy"].pack(anchor="w", pady=(5, 18))
+        self.dashboard_labels["proxy"].pack(anchor="w", pady=(5, 10))
+        target_row = tk.Frame(hero, bg=PANEL)
+        target_row.pack(fill="x", pady=(0, 14))
+        tk.Label(
+            target_row, text="Connection destination", bg=PANEL, fg=MUTED,
+            font=("Segoe UI", 10, "bold"),
+        ).pack(side="left")
+        self.destination_combo = ttk.Combobox(
+            target_row,
+            textvariable=self.connection_target_var,
+            values=["browser", "system", "both"],
+            state="readonly",
+            width=18,
+        )
+        self.destination_combo.pack(side="left", padx=8)
         actions = tk.Frame(hero, bg=PANEL)
         actions.pack(fill="x")
         self.connect_button = self._button(actions, "Connect selected", self.connect_selected, "Accent.TButton")
@@ -856,7 +873,7 @@ class ArenaProxyApp:
         with capture(self.log):
             return connect_server(server, self.settings, self.xray)
 
-    def connect_selected(self) -> None:
+    def connect_selected(self, open_after_connect: Optional[bool] = None) -> None:
         if self._closing:
             return
         if self.busy:
@@ -873,31 +890,70 @@ class ArenaProxyApp:
             messagebox.showinfo("Arena Proxy", "Add or select a server first.", parent=self.root)
             return
         if self.current is not None and self.current_url == server.url:
-            self.open_browser()
-            return
+            selected_target = self.connection_target_var.get()
+            if selected_target == self._current_target:
+                # Opening an already-active connection always asks for a browser.
+                self.open_browser()
+                return
+            # A different destination is an explicit reconnect request, not an
+            # implicit browser launch on the old connection.
         if self.current is not None and self.current_url != server.url:
             if not messagebox.askyesno("Switch server", "Disconnect the current server and use %s?" % server.name, parent=self.root):
                 self._open_after_connect = False
                 return
+        target = self.connection_target_var.get()
+        if target not in {"browser", "system", "both"}:
+            messagebox.showwarning(
+                "Arena Proxy", "Choose browser, system or both as the connection destination.",
+                parent=self.root,
+            )
+            return
+        self._requested_target = target
+        self._open_after_connect = (
+            target in {"browser", "both"}
+            if open_after_connect is None
+            else bool(open_after_connect)
+        )
         self._set_busy(True, "Connecting to %s…" % server.display_address)
-        self.append_log("Starting %s (%s)." % (server.name, server.protocol_label))
+        self.append_log(
+            "Starting %s (%s); destination=%s."
+            % (server.name, server.protocol_label, target)
+        )
         generation = self._connection_generation
         self._run_worker(
             lambda: self._connect_server(server),
-            lambda result: self._connection_ready(result, generation),
+            lambda result: self._connection_ready(result, generation, target),
         )
 
-    def _connection_ready(self, connection: ProxyConnection, generation: Optional[int] = None) -> None:
+    def _connection_ready(
+        self,
+        connection: ProxyConnection,
+        generation: Optional[int] = None,
+        target: str = "system",
+    ) -> None:
+        if target not in {"browser", "system", "both"}:
+            connection.close()
+            messagebox.showerror("Arena Proxy", "Unknown connection destination.", parent=self.root)
+            return
         if self._closing or (generation is not None and generation != self._connection_generation):
             connection.close()
             return
         self._set_busy(False)
         previous = self.current
         proxy_warning = ""
+        proxy_token: Optional[int] = None
         try:
-            proxy_token = self.system_proxy.activate(connection.proxy_url)
+            if target == "browser":
+                # Browser-only mode must not leave the OS proxy pointed at a
+                # previous tunnel.  Restore it before installing this one.
+                previous_token = self._system_proxy_token
+                if previous_token is not None and not self._restore_system_proxy(previous_token):
+                    raise EngineError("Could not restore the previous system proxy")
+                self._system_proxy_error = None
+            else:
+                proxy_token = self.system_proxy.activate(connection.proxy_url)
         except SystemProxyUnavailable as exc:
-            if previous is not None and self._system_proxy_token is not None:
+            if target == "browser" or (previous is not None and self._system_proxy_token is not None):
                 connection.close()
                 messagebox.showerror("Arena Proxy", "Could not configure system proxy: %s" % exc, parent=self.root)
                 return
@@ -911,7 +967,7 @@ class ArenaProxyApp:
             self.append_log(proxy_warning)
         except Exception as exc:
             connection.close()
-            if previous is None:
+            if previous is None and target != "browser":
                 try:
                     self.system_proxy.close()
                 except Exception as cleanup_exc:
@@ -924,19 +980,32 @@ class ArenaProxyApp:
             previous.close()
         self.current = connection
         self._system_proxy_token = proxy_token
+        self._current_target = target
+        self.connection_target_var.set(target)
         self.current_url = connection.server.url
         self.proxy_var.set(connection.proxy_url)
-        self.append_log("Connected: %s at %s" % (connection.server.name, connection.proxy_url))
+        self.append_log(
+            "Connected: %s at %s; destination=%s"
+            % (connection.server.name, connection.proxy_url, target)
+        )
         if proxy_warning:
             self.status_var.set("Local tunnel; system proxy unavailable")
             self._open_after_connect = False
             self._refresh_dashboard()
             return
-        self._system_proxy_error = None
-        self.append_log("System proxy enabled through the local HTTP bridge.")
+        if target != "browser":
+            self._system_proxy_error = None
+            self.append_log("System proxy enabled through the local HTTP bridge.")
         self.status_var.set("Connected")
         self._refresh_dashboard()
-        should_open = self.settings.auto_connect or self._open_after_connect
+        # The explicit destination controls the normal flow.  The saved
+        # auto-connect option remains a request to open a browser, but
+        # open_browser() still asks the user which browser to use.
+        should_open = (
+            self.settings.auto_connect
+            or self._open_after_connect
+            or target in {"browser", "both"}
+        )
         self._open_after_connect = False
         if should_open:
             self.open_browser()
@@ -971,6 +1040,7 @@ class ArenaProxyApp:
         finally:
             restored = self._restore_system_proxy(token)
         self._system_proxy_error = None
+        self._current_target = "system"
         self.status_var.set("Disconnected")
         self.proxy_var.set("No active tunnel")
         self.append_log(
@@ -980,18 +1050,67 @@ class ArenaProxyApp:
         )
         self._refresh_dashboard()
 
+    def _choose_browser(self, browsers: List[Browser]) -> Optional[Browser]:
+        """Ask for a browser instead of silently selecting the saved/first one."""
+
+        dialog = tk.Toplevel(self.root)
+        dialog.title("Open browser")
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        dialog.grab_set()
+        frame = ttk.Frame(dialog, padding=16)
+        frame.pack(fill="both", expand=True)
+        ttk.Label(frame, text="Which browser do you want to open?").pack(anchor="w")
+        choice = tk.StringVar(master=dialog, value="")
+        combo = ttk.Combobox(
+            frame,
+            textvariable=choice,
+            values=[item.name for item in browsers],
+            state="readonly",
+        )
+        combo.pack(fill="x", pady=12)
+        result: Dict[str, Optional[Browser]] = {"browser": None}
+
+        def cancel() -> None:
+            dialog.destroy()
+
+        def accept() -> None:
+            selected = choice.get()
+            if not selected:
+                messagebox.showwarning("Arena Proxy", "Choose a browser first.", parent=dialog)
+                return
+            result["browser"] = next(item for item in browsers if item.name == selected)
+            dialog.destroy()
+
+        buttons = ttk.Frame(frame)
+        buttons.pack(fill="x")
+        ttk.Button(buttons, text="Cancel", command=cancel).pack(side="right", padx=(8, 0))
+        ttk.Button(buttons, text="Open", command=accept).pack(side="right")
+        dialog.protocol("WM_DELETE_WINDOW", cancel)
+        combo.focus_set()
+        dialog.wait_window()
+        return result["browser"]
+
     def open_browser(self) -> None:
         if self._closing:
             return
         if self.current is None:
             self._open_after_connect = True
-            self.connect_selected()
+            self.connect_selected(open_after_connect=True)
             return
         if not getattr(self.current, "is_alive", True):
             self.disconnect()
             messagebox.showinfo("Arena Proxy", "The active tunnel stopped. Connect again.", parent=self.root)
             return
-        if self._system_proxy_token is None:
+        browsers = find_browsers()
+        if not browsers:
+            messagebox.showerror("Arena Proxy", "No supported browser was found. Install Chrome, Edge, Brave or Firefox.", parent=self.root)
+            return
+        chosen = self._choose_browser(browsers)
+        if chosen is None:
+            return
+        use_system_proxy = self._current_target != "browser"
+        if use_system_proxy and self._system_proxy_token is None:
             try:
                 self._system_proxy_token = self.system_proxy.activate(self.current.proxy_url)
                 self._system_proxy_error = None
@@ -999,16 +1118,19 @@ class ArenaProxyApp:
                 self._system_proxy_error = str(exc)
                 messagebox.showerror("Arena Proxy", "Could not configure system proxy: %s" % exc, parent=self.root)
                 return
-        browsers = find_browsers()
-        if not browsers:
-            messagebox.showerror("Arena Proxy", "No supported browser was found. Install Chrome, Edge, Brave or Firefox.", parent=self.root)
-            return
-        chosen = next((item for item in browsers if item.name == self.settings.browser), browsers[0])
         profile = app_data_dir() / ("browser-" + chosen.name.lower().replace(" ", "-"))
         try:
-            launch_browser(chosen, self.current.proxy_url, self.settings.target_url, profile)
-            self.append_log("Opened %s with the active system proxy." % chosen.name)
-        except EngineError as exc:
+            if use_system_proxy:
+                # Preserve the original launch call for system-proxy mode.
+                launch_browser(chosen, self.current.proxy_url, self.settings.target_url, profile)
+                self.append_log("Opened %s with the active system proxy." % chosen.name)
+            else:
+                proxy_url = self.current.browser_proxy_url()
+                launch_browser(
+                    chosen, proxy_url, self.settings.target_url, profile, browser_proxy=True
+                )
+                self.append_log("Opened %s with the browser-only proxy." % chosen.name)
+        except (EngineError, OSError, ValueError) as exc:
             messagebox.showerror("Arena Proxy", str(exc), parent=self.root)
 
     def on_close(self) -> None:

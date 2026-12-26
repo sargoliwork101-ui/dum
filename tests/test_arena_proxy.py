@@ -12,7 +12,14 @@ from unittest import mock
 from pathlib import Path
 from urllib.parse import quote
 
-from arena_proxy.engine import ClassicTunnel, HttpProxyBridge, XrayManager, request_through_proxy, test_server
+from arena_proxy.engine import (
+    ClassicTunnel,
+    HttpProxyBridge,
+    ProxyConnection,
+    XrayManager,
+    request_through_proxy,
+    test_server,
+)
 from arena_proxy.models import Server, Settings
 from arena_proxy.share_links import (
     ShareLinkError,
@@ -280,6 +287,26 @@ class _ConnectProxyHandler(socketserver.BaseRequestHandler):
 class _ConnectProxy(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
+
+
+class BrowserBridgeTests(unittest.TestCase):
+    def test_browser_bridge_is_reused_and_closed_with_connection(self):
+        server = Server("bridge-test", "Bridge test", "http", "example.com", 8080)
+        classic = mock.Mock()
+        classic._httpd = object()
+        classic.traffic = mock.Mock()
+        connection = ProxyConnection(server, 12345, classic=classic)
+        with mock.patch("arena_proxy.engine.HttpProxyBridge") as bridge_type:
+            bridge = bridge_type.return_value
+            bridge.proxy_url = "http://127.0.0.1:4321"
+            self.assertEqual(connection.browser_proxy_url(), bridge.proxy_url)
+            self.assertEqual(connection.browser_proxy_url(), bridge.proxy_url)
+            bridge_type.assert_called_once_with(12345)
+            bridge.__enter__.assert_called_once_with()
+            connection.close()
+            bridge.close.assert_called_once_with()
+            classic.close.assert_called_once_with()
+            classic.traffic.close.assert_called_once_with()
 
 
 class TunnelTests(unittest.TestCase):

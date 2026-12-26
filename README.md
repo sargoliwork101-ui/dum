@@ -18,8 +18,14 @@ version with its advanced location and browser-verification tools.
    Python console open while using the proxy.
 3. Use **جستجوی خودکار سرورها** to find supported public lists, or **افزودن سرور**
    to paste one link per line / **ایمپورت از URL** for a list. Select a server,
-   press **تست**, and then **اتصال**. Automatic discovery can be disabled in
-   Settings; it runs in the background and does not block the interface.
+   press **تست**, and then **اتصال**. In the destination dialog choose **فقط
+   مرورگر** (browser only, without changing Windows/GNOME proxy settings),
+   **ویندوز / سیستم** (system proxy), or **مرورگر و ویندوز / سیستم** (both).
+   Browser and both require you to choose the browser before anything opens;
+   the same prompt is required when auto-connect or an explicit request opens
+   a browser in system mode.
+   Automatic discovery can be disabled in Settings; it runs in the background
+   and does not block the interface.
 
 The interface has three clear steps: choose a server, test it, and connect.
 All interface assets, including the Vazirmatn font, are served locally; the page
@@ -90,12 +96,18 @@ the HTTP server alive after the last page closes.
   Windows downloads on first use. A manually installed Xray path can be set in
   Settings.
 - Active connections manage the per-user system proxy through a loopback HTTP
-  bridge when a backend is available. Chromium and Firefox open a clean
-  system-proxy profile with extensions disabled; disconnecting or closing the
-  app restores the previous settings. Connectivity tests do not change the
-  system proxy. Windows and GNOME Linux backends are supported. On an
-  unsupported system the local tunnel remains available with an explicit
-  warning, and the browser is not opened directly.
+  bridge when a backend is available. The web interface asks for an explicit
+  destination: browser-only mode uses a private loopback HTTP CONNECT bridge
+  and leaves Windows/GNOME settings untouched; system/both modes use the
+  per-user system proxy. Chromium and Firefox open a clean profile with
+  extensions disabled, and the browser picker is required before a new
+  browser-opening flow. Disconnecting or closing the app restores settings
+  that were changed. Connectivity tests do not change the system proxy.
+  Windows and GNOME Linux backends are supported. On an unsupported system
+  the local tunnel remains available with an explicit warning, and the browser
+  is not opened directly in system/both mode. The Tkinter dashboard also offers
+  the browser/system/both destination selector and asks for a browser before
+  opening one.
 - Working servers are automatically listed first in ascending ping order after
   every test result; failed and untested rows stay after them. The server list
   also has a **Sort by ping** action. Untested rows have no numeric ping and are
@@ -115,8 +127,10 @@ The connection engine is split by responsibility rather than by UI:
 - `net.py`: bounded socket/SOCKS wire primitives and the relay.
 - `classic.py`: HTTP/SOCKS5 classic tunnels.
 - `xray.py`: verified Xray installation, validation and process lifecycle.
-- `http_proxy.py`: loopback HTTP CONNECT bridge for the OS proxy backend.
-- `browser.py`: browser discovery and clean-profile launching.
+- `http_proxy.py`: loopback HTTP CONNECT bridges for the OS proxy backend and
+  browser-only mode.
+- `browser.py`: browser discovery, browser selection support and clean-profile
+  launching with either system or explicit proxy settings.
 - `http_client.py`: shared bounded/retrying downloads.
 - `engine.py`: the stable public connection API used by both front ends.
 - `web_http.py`: HTTP routes and local static assets; `web.py` owns application

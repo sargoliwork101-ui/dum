@@ -9,6 +9,7 @@ import uuid
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List, Tuple
+from urllib.parse import urlsplit
 
 from .net import EngineError
 
@@ -62,30 +63,53 @@ def launch_browser(
     proxy_url: str,
     target_url: str,
     profile_dir: Path,
+    browser_proxy: bool = False,
 ) -> subprocess.Popen:
-    """Open a clean browser profile which follows the system proxy.
+    """Open a clean browser profile using system or explicit proxy settings.
 
-    ``proxy_url`` remains in the signature for compatibility with existing
-    callers.  The caller activates SystemProxyManager before this function;
-    no browser-specific proxy server or manual SOCKS preference is written.
+    The default remains system-proxy based for compatibility with existing
+    callers.  ``browser_proxy=True`` is used for browser-only connections and
+    expects an HTTP CONNECT bridge URL, so no Windows/GNOME settings are
+    changed and HTTPS as well as HTTP traffic uses the selected tunnel.
     """
-    del proxy_url
+    firefox_proxy = ""
+    chromium_proxy: List[str] = []
+    if browser_proxy:
+        try:
+            parsed = urlsplit(proxy_url)
+            port = parsed.port
+        except ValueError as exc:
+            raise EngineError("Invalid browser proxy address") from exc
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname or port is None:
+            raise EngineError("Browser-only mode needs a local HTTP proxy bridge")
+        host = parsed.hostname
+        firefox_proxy = (
+            "user_pref(\"network.proxy.http\", \"%s\");\n" % host
+            + "user_pref(\"network.proxy.http_port\", %d);\n" % port
+            + "user_pref(\"network.proxy.ssl\", \"%s\");\n" % host
+            + "user_pref(\"network.proxy.ssl_port\", %d);\n" % port
+            + "user_pref(\"network.proxy.share_proxy_settings\", true);\n"
+        )
+        chromium_proxy = ["--proxy-server=%s" % proxy_url]
+
     profile_dir.mkdir(parents=True, exist_ok=True)
     # A fresh profile prevents an old manual proxy preference or a filter
-    # bypass extension from overriding the operating-system setting.
+    # bypass extension from overriding the selected proxy mode.
     clean_profile = profile_dir / ("system-" + uuid.uuid4().hex)
     clean_profile.mkdir()
     if browser.kind == "firefox":
-        (clean_profile / "user.js").write_text(
-            "user_pref(\"network.proxy.type\", 5);\n"
+        preferences = "user_pref(\"network.proxy.type\", %d);\n" % (1 if browser_proxy else 5)
+        preferences += firefox_proxy
+        preferences += (
             "user_pref(\"network.proxy.no_proxies_on\", \"localhost,127.0.0.1,::1\");\n"
-            "user_pref(\"extensions.enabled\", false);\n",
-            encoding="utf-8",
+            "user_pref(\"extensions.enabled\", false);\n"
         )
+        (clean_profile / "user.js").write_text(preferences, encoding="utf-8")
         command = [browser.path, "-profile", str(clean_profile), "-no-remote", target_url]
     else:
         command = [
             browser.path,
+            *chromium_proxy,
             "--disable-extensions",
             "--user-data-dir=%s" % clean_profile,
             "--no-first-run",

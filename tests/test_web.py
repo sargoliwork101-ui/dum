@@ -49,6 +49,15 @@ class WebApiTests(unittest.TestCase):
         status, body = self.request(path, method, payload)
         return status, json.loads(body.decode("utf-8"))
 
+    def wait_for_job(self, job_id):
+        for _ in range(60):
+            status, job = self.json_request("/api/jobs/" + job_id)
+            self.assertEqual(status, 200)
+            if job["status"] != "running":
+                return job
+            time.sleep(0.05)
+        self.fail("connection job did not finish")
+
     def test_index_and_state_are_served_locally(self):
         status, body = self.request("/")
         self.assertEqual(status, 200)
@@ -93,6 +102,24 @@ class WebApiTests(unittest.TestCase):
         with urlopen(self.base + "/static/fonts/OFL.txt", timeout=5) as response:
             self.assertEqual(response.status, 200)
             self.assertIn(b"SIL OPEN FONT LICENSE", response.read().upper())
+
+    def test_connection_destination_and_browser_pickers_are_served(self):
+        status, body = self.request("/")
+        self.assertEqual(status, 200)
+        page = body.decode("utf-8")
+        for element_id in (
+            "connection-dialog", "connection-form", "connection-target",
+            "connection-browser", "browser-dialog", "browser-form", "browser-choice",
+            "active-target",
+        ):
+            self.assertIn('id="%s"' % element_id, page)
+        self.assertIn('value="browser"', page)
+        self.assertIn('value="system"', page)
+        self.assertIn('value="both"', page)
+        status, script = self.request("/static/app.js")
+        self.assertEqual(status, 200)
+        self.assertIn("openConnectionDialog", script.decode("utf-8"))
+        self.assertIn("openBrowserPicker", script.decode("utf-8"))
 
     def test_add_settings_and_remove_server(self):
         link = "trojan://secret@example.com:443?security=tls&sni=example.com"
@@ -424,6 +451,107 @@ class WebApiTests(unittest.TestCase):
             open_browser.assert_called_once_with()
             self.system_proxy.activate.assert_called_once_with(connection.proxy_url)
 
+    def test_explicit_browser_target_uses_selected_browser_and_private_bridge(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        identifier = result["state"]["servers"][0]["id"]
+        server = next(iter(self.app.state.store.servers.values()))
+        connection = mock.Mock()
+        connection.is_alive = True
+        connection.server = server
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+        connection.browser_proxy_url.return_value = "http://127.0.0.1:4321"
+        chrome = mock.Mock()
+        chrome.name = "Google Chrome"
+        chrome.path = "/fake/chrome"
+        chrome.kind = "chromium"
+        firefox = mock.Mock()
+        firefox.name = "Firefox"
+        firefox.path = "/fake/firefox"
+        firefox.kind = "firefox"
+        with mock.patch("arena_proxy.web.connect_server", return_value=connection), mock.patch(
+            "arena_proxy.web.find_browsers", return_value=[chrome, firefox]
+        ), mock.patch("arena_proxy.web.launch_browser") as launch, mock.patch(
+            "arena_proxy.web.app_data_dir", return_value=Path(self.temp.name)
+        ):
+            status, result = self.json_request(
+                "/api/connect", "POST",
+                {"id": identifier, "target": "browser", "browser_name": "Firefox"},
+            )
+            self.assertEqual(status, 200)
+            job = self.wait_for_job(result["job"])
+            self.assertEqual(job["status"], "done", job)
+            self.system_proxy.activate.assert_not_called()
+            connection.browser_proxy_url.assert_called_once_with()
+            launch.assert_called_once()
+            self.assertIs(launch.call_args[0][0], firefox)
+            self.assertEqual(launch.call_args[0][1], "http://127.0.0.1:4321")
+            self.assertTrue(launch.call_args[1]["browser_proxy"])
+            self.assertEqual(self.app.state._connection_target, "browser")
+            self.assertEqual(self.app.state._connection_browser, "Firefox")
+
+    def test_explicit_browser_target_requires_a_browser_choice(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        identifier = result["state"]["servers"][0]["id"]
+        with mock.patch("arena_proxy.web.connect_server") as connect:
+            status, result = self.json_request(
+                "/api/connect", "POST", {"id": identifier, "target": "browser"}
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("browser", result["error"].lower())
+            connect.assert_not_called()
+            status, result = self.json_request(
+                "/api/connect", "POST", {"id": identifier, "target": "unknown"}
+            )
+            self.assertEqual(status, 400)
+            connect.assert_not_called()
+
+    def test_explicit_system_target_without_browser_request_does_not_open_a_browser(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        identifier = result["state"]["servers"][0]["id"]
+        server = next(iter(self.app.state.store.servers.values()))
+        connection = mock.Mock()
+        connection.is_alive = True
+        connection.server = server
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+        with mock.patch("arena_proxy.web.connect_server", return_value=connection), mock.patch(
+            "arena_proxy.web.launch_browser"
+        ) as launch:
+            status, result = self.json_request(
+                "/api/connect", "POST",
+                {"id": identifier, "target": "system", "open_browser": False},
+            )
+            self.assertEqual(status, 200)
+            job = self.wait_for_job(result["job"])
+            self.assertEqual(job["status"], "done", job)
+            self.system_proxy.activate.assert_called_once_with(connection.proxy_url)
+            launch.assert_not_called()
+            connection.browser_proxy_url.assert_not_called()
+            self.assertEqual(self.app.state._connection_target, "system")
+
+    def test_explicit_system_browser_request_requires_a_browser_choice(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        identifier = result["state"]["servers"][0]["id"]
+        with mock.patch("arena_proxy.web.connect_server") as connect:
+            status, result = self.json_request(
+                "/api/connect", "POST",
+                {"id": identifier, "target": "system", "open_browser": True},
+            )
+            self.assertEqual(status, 400)
+            self.assertIn("browser", result["error"].lower())
+            connect.assert_not_called()
+
     def test_unavailable_system_proxy_keeps_local_tunnel_but_never_opens_direct_browser(self):
         status, result = self.json_request(
             "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
@@ -492,6 +620,15 @@ class WebApiTests(unittest.TestCase):
         self.assertIsNone(result["state"]["current"])
         connection.close.assert_called_once_with()
         self.system_proxy.restore.assert_called_once_with(1)
+
+    def test_browser_endpoint_forwards_the_selected_browser(self):
+        with mock.patch.object(self.app.state, "open_browser") as open_browser:
+            status, result = self.json_request(
+                "/api/browser", "POST", {"browser_name": "Firefox"}
+            )
+        self.assertEqual(status, 200)
+        self.assertTrue(result["ok"])
+        open_browser.assert_called_once_with("Firefox")
 
     def test_discovery_endpoint_adds_validated_servers(self):
         server = parse_classic("http://example.com:8080")
