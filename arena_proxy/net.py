@@ -78,7 +78,14 @@ def _read_socks_address(sock: socket.socket, atyp: int) -> str:
         return socket.inet_ntop(socket.AF_INET6, _recv_exact(sock, 16))
     if atyp == 3:
         length = _recv_exact(sock, 1)[0]
-        return _recv_exact(sock, length).decode("idna", "replace")
+        try:
+            # Python's IDNA codec does not support the ``replace`` error
+            # handler.  Valid SOCKS domain names must be decoded strictly;
+            # malformed wire data becomes a normal engine error instead of
+            # aborting the local tunnel before any upstream request is sent.
+            return _recv_exact(sock, length).decode("idna")
+        except UnicodeError as exc:
+            raise EngineError("Invalid domain name in SOCKS request") from exc
     raise EngineError("Unsupported SOCKS address type")
 
 

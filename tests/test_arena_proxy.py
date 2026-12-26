@@ -335,6 +335,61 @@ class TunnelTests(unittest.TestCase):
             proxy.server_close()
             target.server_close()
 
+    def test_classic_tunnel_accepts_a_domain_destination(self):
+        received = []
+
+        class DomainProxyHandler(socketserver.BaseRequestHandler):
+            def handle(self):
+                data = b""
+                while b"\r\n\r\n" not in data:
+                    chunk = self.request.recv(4096)
+                    if not chunk:
+                        return
+                    data += chunk
+                received.append(data)
+                self.request.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                data = b""
+                while b"\r\n\r\n" not in data:
+                    chunk = self.request.recv(4096)
+                    if not chunk:
+                        return
+                    data += chunk
+                received.append(data)
+                self.request.sendall(
+                    b"HTTP/1.1 204 No Content\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                )
+
+        class DomainProxy(socketserver.ThreadingTCPServer):
+            allow_reuse_address = True
+            daemon_threads = True
+
+        proxy = DomainProxy(("127.0.0.1", 0), DomainProxyHandler)
+        thread = threading.Thread(target=proxy.serve_forever, daemon=True)
+        thread.start()
+        proxy_url = "http://127.0.0.1:%d" % proxy.server_address[1]
+        server = Server(
+            "domain-test",
+            "Domain test",
+            "http",
+            "127.0.0.1",
+            proxy.server_address[1],
+            link=proxy_url,
+        )
+        try:
+            with ClassicTunnel(server) as tunnel:
+                status, _elapsed, _size = request_through_proxy(
+                    tunnel.port,
+                    "http://example.com/generate_204",
+                    timeout=3,
+                )
+            self.assertEqual(status, 204)
+            self.assertIn(b"CONNECT example.com:80 ", received[0])
+            self.assertIn(b"GET /generate_204 ", received[1])
+        finally:
+            proxy.shutdown()
+            proxy.server_close()
+            thread.join(timeout=3)
+
 
 if __name__ == "__main__":
     unittest.main()

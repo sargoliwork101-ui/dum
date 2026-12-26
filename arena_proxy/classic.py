@@ -79,7 +79,11 @@ class _ClassicHandler(socketserver.BaseRequestHandler):
                     lambda up, down: monitor.add_bytes(event_id, up, down),  # type: ignore[union-attr]
                 )
             event_status = "done"
-        except (EngineError, OSError, ValueError):
+        except (EngineError, OSError, ValueError) as exc:
+            write(
+                getattr(self.server, "log", None),
+                "Classic tunnel error: %s: %s" % (exc.__class__.__name__, exc),
+            )
             try:
                 client.sendall(b"\x05\x05\x00\x01\x00\x00\x00\x00\x00\x00")
             except OSError:
