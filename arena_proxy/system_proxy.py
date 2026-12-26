@@ -18,6 +18,14 @@ from urllib.parse import urlsplit
 from .engine import EngineError, HttpProxyBridge
 
 
+class SystemProxyUnavailable(EngineError):
+    """The platform has no usable system-proxy backend.
+
+    This is deliberately distinct from a Windows registry failure: a local
+    tunnel may still be useful, but callers must not silently browse directly.
+    """
+
+
 class SystemProxyBackend:
     """Small backend interface used by SystemProxyManager and tests."""
 
@@ -162,7 +170,7 @@ class GnomeSystemProxyBackend(SystemProxyBackend):
 
     def _run(self, arguments: list) -> str:
         if not shutil.which("gsettings"):
-            raise EngineError("GNOME system proxy management requires gsettings")
+            raise SystemProxyUnavailable("GNOME system proxy management requires gsettings")
         try:
             result = subprocess.run(
                 ["gsettings"] + arguments,
@@ -241,7 +249,7 @@ class GnomeSystemProxyBackend(SystemProxyBackend):
 
 class UnsupportedSystemProxyBackend(SystemProxyBackend):
     def snapshot(self) -> Dict[Any, Any]:
-        raise EngineError(
+        raise SystemProxyUnavailable(
             "System proxy management is not supported on this operating system; "
             "use Windows or GNOME Linux"
         )

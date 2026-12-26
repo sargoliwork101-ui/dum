@@ -11,6 +11,7 @@ from urllib.request import Request, urlopen
 from arena_proxy.discovery import DiscoveryResult
 from arena_proxy.models import Server, TestResult
 from arena_proxy.share_links import parse_classic
+from arena_proxy.system_proxy import SystemProxyUnavailable
 from arena_proxy.traffic import TrafficMonitor
 from arena_proxy.web import WebApplication
 
@@ -127,6 +128,19 @@ class WebApiTests(unittest.TestCase):
         status, result = self.json_request("/api/settings", "POST", {"ui_mode": "simple"})
         self.assertEqual(status, 200)
         self.assertEqual(result["state"]["settings"]["ui_mode"], "simple")
+
+    def test_snapshot_sorts_working_servers_by_ping_first(self):
+        servers = [
+            Server("slow", "Slow", "http", "slow.example", 80, ping=250, status="working"),
+            Server("failed", "Failed", "http", "failed.example", 80, status="failed"),
+            Server("fast", "Fast", "http", "fast.example", 80, ping=35, status="working"),
+        ]
+        for server in servers:
+            self.app.state.store.add_server(server, save=False)
+        self.app.state.store.save()
+        status, state = self.json_request("/api/state")
+        self.assertEqual(status, 200)
+        self.assertEqual([server["id"] for server in state["servers"]], ["fast", "slow", "failed"])
 
     def test_snapshot_caches_browser_discovery(self):
         browser = mock.Mock()
@@ -409,6 +423,47 @@ class WebApiTests(unittest.TestCase):
             self.assertEqual(job["status"], "done")
             open_browser.assert_called_once_with()
             self.system_proxy.activate.assert_called_once_with(connection.proxy_url)
+
+    def test_unavailable_system_proxy_keeps_local_tunnel_but_never_opens_direct_browser(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        identifier = result["state"]["servers"][0]["id"]
+        server = next(iter(self.app.state.store.servers.values()))
+        connection = mock.Mock()
+        connection.is_alive = True
+        connection.server = server
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+        self.system_proxy.activate.side_effect = SystemProxyUnavailable("no gsettings")
+        browser = mock.Mock()
+        browser.name = "Google Chrome"
+        browser.path = "/fake/chrome"
+        browser.kind = "chromium"
+        with mock.patch("arena_proxy.web.connect_server", return_value=connection), mock.patch(
+            "arena_proxy.web.find_browsers", return_value=[browser]
+        ), mock.patch("arena_proxy.web.launch_browser") as launch:
+            status, result = self.json_request(
+                "/api/connect", "POST", {"id": identifier, "open_browser": True}
+            )
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.1)
+            self.assertEqual(job["status"], "done")
+            self.assertIn("System proxy unavailable", job["warning"])
+            self.assertIs(self.app.state.current, connection)
+            connection.close.assert_not_called()
+            launch.assert_not_called()
+            status, state = self.json_request("/api/state")
+            self.assertFalse(state["current"]["system_proxy"])
+            self.assertIn("no gsettings", state["current"]["system_proxy_error"])
+            status, _result = self.json_request("/api/browser", "POST", {})
+            self.assertEqual(status, 400)
+            launch.assert_not_called()
 
     def test_browser_launch_and_disconnect_use_the_active_tunnel(self):
         status, result = self.json_request(

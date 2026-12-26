@@ -79,10 +79,14 @@ the HTTP server alive after the last page closes.
   Windows downloads on first use. A manually installed Xray path can be set in
   Settings.
 - Active connections manage the per-user system proxy through a loopback HTTP
-  bridge. Chromium and Firefox open a clean system-proxy profile with extensions
-  disabled; disconnecting or closing the app restores the previous settings.
-  Connectivity tests do not change the system proxy. Windows and GNOME Linux
-  backends are supported; unsupported systems report an explicit error.
+  bridge when a backend is available. Chromium and Firefox open a clean
+  system-proxy profile with extensions disabled; disconnecting or closing the
+  app restores the previous settings. Connectivity tests do not change the
+  system proxy. Windows and GNOME Linux backends are supported. On an
+  unsupported system the local tunnel remains available with an explicit
+  warning, and the browser is not opened directly.
+- Working servers are listed first in ascending ping order; failed and untested
+  rows stay after them. The server list also has a **Sort by ping** action.
 - Compatible saved-list files: `Arena-Saved-Proxies.txt` and personal links in
   `Arena-My-Configs.txt` next to the program.
 

@@ -164,6 +164,29 @@ class ShareLinkTests(unittest.TestCase):
 
 
 class StoreTests(unittest.TestCase):
+    def test_working_servers_are_sorted_by_ping_and_saved_status_is_restored(self):
+        with tempfile.TemporaryDirectory() as directory:
+            store = ServerStore(Path(directory), Path(directory) / "settings.json")
+            slow = Server("slow", "Slow", "http", "slow.example", 80, ping=300, status="working")
+            fast = Server("fast", "Fast", "http", "fast.example", 80, ping=40, status="working")
+            failed = Server("failed", "Failed", "http", "failed.example", 80, status="failed")
+            unchecked = Server("unchecked", "Unchecked", "http", "unchecked.example", 80)
+            for server in (slow, failed, fast, unchecked):
+                store.add_server(server, save=False)
+            store.save()
+            self.assertEqual([item.id for item in store.all()], ["fast", "slow", "failed", "unchecked"])
+
+            store.saved_path.write_text(
+                "http://fast.example:80|40|-|2026-12-22\n"
+                "http://failed.example:80|99999|-|2026-12-20\n"
+                "http://unchecked.example:80|99999|-|-\n",
+                encoding="utf-8",
+            )
+            store.load()
+            self.assertEqual(store.get("http://fast.example:80").status, "working")
+            self.assertEqual(store.get("http://failed.example:80").status, "failed")
+            self.assertEqual(store.get("http://unchecked.example:80").status, "unchecked")
+
     def test_saved_round_trip_and_unknown_line_preservation(self):
         with tempfile.TemporaryDirectory() as directory:
             store = ServerStore(Path(directory), Path(directory) / "settings.json")

@@ -40,7 +40,7 @@ from .engine import (
 )
 from .models import Server, Settings, TestResult
 from .store import ServerStore, app_data_dir
-from .system_proxy import SystemProxyManager
+from .system_proxy import SystemProxyManager, SystemProxyUnavailable
 
 
 BG = "#0B1020"
@@ -82,6 +82,7 @@ class ArenaProxyApp:
         self.current: Optional[ProxyConnection] = None
         self.system_proxy = system_proxy if system_proxy is not None else SystemProxyManager()
         self._system_proxy_token: Optional[int] = None
+        self._system_proxy_error: Optional[str] = None
         self._connection_generation = 0
         self._closing = False
         self.current_url = ""
@@ -335,8 +336,12 @@ class ArenaProxyApp:
         if not self.dashboard_labels:
             return
         if self.current is not None:
-            self.dashboard_labels["status"].configure(text="Connected", fg=ACCENT)
-            self.dashboard_labels["server"].configure(text=self.current.server.name)
+            if self._system_proxy_error:
+                self.dashboard_labels["status"].configure(text="Local tunnel", fg=WARNING)
+                self.dashboard_labels["server"].configure(text=self.current.server.name + " · system proxy unavailable")
+            else:
+                self.dashboard_labels["status"].configure(text="Connected", fg=ACCENT)
+                self.dashboard_labels["server"].configure(text=self.current.server.name)
             self.dashboard_labels["proxy"].configure(text=self.current.proxy_url + "  ·  loopback only")
         else:
             self.dashboard_labels["status"].configure(text="Ready when you are", fg=TEXT)
@@ -869,26 +874,49 @@ class ArenaProxyApp:
             connection.close()
             return
         self._set_busy(False)
+        previous = self.current
+        proxy_warning = ""
         try:
             proxy_token = self.system_proxy.activate(connection.proxy_url)
+        except SystemProxyUnavailable as exc:
+            if previous is not None and self._system_proxy_token is not None:
+                connection.close()
+                messagebox.showerror("Arena Proxy", "Could not configure system proxy: %s" % exc, parent=self.root)
+                return
+            proxy_token = None
+            try:
+                self.system_proxy.close()
+            except Exception as cleanup_exc:
+                self.append_log("Could not clean up system proxy after unavailable backend: %s" % cleanup_exc)
+            proxy_warning = "System proxy unavailable: %s. Local tunnel only; browser not opened." % exc
+            self._system_proxy_error = proxy_warning
+            self.append_log(proxy_warning)
         except Exception as exc:
             connection.close()
-            if self.current is None:
+            if previous is None:
                 try:
                     self.system_proxy.close()
                 except Exception as cleanup_exc:
                     self.append_log("Could not restore system proxy after a failed connection: %s" % cleanup_exc)
             messagebox.showerror("Arena Proxy", "Could not configure system proxy: %s" % exc, parent=self.root)
             return
-        if self.current is not None and self.current is not connection:
-            self.current.close()
+        else:
+            self._system_proxy_error = None
+        if previous is not None and previous is not connection:
+            previous.close()
         self.current = connection
         self._system_proxy_token = proxy_token
-        self.append_log("System proxy enabled through the local HTTP bridge.")
         self.current_url = connection.server.url
-        self.status_var.set("Connected")
         self.proxy_var.set(connection.proxy_url)
         self.append_log("Connected: %s at %s" % (connection.server.name, connection.proxy_url))
+        if proxy_warning:
+            self.status_var.set("Local tunnel; system proxy unavailable")
+            self._open_after_connect = False
+            self._refresh_dashboard()
+            return
+        self._system_proxy_error = None
+        self.append_log("System proxy enabled through the local HTTP bridge.")
+        self.status_var.set("Connected")
         self._refresh_dashboard()
         should_open = self.settings.auto_connect or self._open_after_connect
         self._open_after_connect = False
@@ -924,6 +952,7 @@ class ArenaProxyApp:
                 current.close()
         finally:
             restored = self._restore_system_proxy(token)
+        self._system_proxy_error = None
         self.status_var.set("Disconnected")
         self.proxy_var.set("No active tunnel")
         self.append_log(
@@ -947,7 +976,9 @@ class ArenaProxyApp:
         if self._system_proxy_token is None:
             try:
                 self._system_proxy_token = self.system_proxy.activate(self.current.proxy_url)
+                self._system_proxy_error = None
             except Exception as exc:
+                self._system_proxy_error = str(exc)
                 messagebox.showerror("Arena Proxy", "Could not configure system proxy: %s" % exc, parent=self.root)
                 return
         browsers = find_browsers()

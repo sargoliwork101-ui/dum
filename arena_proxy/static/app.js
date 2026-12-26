@@ -220,6 +220,19 @@
     }
   }
 
+  function sortServersByPing() {
+    const ping = (server) => Number(server.ping);
+    const working = (server) => Number.isFinite(ping(server)) && ping(server) < 99999;
+    state.servers.sort((a, b) => {
+      const aWorking = working(a);
+      const bWorking = working(b);
+      if (aWorking !== bWorking) return aWorking ? -1 : 1;
+      if (aWorking && ping(a) !== ping(b)) return ping(a) - ping(b);
+      return String(a.id).localeCompare(String(b.id));
+    });
+    renderServers();
+  }
+
   function renderServers() {
     const recent = $('recent-list');
     const full = $('full-list');
@@ -460,10 +473,11 @@
     // Discovery is a background refresh; it must not lock the connection UI.
     const busy = running.some((job) => job.kind !== 'discover');
     const current = state.current;
+    const proxyWarning = Boolean(current && current.system_proxy_error);
     const selected = selectedServer();
     const header = $('header-status');
-    header.className = `status-pill ${current ? 'online' : ''} ${running.length ? 'busy' : ''}`;
-    $('header-status-text').textContent = busy ? 'در حال انجام کار' : discovering ? 'در حال جستجوی سرورها' : current ? 'متصل' : 'آماده';
+    header.className = `status-pill ${current && !proxyWarning ? 'online' : ''} ${running.length ? 'busy' : ''}`;
+    $('header-status-text').textContent = busy ? 'در حال انجام کار' : discovering ? 'در حال جستجوی سرورها' : current ? (proxyWarning ? 'تونل محلی' : 'متصل') : 'آماده';
     $('nav-count').textContent = fa(state.counts.total);
     $('working-count').textContent = fa(state.counts.working);
     $('last-ping').textContent = state.counts.last_ping == null ? '—' : `${fa(state.counts.last_ping)} ms`;
@@ -488,10 +502,10 @@
     $('open-browser-button').disabled = !current || busy;
 
     if (current) {
-      $('active-badge').textContent = 'متصل';
-      $('active-badge').className = 'badge working';
-      $('active-title').textContent = 'اتصال فعال است';
-      $('active-server').textContent = current.name;
+      $('active-badge').textContent = proxyWarning ? 'تونل محلی' : 'متصل';
+      $('active-badge').className = `badge ${proxyWarning ? 'warning' : 'working'}`;
+      $('active-title').textContent = proxyWarning ? 'پراکسی سیستم در دسترس نیست' : 'اتصال فعال است';
+      $('active-server').textContent = proxyWarning ? `${current.name} · مرورگر مستقیم باز نشد` : current.name;
       $('active-proxy').textContent = current.proxy_url;
       document.querySelector('.signal').classList.add('active');
     } else {
@@ -662,6 +676,10 @@
     $('add-button').addEventListener('click', openAddDialog);
     $('import-button').addEventListener('click', openImportDialog);
     $('discover-button').addEventListener('click', discoverServers);
+    $('sort-servers').addEventListener('click', () => {
+      sortServersByPing();
+      toast('سرورهای سالم بر اساس پینگ مرتب شدند.', 'success');
+    });
     $('refresh-button').addEventListener('click', async () => {
       try {
         const data = await api('/api/servers/refresh', { method: 'POST', body: '{}' });

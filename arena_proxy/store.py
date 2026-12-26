@@ -44,8 +44,22 @@ class ServerStore:
         self.load_settings()
         self.load()
 
+    @staticmethod
+    def _sort_key(item: Server) -> Tuple[int, int, str]:
+        # A successful test always has a real ping below the failure sentinel.
+        # Keep unsuccessful/untested rows after all working rows, then order
+        # working rows from lowest to highest latency.
+        working = item.ping < 99999
+        return (0 if working else 1, item.ping if working else 99999, item.url)
+
     def all(self) -> List[Server]:
-        return sorted(self.servers.values(), key=lambda item: (item.ping, item.url))
+        return sorted(self.servers.values(), key=self._sort_key)
+
+    @staticmethod
+    def _saved_status(server: Server) -> str:
+        if server.ping < 99999:
+            return "working"
+        return "failed" if server.last_success not in {"", "-"} else "unchecked"
 
     def get(self, url: str) -> Optional[Server]:
         return self.servers.get(url)
@@ -88,6 +102,7 @@ class ServerStore:
                 server.ping = int(fields[1]) if fields[1].strip().isdigit() else 99999
                 server.country = (fields[2].strip() or "-") if len(fields) > 2 else "-"
                 server.last_success = (fields[3].strip() or "-") if len(fields) > 3 else "-"
+                server.status = self._saved_status(server)
                 self._add_parsed(server)
                 return
             if stripped.lower().startswith(("http://", "socks5://", "socks5h://")):
@@ -96,6 +111,7 @@ class ServerStore:
                 server.ping = int(fields[1]) if len(fields) > 1 and fields[1].strip().isdigit() else 99999
                 server.country = (fields[2].strip() or "-") if len(fields) > 2 else "-"
                 server.last_success = (fields[3].strip() or "-") if len(fields) > 3 else "-"
+                server.status = self._saved_status(server)
                 self._add_parsed(server)
                 return
             links = extract_links(stripped)

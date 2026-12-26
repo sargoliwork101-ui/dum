@@ -36,7 +36,7 @@ from .engine import (
 )
 from .models import Server, Settings, TestResult
 from .store import ServerStore, app_data_dir
-from .system_proxy import SystemProxyManager
+from .system_proxy import SystemProxyManager, SystemProxyUnavailable
 from .traffic import TrafficMonitor, read_xray_metrics
 
 
@@ -111,6 +111,7 @@ class WebState:
         self.current: Optional[ProxyConnection] = None
         self.system_proxy = system_proxy if system_proxy is not None else SystemProxyManager()
         self._system_proxy_token: Optional[int] = None
+        self._system_proxy_error: Optional[str] = None
         self._connection_generation = 0
         # API-only users keep the original behavior until a browser page opts
         # into a named session.  Each tab has its own record; closing one tab
@@ -221,6 +222,7 @@ class WebState:
                 current.close()
             finally:
                 self._restore_system_proxy(token)
+            self._system_proxy_error = None
             self.log("The active tunnel stopped; connection state was cleared.")
 
     def _sync_browser_session_locked(self) -> None:
@@ -535,6 +537,8 @@ class WebState:
                     "id": connection.server.id,
                     "name": connection.server.name,
                     "proxy_url": connection.proxy_url,
+                    "system_proxy": self._system_proxy_token is not None,
+                    "system_proxy_error": self._system_proxy_error,
                 }
             jobs = [dict(job) for job in self.jobs.values()]
             working_pings = [server["ping"] for server in servers if server["ping"] is not None]
@@ -692,6 +696,7 @@ class WebState:
                     current.close()
                 finally:
                     self._restore_system_proxy(token)
+                self._system_proxy_error = None
             self.store.remove(server.url)
             self.log("Removed %s." % server.name)
 
@@ -860,6 +865,7 @@ class WebState:
 
         def work(_job_id: str) -> str:
             connection = connect_server(server, self.settings, self.xray)
+            proxy_warning = ""
             with self.lock:
                 if (
                     generation != self._connection_generation
@@ -869,11 +875,29 @@ class WebState:
                 ):
                     connection.close()
                     raise EngineError("The browser page was closed before the connection finished.")
+                previous = self.current
                 try:
                     proxy_token = self.system_proxy.activate(connection.proxy_url)
+                except SystemProxyUnavailable as exc:
+                    if previous is not None and self._system_proxy_token is not None:
+                        # Keep an active system-proxied connection when a switch
+                        # cannot be configured; never silently browse directly.
+                        connection.close()
+                        raise EngineError("Could not configure system proxy: %s" % exc) from exc
+                    proxy_token = None
+                    try:
+                        self.system_proxy.close()
+                    except Exception as cleanup_exc:
+                        self.log("Could not clean up system proxy after unavailable backend: %s" % cleanup_exc)
+                    proxy_warning = (
+                        "System proxy unavailable: %s. The local tunnel is active; "
+                        "the browser was not opened." % exc
+                    )
+                    self._system_proxy_error = proxy_warning
+                    self.log(proxy_warning)
                 except Exception as exc:
                     connection.close()
-                    if self.current is None:
+                    if previous is None:
                         try:
                             self.system_proxy.close()
                         except Exception as cleanup_exc:
@@ -881,10 +905,12 @@ class WebState:
                     if isinstance(exc, EngineError):
                         raise
                     raise EngineError("Could not configure system proxy: %s" % exc) from exc
-                previous = self.current
+                else:
+                    self._system_proxy_error = None
                 self.current = connection
                 self._system_proxy_token = proxy_token
-                self.log("System proxy enabled through the local HTTP bridge.")
+                if proxy_token is not None:
+                    self.log("System proxy enabled through the local HTTP bridge.")
                 if previous is not None and previous is not connection:
                     self._remember_traffic(previous)
                     previous.close()
@@ -900,13 +926,17 @@ class WebState:
                 except (EngineError, OSError, ValueError) as exc:
                     browser_error = str(exc)
                     self.log("Browser error after connection: %s" % exc)
-                    with self.lock:
-                        job = self.jobs.get(_job_id)
-                        if job is not None:
-                            job["warning"] = browser_error
-            message = "%s connected at %s" % (server.name, connection.proxy_url)
+            warning = proxy_warning
             if browser_error:
-                message += " (browser warning: %s)" % browser_error
+                warning = (warning + " " if warning else "") + browser_error
+            if warning:
+                with self.lock:
+                    job = self.jobs.get(_job_id)
+                    if job is not None:
+                        job["warning"] = warning
+            message = "%s connected at %s" % (server.name, connection.proxy_url)
+            if warning:
+                message += " (warning: %s)" % warning
             return message
 
         return self._start("connect", "Connecting to %s…" % server.display_address, work)
@@ -934,7 +964,12 @@ class WebState:
             if self._system_proxy_token is None:
                 try:
                     self._system_proxy_token = self.system_proxy.activate(connection.proxy_url)
+                    self._system_proxy_error = None
+                except SystemProxyUnavailable as exc:
+                    self._system_proxy_error = "System proxy unavailable: %s" % exc
+                    raise
                 except Exception as exc:
+                    self._system_proxy_error = str(exc)
                     if isinstance(exc, EngineError):
                         raise
                     raise EngineError("Could not configure system proxy: %s" % exc) from exc
@@ -955,6 +990,7 @@ class WebState:
                     current.close()
             finally:
                 restored = self._restore_system_proxy(token)
+            self._system_proxy_error = None
             self.log(
                 "Tunnel stopped; system proxy settings restored."
                 if restored

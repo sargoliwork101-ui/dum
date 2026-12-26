@@ -4,7 +4,12 @@ from pathlib import Path
 from unittest import mock
 
 from arena_proxy.engine import Browser, EngineError, launch_browser
-from arena_proxy.system_proxy import GnomeSystemProxyBackend, SystemProxyManager, WindowsSystemProxyBackend
+from arena_proxy.system_proxy import (
+    GnomeSystemProxyBackend,
+    SystemProxyManager,
+    SystemProxyUnavailable,
+    WindowsSystemProxyBackend,
+)
 
 
 class _FakeRegistryKey:
@@ -109,6 +114,12 @@ class WindowsBackendTests(unittest.TestCase):
 
 
 class GnomeBackendTests(unittest.TestCase):
+    def test_missing_gsettings_is_reported_as_unavailable(self):
+        backend = GnomeSystemProxyBackend()
+        with mock.patch("arena_proxy.system_proxy.shutil.which", return_value=None):
+            with self.assertRaises(SystemProxyUnavailable):
+                backend.snapshot()
+
     def test_typed_empty_host_list_round_trips(self):
         backend = GnomeSystemProxyBackend()
         with mock.patch.object(backend, "_run", return_value="@as []"):

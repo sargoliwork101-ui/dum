@@ -248,6 +248,7 @@ h3 { margin-bottom: 4px; font-size: 16px; }
 .badge.neutral, .badge.unchecked { color: var(--muted); background: var(--surface-soft); }
 .badge.working, .badge.online { color: var(--green); background: var(--green-soft); }
 .badge.failed { color: var(--red); background: var(--red-soft); }
+.badge.warning { color: var(--amber); background: var(--amber-soft); }
 .active-visual { display: flex; align-items: center; gap: 14px; margin: 28px 0; }
 .active-visual h3 { margin: 0; }
 .active-visual p { color: var(--muted); font-size: 12px; margin: 0; max-width: 210px; }
