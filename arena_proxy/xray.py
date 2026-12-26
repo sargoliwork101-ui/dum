@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Callable, Dict, Optional
 from urllib.request import urlopen
 
+from .diagnostics import write
 from .http_client import download_to_file
 from .models import Server, Settings
 from .net import EngineError, free_port
@@ -102,11 +103,14 @@ class XrayManager:
         # Parallel tests may request Xray at the same time; only one download
         # and executable probe should run.
         with self._ensure_lock:
+            write(self.log, "Xray executable check started")
             if self._exe and self._exe.is_file():
+                write(self.log, "Xray executable ready: %s" % self._exe)
                 return self._exe
             candidate = self._candidate()
             if candidate is not None and self._version_ok(candidate):
                 self._exe = candidate
+                write(self.log, "Xray executable ready: %s" % candidate)
                 return candidate
             if self.settings.xray_path.strip():
                 raise EngineError("The configured Xray executable cannot be run: " + self.settings.xray_path)
@@ -252,6 +256,7 @@ class XrayManager:
 
     def validate(self, server: Server) -> None:
         exe = self.ensure()
+        write(self.log, "Xray configuration validation: %s" % server.display_address)
         port = free_port()
         path = self._write_config(server, port, "check-%s.json" % uuid.uuid4().hex)
         try:
@@ -264,8 +269,11 @@ class XrayManager:
             )
             if result.returncode != 0:
                 output = result.stdout.decode("utf-8", "replace").strip()
+                write(self.log, "Xray validation failed: %s" % (output[-1200:] or "unknown error"))
                 raise EngineError("Xray rejected this server: " + (output[-1200:] or "unknown error"))
+            write(self.log, "Xray configuration validation passed")
         except subprocess.TimeoutExpired as exc:
+            write(self.log, "Xray configuration validation timed out")
             raise EngineError("Xray configuration check timed out") from exc
         finally:
             try:
@@ -274,6 +282,7 @@ class XrayManager:
                 pass
 
     def start(self, server: Server) -> XrayProcess:
+        write(self.log, "Xray start requested: %s" % server.display_address)
         exe = self.ensure()
         self.validate(server)
         port = free_port()
@@ -300,7 +309,9 @@ class XrayManager:
             process = subprocess.Popen([str(exe), "run", "-c", str(config)], **kwargs)  # type: ignore[arg-type]
         except OSError as exc:
             log_handle.close()
+            write(self.log, "Xray process launch failed: %s" % exc)
             raise EngineError("Could not start Xray: %s" % exc) from exc
+        write(self.log, "Xray process started: pid=%s; local_port=%d" % (process.pid, port))
         deadline = time.monotonic() + 20
         while time.monotonic() < deadline:
             if process.poll() is not None:
@@ -311,9 +322,11 @@ class XrayManager:
                     detail = ""
                 process.wait()
                 log_handle.close()
+                write(self.log, "Xray stopped during startup: %s" % (detail or "no output"))
                 raise EngineError("Xray stopped during startup: " + detail)
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=0.3):
+                    write(self.log, "Xray local inbound is reachable: local_port=%d" % port)
                     return XrayProcess(
                         process,
                         port,
@@ -330,4 +343,5 @@ class XrayManager:
         except subprocess.TimeoutExpired:
             process.kill()
         log_handle.close()
+        write(self.log, "Xray local inbound did not open within 20 seconds")
         raise EngineError("Xray did not open its local port")

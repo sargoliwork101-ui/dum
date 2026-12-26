@@ -77,9 +77,11 @@ the HTTP server alive after the last page closes.
   metrics listener. Only destinations, timestamps, states and byte counts are
   retained—packet payloads, HTTP bodies, cookies and credentials are not logged.
 - Save/download the activity log, open the saved-data folder, and validate an
-  Xray executable path from Settings. The browser file picker is used for text
-  lists; executable paths are entered manually because browsers cannot read an
-  arbitrary local file path.
+  Xray executable path from Settings. Connection and test stages, HTTP statuses,
+  local tunnel ports and sanitized upstream errors are included so a failed
+  connection can be diagnosed without logging share links or credentials. The
+  browser file picker is used for text lists; executable paths are entered
+  manually because browsers cannot read an arbitrary local file path.
 - Loopback-only SOCKS5 tunnels for classic HTTP/SOCKS5 proxies.
 - Whitelist-based parsing of common Xray share links, including TLS, REALITY,
   ECH, native uTLS fingerprints, FinalMask fragmentation and Hysteria2
@@ -94,8 +96,10 @@ the HTTP server alive after the last page closes.
   system proxy. Windows and GNOME Linux backends are supported. On an
   unsupported system the local tunnel remains available with an explicit
   warning, and the browser is not opened directly.
-- Working servers are listed first in ascending ping order; failed and untested
-  rows stay after them. The server list also has a **Sort by ping** action.
+- Working servers are automatically listed first in ascending ping order after
+  every test result; failed and untested rows stay after them. The server list
+  also has a **Sort by ping** action. Untested rows have no numeric ping and are
+  never treated as zero-millisecond working servers.
 - Compatible saved-list files: `Arena-Saved-Proxies.txt` and personal links in
   `Arena-My-Configs.txt` next to the program.
 

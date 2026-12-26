@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 from urllib.request import urlopen
 
+from .diagnostics import capture
 from .discovery import discover_servers
 from .http_client import download_list_with_mirrors
 from .engine import (
@@ -496,7 +497,7 @@ class WebState:
                 result = function(identifier)
             except Exception as exc:  # surfaced to the browser, not lost in a thread
                 self._set_job(identifier, "error", str(exc), str(exc))
-                self.log("Error: %s" % exc)
+                self.log("Error (%s): %s" % (exc.__class__.__name__, exc))
             else:
                 self._set_job(identifier, "done", "Completed")
                 self.log("%s completed." % kind)
@@ -802,12 +803,13 @@ class WebState:
 
             def run_one(server: Server) -> TestResult:
                 update(server, "connecting")
-                return test_server(
-                    server,
-                    self.settings,
-                    self.xray,
-                    lambda stage: update(server, stage),
-                )
+                with capture(self.log):
+                    return test_server(
+                        server,
+                        self.settings,
+                        self.xray,
+                        lambda stage: update(server, stage),
+                    )
 
             initial_active = []
             if len(servers) == 1:
@@ -863,7 +865,9 @@ class WebState:
                 raise ValueError("Server not found.")
 
         def work(_job_id: str) -> str:
-            connection = connect_server(server, self.settings, self.xray)
+            self.log("Connect requested: %s" % server.display_address)
+            with capture(self.log):
+                connection = connect_server(server, self.settings, self.xray)
             proxy_warning = ""
             with self.lock:
                 if (

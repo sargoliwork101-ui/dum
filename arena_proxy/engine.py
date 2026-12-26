@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 from .browser import Browser, find_browsers, launch_browser
 from .classic import ClassicTunnel
+from .diagnostics import current_log, emit
 from .http_proxy import HttpProxyBridge, _proxy_authority, _socks_connect
 from .models import Server, Settings, TestResult
 from .net import (
@@ -67,17 +68,38 @@ class ProxyConnection:
             self.traffic.close()
 
 
-def connect_server(server: Server, settings: Settings, xray: XrayManager) -> ProxyConnection:
-    if server.kind == "xray":
-        process = xray.start(server)
-        return ProxyConnection(server, process.port, xray=process)
-    tunnel = ClassicTunnel(server)
+def _server_description(server: Server) -> str:
+    """Return log metadata without serializing credentials or share links."""
+
     try:
-        tunnel.__enter__()
+        address = server.display_address
     except Exception:
-        tunnel.close()
+        address = getattr(server, "address", "unknown")
+    return "%s (%s)" % (address, getattr(server, "kind", "unknown"))
+
+
+def connect_server(server: Server, settings: Settings, xray: XrayManager) -> ProxyConnection:
+    """Start a local tunnel and report where each connection stage failed."""
+
+    emit("Connect start: %s" % _server_description(server))
+    try:
+        if server.kind == "xray":
+            process = xray.start(server)
+            emit("Xray tunnel ready: local_port=%d" % process.port)
+            return ProxyConnection(server, process.port, xray=process)
+        # ClassicTunnel captures the current worker's log sink so its handler
+        # threads can report upstream errors as well.
+        tunnel = ClassicTunnel(server, log=current_log())
+        try:
+            tunnel.__enter__()
+        except Exception:
+            tunnel.close()
+            raise
+        emit("Classic tunnel ready: local_port=%d" % tunnel.port)
+        return ProxyConnection(server, tunnel.port, classic=tunnel)
+    except Exception as exc:
+        emit("Connect error: %s: %s" % (exc.__class__.__name__, exc))
         raise
-    return ProxyConnection(server, tunnel.port, classic=tunnel)
 
 
 def request_through_proxy(
@@ -165,14 +187,21 @@ def test_server(
     primary URL remains the first choice; fallbacks are tried only after a
     failed connection or an unsuccessful HTTP response.  The whole operation
     has a bounded deadline so a slow or throttled network cannot hang a scan.
+    Diagnostic events contain addresses and statuses, never share links or
+    credentials.
     """
 
     connection: Optional[ProxyConnection] = None
     started = time.monotonic()
     urls = settings.test_url_candidates()
-    if not urls:
-        return TestResult(ok=False, message="No connectivity test URL was configured")
     timeout = max(1, int(settings.timeout))
+    emit(
+        "Test start: %s; timeout=%ds; urls=%s"
+        % (_server_description(server), timeout, ", ".join(urls) or "none")
+    )
+    if not urls:
+        emit("Test error: no connectivity test URL was configured")
+        return TestResult(ok=False, message="No connectivity test URL was configured")
     # The configured timeout applies to the first request.  Fallbacks share a
     # separate, capped budget instead of multiplying the timeout by URL count.
     # The budget starts after tunnel setup, since Xray startup has its own
@@ -180,6 +209,7 @@ def test_server(
     last_result = TestResult(ok=False, message="Connectivity test did not run")
 
     def report(stage: str) -> None:
+        emit("Test stage: %s; stage=%s" % (_server_description(server), stage))
         if on_progress is None:
             return
         try:
@@ -192,22 +222,34 @@ def test_server(
     try:
         report("connecting")
         connection = connect_server(server, settings, xray)
+        emit("Test tunnel ready: local_port=%d" % connection.port)
         deadline = time.monotonic() + max(15.0, min(30.0, float(timeout) * 2.0))
         for index, target_url in enumerate(urls):
             remaining = deadline - time.monotonic()
             if remaining <= 0:
+                emit("Test error: fallback deadline expired")
                 break
             attempt_timeout = max(0.1, min(float(timeout), remaining))
             report("requesting" if index == 0 else "retrying")
+            emit("Test request: %s; timeout=%.1fs" % (target_url, attempt_timeout))
             try:
-                status, elapsed, _bytes = request_through_proxy(
+                status, elapsed, byte_count = request_through_proxy(
                     connection.port, target_url, attempt_timeout
                 )
                 report("checking")
+                emit(
+                    "Test response: HTTP %d; elapsed=%dms; bytes=%d"
+                    % (status, elapsed, byte_count)
+                )
                 result = _response_result(status, elapsed)
             except (EngineError, OSError, ssl.SSLError, ValueError) as exc:
                 result = TestResult(ok=False, message=str(exc) or exc.__class__.__name__)
+                emit("Test request error: %s: %s" % (exc.__class__.__name__, exc))
             last_result = result
+            emit(
+                "Test result: ok=%s; http_status=%d; ping=%dms"
+                % (result.ok, result.http_status, result.ping_ms)
+            )
             if result.ok:
                 return result
         last_result.elapsed_ms = max(
@@ -215,7 +257,17 @@ def test_server(
         )
         return last_result
     except (EngineError, OSError, ssl.SSLError, ValueError) as exc:
+        emit("Test error: %s: %s" % (exc.__class__.__name__, exc))
         return TestResult(ok=False, message=str(exc) or exc.__class__.__name__)
+    except Exception as exc:
+        # Keep unexpected engine failures visible instead of silently losing
+        # the only diagnostic clue in a background worker.
+        emit("Test unexpected error: %s: %s" % (exc.__class__.__name__, exc))
+        raise
     finally:
         if connection is not None:
-            connection.close()
+            try:
+                connection.close()
+            except Exception as exc:
+                emit("Test close error: %s: %s" % (exc.__class__.__name__, exc))
+            emit("Test tunnel closed")

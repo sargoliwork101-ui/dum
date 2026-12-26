@@ -27,6 +27,7 @@ else:
     _TK_ERROR = None
 
 from . import __version__
+from .diagnostics import capture
 from .http_client import download_list_with_mirrors
 from .engine import (
     Browser,
@@ -787,6 +788,10 @@ class ArenaProxyApp:
         self.status_var.set(text if busy else "Ready")
 
     # ------------------------------------------------------------------- tests
+    def _test_server(self, server: Server):
+        with capture(self.log):
+            return test_server(server, self.settings, self.xray)
+
     def test_selected(self) -> None:
         if self.busy:
             return
@@ -799,7 +804,7 @@ class ArenaProxyApp:
             return
         self._set_busy(True, "Testing %s…" % server.display_address)
         self.append_log("Testing %s through %s." % (server.name, settings_test_url(self.settings)))
-        self._run_worker(lambda: test_server(server, self.settings, self.xray), lambda result: self._test_done(server, result))
+        self._run_worker(lambda: self._test_server(server), lambda result: self._test_done(server, result))
 
     def _test_done(self, server: Server, result: TestResult) -> None:
         self._set_busy(False)
@@ -833,7 +838,7 @@ class ArenaProxyApp:
 
         def run() -> None:
             with ThreadPoolExecutor(max_workers=self.settings.workers) as pool:
-                futures = {pool.submit(test_server, server, self.settings, self.xray): server for server in servers}
+                futures = {pool.submit(self._test_server, server): server for server in servers}
                 for future in as_completed(futures):
                     server = futures[future]
                     try:
@@ -846,6 +851,11 @@ class ArenaProxyApp:
         threading.Thread(target=run, daemon=True).start()
 
     # --------------------------------------------------------------- connecting
+    def _connect_server(self, server: Server):
+        self.log("Connect requested: %s" % server.display_address)
+        with capture(self.log):
+            return connect_server(server, self.settings, self.xray)
+
     def connect_selected(self) -> None:
         if self._closing:
             return
@@ -873,7 +883,7 @@ class ArenaProxyApp:
         self.append_log("Starting %s (%s)." % (server.name, server.protocol_label))
         generation = self._connection_generation
         self._run_worker(
-            lambda: connect_server(server, self.settings, self.xray),
+            lambda: self._connect_server(server),
             lambda result: self._connection_ready(result, generation),
         )
 

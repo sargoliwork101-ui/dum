@@ -222,8 +222,13 @@
   }
 
   function sortServersByPing() {
-    const ping = (server) => Number(server.ping);
-    const working = (server) => Number.isFinite(ping(server)) && ping(server) < 99999;
+    // ``null`` means that a server has not been tested.  Number(null) is 0,
+    // so it must be checked explicitly or untested rows appear fastest.
+    const ping = (server) => (server.ping == null ? null : Number(server.ping));
+    const working = (server) => {
+      const value = ping(server);
+      return value !== null && Number.isFinite(value) && value < 99999;
+    };
     state.servers.sort((a, b) => {
       const aWorking = working(a);
       const bWorking = working(b);
@@ -231,10 +236,12 @@
       if (aWorking && ping(a) !== ping(b)) return ping(a) - ping(b);
       return String(a.id).localeCompare(String(b.id));
     });
-    renderServers();
   }
 
   function renderServers() {
+    // Ranking is automatic after every snapshot and test result; the button
+    // below remains as an explicit re-sort for the current view.
+    sortServersByPing();
     const recent = $('recent-list');
     const full = $('full-list');
     if (!state.servers.length) {
@@ -680,6 +687,7 @@
     $('discover-button').addEventListener('click', discoverServers);
     $('sort-servers').addEventListener('click', () => {
       sortServersByPing();
+      renderServers();
       toast('سرورهای سالم بر اساس پینگ مرتب شدند.', 'success');
     });
     $('refresh-button').addEventListener('click', async () => {

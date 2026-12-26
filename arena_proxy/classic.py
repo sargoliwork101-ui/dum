@@ -7,9 +7,10 @@ import socket
 import socketserver
 import struct
 import threading
-from typing import Optional, Tuple
+from typing import Callable, Optional, Tuple
 from urllib.parse import unquote, urlsplit
 
+from .diagnostics import current_log, write
 from .models import Server
 from .net import (
     EngineError,
@@ -51,7 +52,18 @@ class _ClassicHandler(socketserver.BaseRequestHandler):
                     event_id = monitor.begin("%s:%d" % (authority, port))
                 except Exception:
                     event_id = None
-            upstream = self.server.connect_upstream(host, port)  # type: ignore[attr-defined]
+            log = getattr(self.server, "log", None)
+            write(log, "Classic upstream dial: %s:%d" % (host, port))
+            try:
+                upstream = self.server.connect_upstream(host, port)  # type: ignore[attr-defined]
+            except Exception as exc:
+                write(
+                    log,
+                    "Classic upstream error: %s:%d; %s: %s"
+                    % (host, port, exc.__class__.__name__, exc),
+                )
+                raise
+            write(log, "Classic upstream connected: %s:%d" % (host, port))
             if event_id is not None:
                 try:
                     monitor.connected(event_id)
@@ -93,13 +105,21 @@ class _ClassicServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, address: Tuple[str, int], server: Server, traffic: Optional[TrafficMonitor] = None):
+    def __init__(
+        self,
+        address: Tuple[str, int],
+        server: Server,
+        traffic: Optional[TrafficMonitor] = None,
+        log: Optional[Callable[[str], None]] = None,
+    ):
         self.proxy_server = server
         self.traffic_monitor = traffic or TrafficMonitor(server.name, "classic")
+        self.log = log
         super().__init__(address, _ClassicHandler)
 
     def connect_upstream(self, host: str, port: int) -> socket.socket:
         proxy = self.proxy_server
+        write(self.log, "Classic upstream proxy: %s:%d" % (proxy.address, proxy.port))
         parsed = urlsplit(proxy.link or proxy.url)
         username = unquote(parsed.username or "")
         password = unquote(parsed.password or "")
@@ -160,18 +180,27 @@ class _ClassicServer(socketserver.ThreadingTCPServer):
 class ClassicTunnel:
     """A loopback SOCKS5 listener which forwards through one classic proxy."""
 
-    def __init__(self, server: Server, traffic: Optional[TrafficMonitor] = None):
+    def __init__(
+        self,
+        server: Server,
+        traffic: Optional[TrafficMonitor] = None,
+        log: Optional[Callable[[str], None]] = None,
+    ):
         self.server = server
         self.traffic = traffic or TrafficMonitor(server.name, "classic")
+        self.log = log or current_log()
         self._httpd: Optional[_ClassicServer] = None
         self._thread: Optional[threading.Thread] = None
         self.port = 0
 
     def __enter__(self) -> "ClassicTunnel":
-        self._httpd = _ClassicServer(("127.0.0.1", 0), self.server, self.traffic)
+        self._httpd = _ClassicServer(
+            ("127.0.0.1", 0), self.server, self.traffic, log=self.log
+        )
         self.port = int(self._httpd.server_address[1])
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
+        write(self.log, "Classic listener ready: local_port=%d" % self.port)
         return self
 
     def __exit__(self, *_args) -> None:
@@ -186,6 +215,7 @@ class ClassicTunnel:
             self._thread.join(timeout=2)
             self._thread = None
         self.traffic.close()
+        write(self.log, "Classic listener closed")
 
     @property
     def proxy_url(self) -> str:
