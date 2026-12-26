@@ -4,10 +4,12 @@ from unittest import mock
 
 from arena_proxy.discovery import (
     DiscoverySource,
+    _download,
     _parse_classic_text,
     _parse_share_text,
     discover_servers,
 )
+from arena_proxy.http_client import mirror_urls
 
 
 VALID_TROJAN = "trojan://secret@example.com:443?security=tls&sni=example.com"
@@ -56,6 +58,29 @@ class DiscoveryTests(unittest.TestCase):
         )
         self.assertEqual(servers, [])
         self.assertGreater(skipped, 0)
+
+    def test_raw_github_mirrors_are_generated_and_used_on_failure(self):
+        url = "https://raw.githubusercontent.com/owner/repo/main/proxies.txt"
+        self.assertEqual(
+            mirror_urls(url),
+            (
+                "https://cdn.jsdelivr.net/gh/owner/repo@main/proxies.txt",
+                "https://fastly.jsdelivr.net/gh/owner/repo@main/proxies.txt",
+                "https://gcore.jsdelivr.net/gh/owner/repo@main/proxies.txt",
+            ),
+        )
+        requested = []
+
+        def fake_urlopen(request, timeout):
+            requested.append(request.full_url)
+            if request.full_url.startswith("https://cdn.jsdelivr.net/"):
+                return _Response(b"1.2.3.4:8080\n")
+            raise OSError("blocked")
+
+        with mock.patch("arena_proxy.discovery.urlopen", side_effect=fake_urlopen):
+            text = _download(DiscoverySource(url, "http"), timeout=1)
+        self.assertEqual(text, "1.2.3.4:8080\n")
+        self.assertTrue(any("jsdelivr.net" in item for item in requested))
 
     def test_parallel_discovery_deduplicates_and_keeps_partial_results(self):
         sources = [

@@ -35,6 +35,7 @@
   const testStageFa = (stage) => ({
     connecting: 'در حال آماده‌سازی تونل و اتصال…',
     requesting: 'در حال ارسال درخواست تست…',
+    retrying: 'در حال تلاش با آدرس جایگزین…',
     checking: 'در حال بررسی پاسخ…',
     queued: 'در صف تست…',
     done: 'تست انجام شد',
@@ -308,6 +309,7 @@
     const settings = state.settings;
     setValue('setting-target', settings.target_url);
     setValue('setting-test', settings.test_url);
+    setValue('setting-fallback-test', settings.fallback_test_urls || '');
     setValue('setting-timeout', settings.timeout);
     setValue('setting-workers', settings.workers);
     setValue('setting-xray', settings.xray_path);
@@ -788,6 +790,7 @@
       event.preventDefault();
       const payload = {
         target_url: $('setting-target').value, test_url: $('setting-test').value,
+        fallback_test_urls: $('setting-fallback-test').value,
         timeout: Number($('setting-timeout').value), workers: Number($('setting-workers').value),
         browser: $('setting-browser').value, xray_path: $('setting-xray').value,
         auto_connect: $('setting-auto').checked, auto_discover: $('setting-discover').checked,

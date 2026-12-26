@@ -53,8 +53,10 @@ the HTTP server alive after the last page closes.
 - In the web interface, automatic background discovery restores the fresh-list
   search from the BAT:
   Xray/share-link lists and classic HTTP/SOCKS lists are downloaded in parallel,
-  deduplicated and validated. Unsupported protocols and private addresses are
-  skipped; discovery does not prove that a server works, so use **تست همه**.
+  deduplicated and validated. Raw GitHub lists automatically fall back to
+  jsDelivr mirrors, and ProxyScrape API endpoints provide a non-GitHub path.
+  Unsupported protocols and private addresses are skipped; discovery does not
+  prove that a server works, so use **تست همه**.
 - Add links by pasting them or choosing a local text/base64 file; import a list
   from an HTTP(S) URL. Refresh reloads saved lists and settings from disk.
 - Background tests and Xray jobs with a global progress panel: discovery,
@@ -62,6 +64,13 @@ the HTTP server alive after the last page closes.
   also identify the active server and its current stage, including how many
   tests remain. Connect and import show an animated working state. Errors still
   produce a visible notification.
+- Connectivity tests try the primary test URL and then configurable fallback
+  URLs (Settings → fallback test URLs) when a domain is blocked or returns an
+  unsuccessful response. Each attempt and the complete fallback sequence have
+  bounded deadlines, so a slow network cannot hang a scan.
+- List imports, automatic discovery and the first Xray download share a bounded
+  HTTP helper with transient retries, size limits and atomic partial-file
+  cleanup. A failed download never replaces a verified archive.
 - The **ترافیک** page shows live uplink/downlink byte counters and rates.
   Classic tunnels record recent destination metadata per connection; Xray
   exposes cumulative inbound counters through its loopback-only `/debug/vars`
@@ -94,6 +103,20 @@ The Gecko mapping is a compatibility candidate, not a claim of identical
 wire-protocol interoperability with native Hysteria2 clients. Public proxies
 are not private; do not enter banking details or important passwords through
 them.
+
+## Module map
+
+The connection engine is split by responsibility rather than by UI:
+
+- `net.py`: bounded socket/SOCKS wire primitives and the relay.
+- `classic.py`: HTTP/SOCKS5 classic tunnels.
+- `xray.py`: verified Xray installation, validation and process lifecycle.
+- `http_proxy.py`: loopback HTTP CONNECT bridge for the OS proxy backend.
+- `browser.py`: browser discovery and clean-profile launching.
+- `http_client.py`: shared bounded/retrying downloads.
+- `engine.py`: the stable public connection API used by both front ends.
+- `web_http.py`: HTTP routes and local static assets; `web.py` owns application
+  state and background jobs.
 
 ## Tests and local preview
 

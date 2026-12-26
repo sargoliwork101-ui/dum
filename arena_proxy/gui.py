@@ -14,7 +14,7 @@ import traceback
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
-from urllib.request import Request, urlopen
+from urllib.request import urlopen
 
 try:
     import tkinter as tk
@@ -27,6 +27,7 @@ else:
     _TK_ERROR = None
 
 from . import __version__
+from .http_client import download_list_with_mirrors
 from .engine import (
     Browser,
     ClassicTunnel,
@@ -563,9 +564,14 @@ class ArenaProxyApp:
             self.status_var.set("Downloading list…")
 
             def download() -> List[Server]:
-                request = Request(url, headers={"User-Agent": "Arena-Proxy-Python/9.0"})
-                with urlopen(request, timeout=30) as response:
-                    raw = response.read(5 * 1024 * 1024)
+                raw = download_list_with_mirrors(
+                    url,
+                    timeout=30,
+                    max_bytes=5 * 1024 * 1024,
+                    attempts=2,
+                    opener=urlopen,
+                    headers={"User-Agent": "Arena-Proxy-Python/9.0"},
+                )
                 added, errors = self.store.add_text(raw.decode("utf-8", "replace"))
                 if errors:
                     self.log("Skipped %d invalid list entries." % len(errors))
@@ -590,6 +596,7 @@ class ArenaProxyApp:
         fields = (
             ("target_url", "Browser target URL", self.settings.target_url),
             ("test_url", "Connectivity test URL", self.settings.test_url),
+            ("fallback_test_urls", "Fallback test URLs (comma separated)", self.settings.fallback_test_urls),
             ("timeout", "Timeout (seconds)", str(self.settings.timeout)),
             ("workers", "Parallel tests", str(self.settings.workers)),
             ("xray_path", "Xray executable (optional)", self.settings.xray_path),
@@ -604,7 +611,7 @@ class ArenaProxyApp:
         browser_var = tk.StringVar(value=self.settings.browser)
         self.setting_vars["browser"] = browser_var
         ttk.Combobox(card, textvariable=browser_var, values=browsers, state="readonly").grid(row=len(fields), column=1, sticky="ew", pady=8)
-        ttk.Button(card, text="Choose Xray…", style="Secondary.TButton", command=self.choose_xray).grid(row=4, column=2, padx=(8, 0), pady=8)
+        ttk.Button(card, text="Choose Xray…", style="Secondary.TButton", command=self.choose_xray).grid(row=len(fields) - 1, column=2, padx=(8, 0), pady=8)
 
         options = tk.Frame(card, bg=PANEL)
         options.grid(row=len(fields) + 1, column=0, columnspan=3, sticky="w", pady=(14, 8))
@@ -641,6 +648,7 @@ class ArenaProxyApp:
             values = {key: variable.get() for key, variable in self.setting_vars.items()}
             self.settings.target_url = values["target_url"]
             self.settings.test_url = values["test_url"]
+            self.settings.fallback_test_urls = values["fallback_test_urls"]
             self.settings.timeout = int(values["timeout"])
             self.settings.workers = int(values["workers"])
             self.settings.browser = values["browser"]

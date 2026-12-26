@@ -15,7 +15,8 @@ import threading
 from typing import Any, Dict, Optional, Tuple
 from urllib.parse import urlsplit
 
-from .engine import EngineError, HttpProxyBridge
+from .http_proxy import HttpProxyBridge
+from .net import EngineError
 
 
 class SystemProxyUnavailable(EngineError):

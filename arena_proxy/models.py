@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Dict, List
+
+
+DEFAULT_TEST_URL = "https://www.gstatic.com/generate_204"
+DEFAULT_FALLBACK_TEST_URLS = (
+    "https://www.google.com/generate_204",
+    "https://cp.cloudflare.com/generate_204",
+)
+MAX_TEST_URLS = 4
 
 
 @dataclass
@@ -94,13 +103,43 @@ class Settings:
     scan_v2ray: bool = True
     scan_classic: bool = True
     # The web interface has two deliberately different levels of detail.
-    # Keep this at the end so positional construction of older Settings
+    # Keep these at the end so positional construction of older Settings
     # objects remains compatible.
     ui_mode: str = "simple"
+    # A single blocked test domain must not make a working proxy look dead.
+    # The primary URL is always tried first; these are used only as fallbacks.
+    fallback_test_urls: str = ",".join(DEFAULT_FALLBACK_TEST_URLS)
+
+    def test_url_candidates(self) -> List[str]:
+        """Return the primary URL and a bounded, de-duplicated fallback list.
+
+        The setting accepts either a comma/newline-separated string (the web
+        UI format) or a list when loaded from an older/hand-written JSON file.
+        No network request is made while normalizing or inspecting settings.
+        """
+
+        if isinstance(self.fallback_test_urls, (list, tuple)):
+            fallback_values = self.fallback_test_urls
+        else:
+            fallback_values = re.split(r"[\r\n,]+", str(self.fallback_test_urls or ""))
+        candidates: List[str] = []
+        for value in [self.test_url] + list(fallback_values):
+            candidate = str(value or "").strip()
+            if candidate and candidate not in candidates:
+                candidates.append(candidate)
+            if len(candidates) >= MAX_TEST_URLS:
+                break
+        return candidates
 
     def normalized(self) -> "Settings":
         self.target_url = str(self.target_url or "https://arena.ai/").strip() or "https://arena.ai/"
-        self.test_url = str(self.test_url or "https://www.gstatic.com/generate_204").strip() or "https://www.gstatic.com/generate_204"
+        self.test_url = str(self.test_url or DEFAULT_TEST_URL).strip() or DEFAULT_TEST_URL
+        if isinstance(self.fallback_test_urls, (list, tuple)):
+            self.fallback_test_urls = ",".join(
+                str(value).strip() for value in self.fallback_test_urls if str(value or "").strip()
+            )
+        else:
+            self.fallback_test_urls = str(self.fallback_test_urls or "").strip()
         self.browser = str(self.browser or "auto")
         self.xray_path = str(self.xray_path or "")
         self.ui_mode = str(self.ui_mode or "simple").strip().lower()
