@@ -96,11 +96,13 @@ the HTTP server alive after the last page closes.
   connection can be diagnosed without logging share links or credentials. The
   browser file picker is used for text lists; executable paths are entered
   manually because browsers cannot read an arbitrary local file path.
-- Loopback-only SOCKS5 tunnels for classic HTTP/SOCKS5 proxies.
+- Loopback-only asynchronous SOCKS5 tunnels for classic HTTP/SOCKS5 proxies,
+  with bounded handshakes, backpressure and interruption of active relays on
+  shutdown.
 - Whitelist-based parsing of common Xray share links, including TLS, REALITY,
   ECH, native uTLS fingerprints, FinalMask fragmentation and Hysteria2
   Salamander/Gecko mapping.
-- Xray `26.11.9` configuration validation before launch and SHA-256 verified
+- Xray `26.12.22` configuration validation before launch and SHA-256 verified
   Windows downloads on first use. A manually installed Xray path can be set in
   Settings.
 - Active connections manage the per-user system proxy through a loopback HTTP
@@ -133,7 +135,7 @@ them.
 The connection engine is split by responsibility rather than by UI:
 
 - `net.py`: bounded socket/SOCKS wire primitives and the relay.
-- `classic.py`: HTTP/SOCKS5 classic tunnels.
+- `classic.py`: asynchronous HTTP/SOCKS5 classic tunnels and relay lifecycle.
 - `xray.py`: verified Xray installation, validation and process lifecycle.
 - `http_proxy.py`: loopback HTTP CONNECT bridges for the OS proxy backend and
   browser-only mode.

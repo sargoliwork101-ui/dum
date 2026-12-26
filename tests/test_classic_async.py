@@ -1,3 +1,4 @@
+import concurrent.futures
 import select
 import socket
 import socketserver
@@ -134,6 +135,17 @@ class ClassicAsyncTests(unittest.TestCase):
             self.assertEqual(self.proxy.credentials, [(b"user", b"pass")])
             self.assertGreater(tunnel.traffic.snapshot()["uplink"], 0)
             self.assertGreater(tunnel.traffic.snapshot()["downlink"], 0)
+
+    def test_concurrent_socks5_connections(self):
+        with ClassicTunnel(self.server) as tunnel:
+            url = "http://127.0.0.1:%d/generate_204" % self.target.server_address[1]
+
+            def request(_index):
+                return request_through_proxy(tunnel.port, url, timeout=5)[0]
+
+            with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
+                statuses = list(pool.map(request, range(12)))
+            self.assertEqual(statuses, [204] * 12)
 
     def test_close_interrupts_an_active_relay(self):
         tunnel = ClassicTunnel(self.server)
