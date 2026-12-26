@@ -9,6 +9,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from arena_proxy.classic import ClassicTunnel
 from arena_proxy.engine import request_through_proxy
+from arena_proxy.http_proxy import HttpProxyBridge
 from arena_proxy.models import Server
 
 
@@ -146,6 +147,29 @@ class ClassicAsyncTests(unittest.TestCase):
             with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
                 statuses = list(pool.map(request, range(12)))
             self.assertEqual(statuses, [204] * 12)
+
+    def test_http_bridge_close_interrupts_an_active_relay(self):
+        with ClassicTunnel(self.server) as tunnel:
+            bridge = HttpProxyBridge(tunnel.port)
+            bridge.__enter__()
+            client = socket.create_connection(("127.0.0.1", bridge.port), timeout=3)
+            try:
+                authority = "127.0.0.1:%d" % self.target.server_address[1]
+                client.sendall(
+                    ("CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n" % (authority, authority)).encode()
+                )
+                response = bytearray()
+                while b"\r\n\r\n" not in response:
+                    response.extend(client.recv(4096))
+                self.assertIn(b" 200 ", response.split(b"\r\n", 1)[0])
+                bridge.close()
+                client.settimeout(3)
+                self.assertEqual(client.recv(1), b"")
+                self.assertIsNone(bridge._httpd)
+                self.assertFalse(bridge._thread.is_alive())
+            finally:
+                client.close()
+                bridge.close()
 
     def test_close_interrupts_an_active_relay(self):
         tunnel = ClassicTunnel(self.server)

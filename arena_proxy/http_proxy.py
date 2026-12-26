@@ -1,25 +1,21 @@
-"""Loopback HTTP CONNECT bridge used by operating-system proxy backends."""
+"""Asynchronous loopback HTTP CONNECT bridge for browsers and OS proxies."""
 
 from __future__ import annotations
 
+import asyncio
 import socket
-import socketserver
 import struct
-import threading
 from typing import Optional, Tuple
 from urllib.parse import urlsplit
 
-from .net import (
-    EngineError,
-    _encode_address,
-    _recv_exact,
-    _recv_until,
-    _read_socks_reply,
-    _relay,
-)
+from .async_server import AsyncListener, close_writer, relay
+from .async_wire import read_exact, read_socks_reply, read_until
+from .net import EngineError, _encode_address, _recv_exact, _read_socks_reply
 
 
 def _socks_connect(local_port: int, host: str, port: int, timeout: float) -> socket.socket:
+    """Synchronous client helper retained for tests and external callers."""
+
     sock = socket.create_connection(("127.0.0.1", local_port), timeout=timeout)
     try:
         sock.settimeout(timeout)
@@ -36,6 +32,7 @@ def _socks_connect(local_port: int, host: str, port: int, timeout: float) -> soc
 
 def _proxy_authority(value: str, default_port: Optional[int] = None) -> Tuple[str, int]:
     """Split an HTTP authority or Host header into host and port."""
+
     value = value.strip()
     if not value:
         raise EngineError("Invalid proxy authority")
@@ -75,15 +72,50 @@ def _proxy_authority(value: str, default_port: Optional[int] = None) -> Tuple[st
     return host, port
 
 
-class _HttpProxyHandler(socketserver.BaseRequestHandler):
-    """Small loopback HTTP proxy which forwards through the SOCKS tunnel."""
+class HttpProxyBridge(AsyncListener):
+    """Expose an asynchronous HTTP CONNECT endpoint for the OS proxy."""
 
-    def handle(self) -> None:
-        client = self.request
-        upstream: Optional[socket.socket] = None
+    def __init__(self, socks_port: int):
+        self.socks_port = int(socks_port)
+        super().__init__(self._handle_client, host="127.0.0.1")
+
+    @property
+    def proxy_url(self) -> str:
+        return "http://127.0.0.1:%d" % self.port
+
+    async def _connect_socks(
+        self, host: str, port: int
+    ) -> Tuple[asyncio.StreamReader, asyncio.StreamWriter]:
         try:
-            client.settimeout(15)
-            raw = _recv_until(client, b"\r\n\r\n")
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_connection("127.0.0.1", self.socks_port), timeout=15
+            )
+        except (OSError, asyncio.TimeoutError) as exc:
+            raise EngineError("Could not connect to the local SOCKS5 tunnel") from exc
+        self.track_writer(writer)
+        try:
+            writer.write(b"\x05\x01\x00")
+            await writer.drain()
+            if await read_exact(reader, 2) != b"\x05\x00":
+                raise EngineError("Local SOCKS5 listener rejected the connection")
+            writer.write(b"\x05\x01\x00" + _encode_address(host) + struct.pack("!H", port))
+            await writer.drain()
+            await read_socks_reply(reader)
+            return reader, writer
+        except BaseException:
+            await close_writer(writer)
+            self.untrack_writer(writer)
+            raise
+
+    async def _handle_client(
+        self, client_reader: asyncio.StreamReader, client_writer: asyncio.StreamWriter
+    ) -> None:
+        if self._closed.is_set():
+            return
+        upstream_writer: Optional[asyncio.StreamWriter] = None
+        response_started = False
+        try:
+            raw = await read_until(client_reader, b"\r\n\r\n")
             head, rest = raw.split(b"\r\n\r\n", 1)
             lines = head.split(b"\r\n")
             parts = lines[0].decode("latin1").split()
@@ -102,11 +134,14 @@ class _HttpProxyHandler(socketserver.BaseRequestHandler):
 
             if method.upper() == "CONNECT":
                 host, port = _proxy_authority(target)
-                upstream = _socks_connect(self.server.socks_port, host, port, 15)  # type: ignore[attr-defined]
-                client.sendall(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                upstream_reader, upstream_writer = await self._connect_socks(host, port)
+                client_writer.write(b"HTTP/1.1 200 Connection Established\r\n\r\n")
+                await client_writer.drain()
+                response_started = True
                 if rest:
-                    upstream.sendall(rest)
-                _relay(client, upstream)
+                    upstream_writer.write(rest)
+                    await upstream_writer.drain()
+                await relay(client_reader, client_writer, upstream_reader, upstream_writer)
                 return
 
             parsed = urlsplit(target)
@@ -123,79 +158,25 @@ class _HttpProxyHandler(socketserver.BaseRequestHandler):
                     raise EngineError("HTTP proxy request has no Host header")
                 host, port = _proxy_authority(host_header, default_port=80)
                 path = target
-            upstream = _socks_connect(self.server.socks_port, host, port, 15)  # type: ignore[attr-defined]
+            upstream_reader, upstream_writer = await self._connect_socks(host, port)
             request_line = ("%s %s %s" % (method, path, version)).encode("latin1")
-            upstream.sendall(b"\r\n".join([request_line] + headers) + b"\r\n\r\n")
+            upstream_writer.write(b"\r\n".join([request_line] + headers) + b"\r\n\r\n")
+            await upstream_writer.drain()
             if rest:
-                upstream.sendall(rest)
-            _relay(client, upstream)
-        except (EngineError, OSError, ValueError):
-            try:
-                client.sendall(
-                    b"HTTP/1.1 502 Bad Gateway\r\n"
-                    b"Content-Length: 0\r\nConnection: close\r\n\r\n"
-                )
-            except OSError:
-                pass
-        finally:
-            if upstream is not None:
+                upstream_writer.write(rest)
+                await upstream_writer.drain()
+            await relay(client_reader, client_writer, upstream_reader, upstream_writer)
+        except (EngineError, OSError, ValueError, asyncio.TimeoutError):
+            if not response_started:
                 try:
-                    upstream.close()
-                except OSError:
+                    client_writer.write(
+                        b"HTTP/1.1 502 Bad Gateway\r\n"
+                        b"Content-Length: 0\r\nConnection: close\r\n\r\n"
+                    )
+                    await client_writer.drain()
+                except (OSError, RuntimeError):
                     pass
-            try:
-                client.close()
-            except OSError:
-                pass
-
-
-class _HttpProxyServer(socketserver.ThreadingTCPServer):
-    allow_reuse_address = True
-    daemon_threads = True
-
-    def __init__(self, address: Tuple[str, int], socks_port: int):
-        self.socks_port = socks_port
-        super().__init__(address, _HttpProxyHandler)
-
-
-class HttpProxyBridge:
-    """Expose an HTTP CONNECT endpoint for the operating-system proxy."""
-
-    def __init__(self, socks_port: int):
-        self.socks_port = int(socks_port)
-        self._httpd: Optional[_HttpProxyServer] = None
-        self._thread: Optional[threading.Thread] = None
-        self.port = 0
-
-    def __enter__(self) -> "HttpProxyBridge":
-        self._httpd = _HttpProxyServer(("127.0.0.1", 0), self.socks_port)
-        self.port = int(self._httpd.server_address[1])
-        self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
-        self._thread.start()
-        return self
-
-    def __exit__(self, *_args) -> None:
-        self.close()
-
-    def close(self) -> None:
-        httpd = self._httpd
-        thread = self._thread
-        self._httpd = None
-        self._thread = None
-        if httpd is None:
-            return
-        try:
-            # shutdown() waits for serve_forever(); do not call it when a
-            # thread failed to start or has already exited.
-            if thread is not None and thread.is_alive():
-                httpd.shutdown()
         finally:
-            try:
-                httpd.server_close()
-            finally:
-                if thread is not None:
-                    thread.join(timeout=2)
-
-    @property
-    def proxy_url(self) -> str:
-        return "http://127.0.0.1:%d" % self.port
+            if upstream_writer is not None:
+                await close_writer(upstream_writer)
+                self.untrack_writer(upstream_writer)
