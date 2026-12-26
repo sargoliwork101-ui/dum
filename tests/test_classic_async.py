@@ -43,22 +43,28 @@ class _Socks5Handler(socketserver.BaseRequestHandler):
             if version != 5:
                 return
             methods = _recv_exact(self.request, count)
-            if 2 not in methods:
-                self.request.sendall(b"\x05\xff")
-                return
-            self.request.sendall(b"\x05\x02")
-            auth_version = _recv_exact(self.request, 1)[0]
-            if auth_version != 1:
-                return
-            user_len = _recv_exact(self.request, 1)[0]
-            username = _recv_exact(self.request, user_len)
-            pass_len = _recv_exact(self.request, 1)[0]
-            password = _recv_exact(self.request, pass_len)
-            self.server.credentials.append((username, password))
-            if (username, password) != (b"user", b"pass"):
-                self.request.sendall(b"\x01\x01")
-                return
-            self.request.sendall(b"\x01\x00")
+            if self.server.require_auth:
+                if 2 not in methods:
+                    self.request.sendall(b"\x05\xff")
+                    return
+                self.request.sendall(b"\x05\x02")
+                auth_version = _recv_exact(self.request, 1)[0]
+                if auth_version != 1:
+                    return
+                user_len = _recv_exact(self.request, 1)[0]
+                username = _recv_exact(self.request, user_len)
+                pass_len = _recv_exact(self.request, 1)[0]
+                password = _recv_exact(self.request, pass_len)
+                self.server.credentials.append((username, password))
+                if (username, password) != (b"user", b"pass"):
+                    self.request.sendall(b"\x01\x01")
+                    return
+                self.request.sendall(b"\x01\x00")
+            else:
+                if 0 not in methods:
+                    self.request.sendall(b"\x05\xff")
+                    return
+                self.request.sendall(b"\x05\x00")
             header = _recv_exact(self.request, 4)
             if header[:2] != b"\x05\x01":
                 return
@@ -93,8 +99,9 @@ class _Socks5Server(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, address):
+    def __init__(self, address, require_auth=True):
         self.credentials = []
+        self.require_auth = require_auth
         super().__init__(address, _Socks5Handler)
 
 
@@ -136,6 +143,18 @@ class ClassicAsyncTests(unittest.TestCase):
             self.assertEqual(self.proxy.credentials, [(b"user", b"pass")])
             self.assertGreater(tunnel.traffic.snapshot()["uplink"], 0)
             self.assertGreater(tunnel.traffic.snapshot()["downlink"], 0)
+
+    def test_socks5_no_auth_end_to_end_request(self):
+        self.proxy.require_auth = False
+        self.server.link = "socks5://127.0.0.1:%d" % self.proxy.server_address[1]
+        with ClassicTunnel(self.server) as tunnel:
+            status, _elapsed, _size = request_through_proxy(
+                tunnel.port,
+                "http://127.0.0.1:%d/generate_204" % self.target.server_address[1],
+                timeout=5,
+            )
+            self.assertEqual(status, 204)
+            self.assertEqual(self.proxy.credentials, [])
 
     def test_concurrent_socks5_connections(self):
         with ClassicTunnel(self.server) as tunnel:
