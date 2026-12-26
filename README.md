@@ -84,8 +84,9 @@ the HTTP server alive after the last page closes.
 - List imports, automatic discovery and the first Xray download share a bounded
   HTTP helper with transient retries, size limits and atomic partial-file
   cleanup. A failed download never replaces a verified archive.
-- The **ترافیک** page shows live uplink/downlink byte counters and rates.
-  Classic tunnels record recent destination metadata per connection; Xray
+- The **ترافیک** page shows live uplink/downlink byte counters and rates, plus
+  a per-connection bar chart for recent sent/received volumes. Classic tunnels
+  record recent destination metadata per connection; Xray
   exposes cumulative inbound counters through its loopback-only `/debug/vars`
   metrics listener. Only destinations, timestamps, states and byte counts are
   retained—packet payloads, HTTP bodies, cookies and credentials are not logged.

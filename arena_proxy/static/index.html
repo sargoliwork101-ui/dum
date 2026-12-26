@@ -125,6 +125,16 @@
         <div class="card traffic-metric"><span>جمع کل</span><strong id="traffic-total">۰ B</strong><small id="traffic-connections">۰ اتصال</small></div>
         <div class="card traffic-metric"><span>اتصالات فعال</span><strong id="traffic-active">۰</strong><small id="traffic-context">اتصالی فعال نیست</small></div>
       </div>
+      <div class="card traffic-card traffic-chart-card">
+        <div class="card-heading">
+          <div><h2>نمودار ارسال و دریافت</h2><p>حجم دادهٔ اتصال‌های اخیر؛ نوار طولانی‌تر یعنی ترافیک بیشتر.</p></div>
+          <div class="traffic-chart-legend" aria-label="راهنمای نمودار">
+            <span><i class="traffic-chart-key uplink"></i>ارسال</span>
+            <span><i class="traffic-chart-key downlink"></i>دریافت</span>
+          </div>
+        </div>
+        <div id="traffic-chart" class="traffic-chart" aria-label="نمودار حجم داده‌های ارسالی و دریافتی"></div>
+      </div>
       <div class="card traffic-card">
         <div class="card-heading"><div><h2>اتصالات و مقصدها</h2><p>آخرین رویدادها؛ برای Xray آمار تجمعی inbound نمایش داده می‌شود.</p></div><span id="traffic-status" class="badge neutral">غیرفعال</span></div>
         <div id="traffic-events" class="traffic-events"></div>

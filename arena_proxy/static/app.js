@@ -426,6 +426,48 @@
     return date.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
   }
 
+  function renderTrafficChart(events) {
+    const container = $('traffic-chart');
+    if (!events.length) {
+      setHtml(container, emptyState(
+        'نموداری برای نمایش نیست',
+        'پس از برقراری اتصال و عبور ترافیک، نمودار اینجا ظاهر می‌شود.',
+        false,
+      ));
+      return;
+    }
+    const number = (value) => {
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? Math.max(0, parsed) : 0;
+    };
+    const rows = events.slice(0, 6).map((event) => ({
+      label: event.id === 'xray-in0' ? 'Xray inbound (تجمعی)' : (event.destination || '—'),
+      uplink: number(event.uplink),
+      downlink: number(event.downlink),
+    }));
+    const maximum = rows.reduce((current, row) => Math.max(current, row.uplink, row.downlink), 1);
+    const width = (value) => value > 0 ? Math.max(2, Math.min(100, value / maximum * 100)) : 0;
+    const chartRows = rows.map((row) => {
+      const label = esc(row.label);
+      return `<div class="traffic-chart-row">
+        <div class="traffic-chart-label" title="${label}">${label}</div>
+        <div class="traffic-chart-series">
+          <div class="traffic-chart-line">
+            <span class="traffic-chart-series-name">ارسال</span>
+            <div class="traffic-chart-track"><div class="traffic-chart-bar uplink" style="width:${width(row.uplink).toFixed(2)}%"></div></div>
+            <strong>${formatBytes(row.uplink)}</strong>
+          </div>
+          <div class="traffic-chart-line">
+            <span class="traffic-chart-series-name">دریافت</span>
+            <div class="traffic-chart-track"><div class="traffic-chart-bar downlink" style="width:${width(row.downlink).toFixed(2)}%"></div></div>
+            <strong>${formatBytes(row.downlink)}</strong>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+    setHtml(container, chartRows);
+  }
+
   function renderTraffic() {
     const traffic = state.traffic || {};
     const active = Boolean(traffic.active);
@@ -454,6 +496,7 @@
     }
 
     const events = Array.isArray(traffic.events) ? traffic.events : [];
+    renderTrafficChart(events);
     if (!events.length) {
       setHtml($('traffic-events'), emptyState(
         'هنوز ترافیکی ثبت نشده است',

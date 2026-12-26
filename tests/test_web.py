@@ -103,6 +103,23 @@ class WebApiTests(unittest.TestCase):
             self.assertEqual(response.status, 200)
             self.assertIn(b"SIL OPEN FONT LICENSE", response.read().upper())
 
+    def test_traffic_chart_has_separate_send_and_receive_series(self):
+        status, body = self.request("/")
+        self.assertEqual(status, 200)
+        page = body.decode("utf-8")
+        self.assertIn('id="traffic-chart"', page)
+        self.assertIn("نمودار ارسال و دریافت", page)
+        status, script = self.request("/static/app.js")
+        self.assertEqual(status, 200)
+        source = script.decode("utf-8")
+        self.assertIn("function renderTrafficChart(events)", source)
+        self.assertIn("renderTrafficChart(events);", source)
+        self.assertIn("traffic-chart-bar uplink", source)
+        self.assertIn("traffic-chart-bar downlink", source)
+        status, css = self.request("/static/styles.css")
+        self.assertEqual(status, 200)
+        self.assertIn(".traffic-chart-track", css.decode("utf-8"))
+
     def test_connection_destination_and_browser_pickers_are_served(self):
         status, body = self.request("/")
         self.assertEqual(status, 200)
