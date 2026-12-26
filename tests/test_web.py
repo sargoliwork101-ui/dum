@@ -54,6 +54,8 @@ class WebApiTests(unittest.TestCase):
         self.assertIn('id="save-log"', body.decode("utf-8"))
         self.assertIn('id="data-folder-button"', body.decode("utf-8"))
         self.assertIn('id="job-progress"', body.decode("utf-8"))
+        self.assertIn('id="job-progress-counts"', body.decode("utf-8"))
+        self.assertIn('id="job-active-tests"', body.decode("utf-8"))
         self.assertIn('role="progressbar"', body.decode("utf-8"))
         self.assertIn('data-mode="simple"', body.decode("utf-8"))
         self.assertIn('data-mode="advanced"', body.decode("utf-8"))
@@ -71,6 +73,7 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertIn("connectSelected", script.decode("utf-8"))
         self.assertIn("renderJobProgress", script.decode("utf-8"))
+        self.assertIn("testStageFa", script.decode("utf-8"))
         self.assertIn("changeUiMode", script.decode("utf-8"))
         self.assertIn("renderTraffic", script.decode("utf-8"))
         status, css = self.request("/static/styles.css")
@@ -179,6 +182,57 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(state["traffic"]["downlink"], 55)
         connection.close.assert_called_once_with()
 
+    def test_single_test_reports_current_server_and_remaining(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        server = result["state"]["servers"][0]
+        started = threading.Event()
+        release = threading.Event()
+
+        def fake_test(_server, *_args):
+            callback = _args[-1] if _args else None
+            if callback:
+                callback("connecting")
+            started.set()
+            if not release.wait(3):
+                return TestResult(False, message="timeout")
+            if callback:
+                callback("requesting")
+            return TestResult(True, ping_ms=10)
+
+        with mock.patch("arena_proxy.web.test_server", side_effect=fake_test):
+            status, result = self.json_request("/api/servers/test", "POST", {"id": server["id"]})
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            try:
+                self.assertTrue(started.wait(2))
+                for _ in range(30):
+                    _status, job = self.json_request("/api/jobs/" + job_id)
+                    if job["current_action"] == "connecting":
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(job["status"], "running")
+                self.assertEqual(job["total"], 1)
+                self.assertEqual(job["completed"], 0)
+                self.assertEqual(job["remaining"], 1)
+                self.assertEqual(job["progress"], 0)
+                self.assertEqual(job["current_server"], server["name"])
+                self.assertEqual(job["active_tests"][0]["stage"], "connecting")
+            finally:
+                release.set()
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.05)
+        self.assertEqual(job["status"], "done")
+        self.assertEqual(job["completed"], 1)
+        self.assertEqual(job["remaining"], 0)
+        self.assertEqual(job["progress"], 100)
+        self.assertEqual(job["active_tests"], [])
+
     def test_background_test_updates_job_and_server(self):
         status, result = self.json_request(
             "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
@@ -210,10 +264,18 @@ class WebApiTests(unittest.TestCase):
         release = threading.Event()
 
         def fake_test(server, *_args):
+            callback = _args[-1] if _args else None
+            if callback:
+                callback("connecting")
+                callback("requesting")
             both_started.wait(timeout=2)
             if server.port == 1:
+                if callback:
+                    callback("checking")
                 return TestResult(True, ping_ms=10)
             release.wait(3)
+            if callback:
+                callback("checking")
             return TestResult(False, message="finished")
 
         with mock.patch("arena_proxy.web.test_server", side_effect=fake_test):
@@ -230,6 +292,10 @@ class WebApiTests(unittest.TestCase):
                 self.assertEqual(job["completed"], 1)
                 self.assertEqual(job["total"], 2)
                 self.assertEqual(job["progress"], 50)
+                self.assertEqual(job["remaining"], 1)
+                self.assertEqual(len(job["active_tests"]), 1)
+                self.assertEqual(job["active_tests"][0]["stage"], "requesting")
+                self.assertEqual(job["current_server"], job["active_tests"][0]["name"])
             finally:
                 release.set()
             for _ in range(30):
@@ -240,6 +306,8 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(job["status"], "done")
         self.assertEqual(job["completed"], 2)
         self.assertEqual(job["progress"], 100)
+        self.assertEqual(job["remaining"], 0)
+        self.assertEqual(job["active_tests"], [])
 
     def test_clear_logs_and_validation(self):
         status, _ = self.json_request("/api/logs/clear", "POST", {})

@@ -411,6 +411,10 @@ class WebState:
                 "progress": None,
                 "completed": 0,
                 "total": None,
+                "remaining": None,
+                "current_server": "",
+                "current_action": "",
+                "active_tests": [],
             }
             # Keep the state response small if many tests were run in one session.
             if len(self.jobs) > 40:
@@ -426,6 +430,9 @@ class WebState:
         error: str = "",
         completed: Optional[int] = None,
         total: Optional[int] = None,
+        current_server: Optional[str] = None,
+        current_action: Optional[str] = None,
+        active_tests: Optional[List[Dict[str, str]]] = None,
     ) -> None:
         with self.lock:
             job = self.jobs.get(identifier)
@@ -435,6 +442,16 @@ class WebState:
                     job["completed"] = max(0, int(completed))
                 if total is not None:
                     job["total"] = max(0, int(total))
+                if current_server is not None:
+                    job["current_server"] = current_server
+                if current_action is not None:
+                    job["current_action"] = current_action
+                if active_tests is not None:
+                    job["active_tests"] = [dict(item) for item in active_tests]
+                if status != "running":
+                    # A terminal job must not continue to advertise tests that
+                    # are no longer running (including after an exception).
+                    job["active_tests"] = []
                 if job.get("total") is not None:
                     total_value = job["total"]
                     completed_value = job.get("completed", 0)
@@ -442,6 +459,9 @@ class WebState:
                         100 if total_value == 0
                         else min(100, round(completed_value * 100 / total_value))
                     )
+                    job["remaining"] = max(0, total_value - completed_value)
+                else:
+                    job["remaining"] = None
 
     def _start(self, kind: str, message: str, function) -> str:
         identifier = self._job(kind, message)
@@ -694,22 +714,92 @@ class WebState:
             raise ValueError("No servers match the enabled scan types.")
 
         def work(job_id: str) -> str:
-            if len(servers) == 1:
-                result = test_server(servers[0], self.settings, self.xray)
-                self._apply_result(servers[0], result)
-                return result.message or ("Working" if result.ok else "Failed")
-            from concurrent.futures import ThreadPoolExecutor, as_completed
+            total = len(servers)
+            active: Dict[str, Dict[str, str]] = {}
+            finished_ids = set()
+            completed = 0
 
+            def update(server: Server, stage: Optional[str] = None, done: bool = False) -> None:
+                """Publish both the active test and the aggregate counters."""
+                nonlocal completed
+                with self.lock:
+                    if done:
+                        if server.id in finished_ids:
+                            return
+                        finished_ids.add(server.id)
+                        active.pop(server.id, None)
+                        completed += 1
+                    elif server.id in finished_ids:
+                        # A late callback must not resurrect a finished test.
+                        return
+                    elif stage:
+                        # Moving an existing entry to the end makes the most
+                        # recently updated test the primary status message.
+                        active.pop(server.id, None)
+                        active[server.id] = {
+                            "id": server.id,
+                            "name": server.name,
+                            "stage": stage,
+                        }
+                    current = list(active.values())[-1] if active else None
+                    remaining = max(0, total - completed)
+                    if current is not None:
+                        message = "Testing %s (%s); %d of %d complete, %d remaining" % (
+                            current["name"], current["stage"], completed, total, remaining,
+                        )
+                    else:
+                        message = "Testing server batch; %d of %d complete, %d remaining" % (
+                            completed, total, remaining,
+                        )
+                    self._set_job(
+                        job_id,
+                        "running",
+                        message,
+                        completed=completed,
+                        total=total,
+                        current_server=current["name"] if current else server.name,
+                        current_action=current["stage"] if current else "",
+                        active_tests=list(active.values()),
+                    )
+
+            def run_one(server: Server) -> TestResult:
+                update(server, "connecting")
+                return test_server(
+                    server,
+                    self.settings,
+                    self.xray,
+                    lambda stage: update(server, stage),
+                )
+
+            initial_active = []
+            if len(servers) == 1:
+                initial_active = [{
+                    "id": servers[0].id,
+                    "name": servers[0].name,
+                    "stage": "connecting",
+                }]
             self._set_job(
                 job_id,
                 "running",
-                "Testing 0 of %d servers…" % len(servers),
+                "Testing %d server(s)…" % total,
                 completed=0,
-                total=len(servers),
+                total=total,
+                current_server=servers[0].name if len(servers) == 1 else "",
+                current_action="connecting" if len(servers) == 1 else "",
+                active_tests=initial_active,
             )
-            completed = 0
+
+            if len(servers) == 1:
+                server = servers[0]
+                result = run_one(server)
+                self._apply_result(server, result)
+                update(server, done=True)
+                return result.message or ("Working" if result.ok else "Failed")
+
+            from concurrent.futures import ThreadPoolExecutor, as_completed
+
             with ThreadPoolExecutor(max_workers=self.settings.workers) as pool:
-                futures = {pool.submit(test_server, server, self.settings, self.xray): server for server in servers}
+                futures = {pool.submit(run_one, server): server for server in servers}
                 for future in as_completed(futures):
                     server = futures[future]
                     try:
@@ -717,15 +807,8 @@ class WebState:
                     except Exception as exc:
                         result = TestResult(False, message=str(exc))
                     self._apply_result(server, result)
-                    completed += 1
-                    self._set_job(
-                        job_id,
-                        "running",
-                        "Tested %d of %d" % (completed, len(servers)),
-                        completed=completed,
-                        total=len(servers),
-                    )
-            return "%d server(s) tested." % len(servers)
+                    update(server, done=True)
+            return "%d server(s) tested." % total
 
         return self._start("test", "Testing %d server(s)…" % len(servers), work)
 

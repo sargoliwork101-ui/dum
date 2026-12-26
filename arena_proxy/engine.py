@@ -710,13 +710,32 @@ def request_through_proxy(
             pass
 
 
-def test_server(server: Server, settings: Settings, xray: XrayManager) -> TestResult:
+def test_server(
+    server: Server,
+    settings: Settings,
+    xray: XrayManager,
+    on_progress: Optional[Callable[[str], None]] = None,
+) -> TestResult:
     connection: Optional[ProxyConnection] = None
+
+    def report(stage: str) -> None:
+        if on_progress is None:
+            return
+        try:
+            on_progress(stage)
+        except Exception:
+            # Progress reporting is observational and must never change the
+            # result of the actual connectivity test.
+            pass
+
     try:
+        report("connecting")
         connection = connect_server(server, settings, xray)
+        report("requesting")
         status, elapsed, _bytes = request_through_proxy(
             connection.port, settings.test_url, settings.timeout
         )
+        report("checking")
         # Any valid HTTP response proves that the tunnel carried traffic.  A
         # 4xx/5xx is still reported separately in the message for the user.
         ok = 200 <= status < 400

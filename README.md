@@ -56,9 +56,11 @@ the HTTP server alive after the last page closes.
   skipped; discovery does not prove that a server works, so use **تست همه**.
 - Add links by pasting them or choosing a local text/base64 file; import a list
   from an HTTP(S) URL. Refresh reloads saved lists and settings from disk.
-- Background tests and Xray jobs with a global progress panel: discovery and
-  test-all show real percentages/counts, while connect, import and single tests
-  show an animated working state. Errors still produce a visible notification.
+- Background tests and Xray jobs with a global progress panel: discovery,
+  test-all and single-server tests show real percentages/counts; server tests
+  also identify the active server and its current stage, including how many
+  tests remain. Connect and import show an animated working state. Errors still
+  produce a visible notification.
 - The **ترافیک** page shows live uplink/downlink byte counters and rates.
   Classic tunnels record recent destination metadata per connection; Xray
   exposes cumulative inbound counters through its loopback-only `/debug/vars`

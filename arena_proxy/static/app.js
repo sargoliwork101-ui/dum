@@ -32,18 +32,43 @@
   }[char]));
   const fa = (value) => Number(value || 0).toLocaleString('fa-IR');
   const statusFa = (status) => ({ working: 'سالم', failed: 'ناموفق', unchecked: 'تست نشده' }[status] || 'تست نشده');
+  const testStageFa = (stage) => ({
+    connecting: 'در حال آماده‌سازی تونل و اتصال…',
+    requesting: 'در حال ارسال درخواست تست…',
+    checking: 'در حال بررسی پاسخ…',
+    queued: 'در صف تست…',
+    done: 'تست انجام شد',
+    error: 'تست ناموفق بود',
+  }[stage] || 'در حال تست…');
   const runningJobText = (job) => {
+    if (job.kind === 'test') {
+      const active = Array.isArray(job.active_tests) ? job.active_tests : [];
+      const current = active.length
+        ? active[active.length - 1]
+        : (job.current_server ? { name: job.current_server, stage: job.current_action } : null);
+      const total = Number(job.total);
+      const completed = Number(job.completed) || 0;
+      const remaining = job.remaining != null
+        ? Number(job.remaining)
+        : Math.max(0, (Number.isFinite(total) ? total : completed) - completed);
+      if (current && current.name) {
+        const subject = active.length > 1 ? `${fa(active.length)} سرور به‌صورت هم‌زمان` : current.name;
+        return `در حال تست ${subject} · ${testStageFa(current.stage)}`;
+      }
+      if (Number.isFinite(total) && total > 0) {
+        return `تست سرورها: ${fa(completed)} انجام شد · ${fa(remaining)} مانده`;
+      }
+      return 'در حال تست سرور…';
+    }
     const base = {
       connect: 'در حال برقراری اتصال…',
-      test: 'در حال تست اتصال…',
       import: 'در حال دریافت و بررسی لیست…',
       discover: 'در حال جستجوی خودکار سرورها…',
     }[job.kind] || job.message || 'در حال انجام عملیات…';
     const total = Number(job.total);
     const completed = Number(job.completed);
-    if (Number.isFinite(total) && total > 0 && Number.isFinite(completed)) {
-      if (job.kind === 'discover') return `جستجوی خودکار: ${fa(completed)} از ${fa(total)} لیست`;
-      if (job.kind === 'test') return `تست سرورها: ${fa(completed)} از ${fa(total)}`;
+    if (job.kind === 'discover' && Number.isFinite(total) && total > 0 && Number.isFinite(completed)) {
+      return `جستجوی خودکار: ${fa(completed)} از ${fa(total)} لیست`;
     }
     return base;
   };
@@ -287,9 +312,13 @@
   function renderJobProgress(running) {
     const panel = $('job-progress');
     const jobMessage = $('job-message');
+    const counts = $('job-progress-counts');
+    const activePanel = $('job-active-tests');
     if (!running.length) {
       panel.hidden = true;
       jobMessage.hidden = true;
+      counts.hidden = true;
+      activePanel.hidden = true;
       return;
     }
 
@@ -300,6 +329,32 @@
     panel.hidden = false;
     jobMessage.hidden = false;
     jobMessage.textContent = runningJobText(job);
+
+    const isTest = job.kind === 'test';
+    const total = Number(job.total);
+    const completed = Number(job.completed) || 0;
+    const hasTotal = Number.isFinite(total) && total > 0;
+    const remaining = job.remaining != null
+      ? Number(job.remaining)
+      : Math.max(0, (hasTotal ? total : completed) - completed);
+    if (isTest && hasTotal) {
+      counts.hidden = false;
+      counts.textContent = `${fa(completed)} از ${fa(total)} انجام شد · ${fa(remaining)} مانده`;
+    } else {
+      counts.hidden = true;
+      counts.textContent = '';
+    }
+
+    const activeTests = isTest && Array.isArray(job.active_tests) ? job.active_tests : [];
+    if (activeTests.length) {
+      activePanel.hidden = false;
+      setHtml(activePanel, activeTests.map((test) => (
+        `<div class="job-active-test"><strong>${esc(test.name)}</strong><span>${esc(testStageFa(test.stage))}</span></div>`
+      )).join(''));
+    } else {
+      activePanel.hidden = true;
+      setHtml(activePanel, '');
+    }
 
     let rawPercent = job.progress;
     // Also understand snapshots from before progress metadata was added.

@@ -7,10 +7,11 @@ import tempfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from unittest import mock
 from pathlib import Path
 from urllib.parse import quote
 
-from arena_proxy.engine import ClassicTunnel, XrayManager, request_through_proxy
+from arena_proxy.engine import ClassicTunnel, XrayManager, request_through_proxy, test_server
 from arena_proxy.models import Server, Settings
 from arena_proxy.share_links import (
     ShareLinkError,
@@ -196,6 +197,22 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(config["stats"], {})
         self.assertTrue(config["policy"]["system"]["statsInboundUplink"])
         self.assertTrue(config["policy"]["system"]["statsInboundDownlink"])
+
+
+class TestProgressTests(unittest.TestCase):
+    def test_test_server_reports_stages_and_preserves_result(self):
+        server = Server("progress-server", "Progress test", "http", "example.com", 80)
+        connection = mock.Mock()
+        connection.port = 12345
+        stages = []
+        with mock.patch("arena_proxy.engine.connect_server", return_value=connection), mock.patch(
+            "arena_proxy.engine.request_through_proxy", return_value=(204, 12, 0)
+        ):
+            result = test_server(server, Settings(), mock.Mock(), stages.append)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.http_status, 204)
+        self.assertEqual(stages, ["connecting", "requesting", "checking"])
+        connection.close.assert_called_once_with()
 
 
 class _TargetHandler(BaseHTTPRequestHandler):
