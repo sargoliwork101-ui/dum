@@ -884,10 +884,11 @@
   document.addEventListener('DOMContentLoaded', () => {
     bindEvents();
     startBrowserSession();
-    window.addEventListener('pagehide', (event) => {
-      if (!event.persisted) closeBrowserSession();
-      // A BFCache page is frozen rather than closed.  Its next pageshow
-      // heartbeat reactivates the session before the server timeout.
+    window.addEventListener('pagehide', () => {
+      // Notify for normal unload and BFCache as well.  A replacement page or
+      // pageshow can cancel the short grace period; skipping this event for
+      // BFCache leaves the proxy active until the long heartbeat timeout.
+      closeBrowserSession();
     });
     window.addEventListener('pageshow', (event) => {
       if (event.persisted) {

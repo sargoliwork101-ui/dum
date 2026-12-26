@@ -31,12 +31,17 @@ The interface has three clear steps: choose a server, test it, and connect.
 All interface assets, including the Vazirmatn font, are served locally; the page
 itself does not need a CDN or internet connection. Public-list discovery,
 first-time Xray download, and external test/target pages may need internet
-access. Closing the last browser tab stops the active proxy tunnel (and any
-pending connection), restores the previous system proxy settings, and then
-shuts down the local application server;
-there is no separate shutdown click. Closing one tab while another Arena Proxy
-tab remains open leaves the app running for that tab. A short reload grace
-period lets a replacement page take over without losing the tunnel.
+access. Closing the last browser tab restores the previous system proxy
+settings immediately, then stops the active proxy tunnel (and any pending
+connection) and shuts down the local application server after a short reload
+grace period; there is no separate shutdown click. The `pagehide` notification
+is sent for BFCache as well, so a window close does not wait for the long
+heartbeat timeout. Closing one tab while another Arena Proxy tab remains open
+leaves the app running for that tab. A replacement page or BFCache restore can
+resume the retained tunnel during the grace period. A non-graceful close stops
+the server immediately. `--no-browser-lifecycle` is the explicit exception for
+API-only/long-running previews: it keeps the HTTP server alive after the last
+page closes.
 
 Browser close notifications are only a fast path. Each page also sends a
 heartbeat, and the Python server expires silent sessions and performs the same

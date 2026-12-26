@@ -121,6 +121,14 @@ class WebApiTests(unittest.TestCase):
         self.assertIn("openConnectionDialog", script.decode("utf-8"))
         self.assertIn("openBrowserPicker", script.decode("utf-8"))
 
+    def test_pagehide_notifies_server_even_for_bfcache(self):
+        status, script = self.request("/static/app.js")
+        self.assertEqual(status, 200)
+        source = script.decode("utf-8")
+        self.assertIn("window.addEventListener('pagehide', () => {", source)
+        self.assertIn("closeBrowserSession();", source)
+        self.assertNotIn("if (!event.persisted) closeBrowserSession();", source)
+
     def test_add_settings_and_remove_server(self):
         link = "trojan://secret@example.com:443?security=tls&sni=example.com"
         status, result = self.json_request("/api/servers/add", "POST", {"text": link})
@@ -621,6 +629,16 @@ class WebApiTests(unittest.TestCase):
         connection.close.assert_called_once_with()
         self.system_proxy.restore.assert_called_once_with(1)
 
+    def test_disconnect_retries_proxy_cleanup_after_restore_failure(self):
+        connection = mock.Mock()
+        self.app.state.current = connection
+        self.app.state._system_proxy_token = 1
+        self.system_proxy.restore.side_effect = RuntimeError("temporary backend failure")
+        self.app.state.disconnect()
+        self.system_proxy.close.assert_called()
+        self.assertIsNone(self.app.state.current)
+        self.assertIsNone(self.app.state._system_proxy_token)
+
     def test_browser_endpoint_forwards_the_selected_browser(self):
         with mock.patch.object(self.app.state, "open_browser") as open_browser:
             status, result = self.json_request(
@@ -830,6 +848,19 @@ class BrowserLifecycleTests(unittest.TestCase):
         connection.close.assert_called_once_with()
         self.assertIsNone(self.app.state.current)
 
+    def test_non_graceful_last_page_close_stops_server(self):
+        self.json_request("/api/session/open", {"session_id": "immediate-page"})
+        connection = mock.Mock()
+        connection.is_alive = True
+        self.app.state.current = connection
+        result = self.json_request(
+            "/api/session/close", {"session_id": "immediate-page", "graceful": False}
+        )
+        self.assertTrue(result["closed"])
+        self.assert_server_stopped()
+        connection.close.assert_called_once_with()
+        self.assertIsNone(self.app.state.current)
+
     def test_missing_heartbeat_also_stops_server(self):
         # No close beacon is sent in this test: the server-side timeout must
         # provide the fallback when a browser crashes or the request is lost.
@@ -864,6 +895,33 @@ class BrowserLifecycleTests(unittest.TestCase):
         result = self.json_request("/api/session/heartbeat", {"session_id": "closing-page"})
         self.assertFalse(result["active"])
         self.assertEqual(self.app.state.browser_sessions["closing-page"]["status"], "closing")
+
+    def test_graceful_close_restores_proxy_and_reload_resumes_it(self):
+        self.app.state.close_grace = 5
+        self.json_request("/api/session/open", {"session_id": "old-page"})
+        connection = mock.Mock()
+        connection.is_alive = True
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+        self.app.state.current = connection
+        self.app.state._system_proxy_token = 1
+        self.app.state._connection_target = "system"
+
+        result = self.json_request(
+            "/api/session/close", {"session_id": "old-page", "graceful": True}
+        )
+        self.assertTrue(result["closed"])
+        self.system_proxy.close.assert_called()
+        connection.close.assert_not_called()
+        self.assertIs(self.app.state.current, connection)
+        self.assertTrue(self.app.state._system_proxy_suspended)
+        self.assertIsNone(self.app.state._system_proxy_token)
+        self.assertTrue(self.thread.is_alive())
+
+        self.json_request("/api/session/open", {"session_id": "new-page"})
+        self.system_proxy.activate.assert_called_once_with(connection.proxy_url)
+        self.assertFalse(self.app.state._system_proxy_suspended)
+        self.assertEqual(self.app.state._system_proxy_token, 1)
+        connection.close.assert_not_called()
 
     def test_reload_during_grace_cancels_shutdown(self):
         self.json_request("/api/session/open", {"session_id": "old-page"})

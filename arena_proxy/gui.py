@@ -1039,6 +1039,17 @@ class ArenaProxyApp:
                 current.close()
         finally:
             restored = self._restore_system_proxy(token)
+            try:
+                # A stale token must not leave the OS pointing at a dead
+                # loopback bridge; close() restores the saved snapshot too.
+                self.system_proxy.close()
+            except Exception as exc:
+                restored = False
+                self.append_log("Could not restore system proxy during disconnect: %s" % exc)
+            else:
+                if self._system_proxy_token is not None:
+                    self._system_proxy_token = None
+                restored = True
         self._system_proxy_error = None
         self._current_target = "system"
         self.status_var.set("Disconnected")

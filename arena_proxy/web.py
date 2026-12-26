@@ -45,7 +45,9 @@ from .web_http import STATIC_DIR, WebRequestHandler, _bool
 # beacon/pagehide request is only a fast path; these server-side deadlines are
 # the fallback when that request is lost or the browser crashes.
 BROWSER_SESSION_TIMEOUT = 90.0
-BROWSER_CLOSE_GRACE = 5.0
+# A reload gets a short grace period; graceful close restores the OS proxy
+# immediately while retaining the tunnel for that period.
+BROWSER_CLOSE_GRACE = 1.0
 BROWSER_MONITOR_INTERVAL = 1.0
 # Browser discovery walks executable paths.  State is polled frequently, so
 # cache the names briefly instead of repeating filesystem checks on every poll.
@@ -109,6 +111,7 @@ class WebState:
         self.system_proxy = system_proxy if system_proxy is not None else SystemProxyManager()
         self._system_proxy_token: Optional[int] = None
         self._system_proxy_error: Optional[str] = None
+        self._system_proxy_suspended = False
         self._connection_generation = 0
         # API-only users keep the original behavior until a browser page opts
         # into a named session.  Each tab has its own record; closing one tab
@@ -180,6 +183,63 @@ class WebState:
         if self._system_proxy_token == token:
             self._system_proxy_token = None
         return True
+
+    def _suspend_system_proxy(self) -> bool:
+        """Restore OS proxy settings while retaining a reloadable tunnel."""
+
+        with self.lock:
+            if self._system_proxy_suspended:
+                return True
+            if (
+                self.current is None
+                or self._system_proxy_token is None
+                or self._connection_target == "browser"
+            ):
+                return True
+            try:
+                # close() restores the saved backend snapshot even when the
+                # token is stale.  Keep current alive for a possible reload.
+                self.system_proxy.close()
+            except Exception as exc:
+                self._system_proxy_error = "Could not suspend system proxy: %s" % exc
+                self.log(self._system_proxy_error)
+                return False
+            self._system_proxy_token = None
+            self._system_proxy_suspended = True
+            self._system_proxy_error = None
+            self.log("System proxy restored while the last page is closing; tunnel retained for reload.")
+            return True
+
+    def _resume_system_proxy(self) -> bool:
+        """Reattach a retained tunnel when a replacement page becomes active."""
+
+        with self.lock:
+            if not self._system_proxy_suspended:
+                return True
+            connection = self.current
+            if connection is None or self._connection_target == "browser":
+                self._system_proxy_suspended = False
+                return True
+            if self._system_proxy_token is not None:
+                self._system_proxy_suspended = False
+                return True
+            try:
+                token = self.system_proxy.activate(connection.proxy_url)
+            except Exception as exc:
+                self._system_proxy_error = "Could not resume system proxy: %s" % exc
+                self.log(self._system_proxy_error)
+                # Do not leave an apparently active tunnel while the OS proxy
+                # is disabled.  The user can explicitly reconnect afterward.
+                try:
+                    self.disconnect()
+                except Exception as cleanup_exc:
+                    self.log("Could not clean up after failed proxy resume: %s" % cleanup_exc)
+                return False
+            self._system_proxy_token = token
+            self._system_proxy_suspended = False
+            self._system_proxy_error = None
+            self.log("System proxy resumed for the active page.")
+            return True
 
     def _traffic_snapshot(self, connection: Optional[ProxyConnection]) -> Dict[str, Any]:
         monitor = self._traffic_monitor(connection)
@@ -261,6 +321,8 @@ class WebState:
                     del self.browser_sessions[old_id]
             self._sync_browser_session_locked()
         self._lifecycle_wakeup.set()
+        if not self._resume_system_proxy():
+            raise EngineError("Could not restore the system proxy; connect again before browsing.")
         self.log("Browser session opened.")
         return identifier
 
@@ -290,6 +352,8 @@ class WebState:
             self._browser_tracking = True
             self._sync_browser_session_locked()
         self._lifecycle_wakeup.set()
+        if not self._resume_system_proxy():
+            return False
         return True
 
     def session_is_active(self, session_id: str) -> bool:
@@ -300,6 +364,16 @@ class WebState:
             session = self.browser_sessions.get(identifier)
             return bool(session and session["status"] == "active")
 
+    def _commit_shutdown_locked(self) -> Optional[Callable[[], None]]:
+        """Commit last-page shutdown while holding ``self.lock``."""
+
+        if self._shutdown_requested:
+            return None
+        self._shutdown_requested = True
+        self.browser_session_active = False
+        self.browser_session_id = ""
+        return self._shutdown_callback
+
     def close_session(self, session_id: str, graceful: bool = False) -> bool:
         """Close one tab, then stop the app when the last tab is gone.
 
@@ -308,6 +382,8 @@ class WebState:
         API path remains immediate for compatibility with API-only callers.
         """
         identifier = str(session_id or "").strip()
+        shutdown_callback: Optional[Callable[[], None]] = None
+        should_suspend = False
         with self.lock:
             session = self.browser_sessions.get(identifier)
             if not identifier or session is None:
@@ -322,18 +398,37 @@ class WebState:
             active = any(item["status"] == "active" for item in self.browser_sessions.values())
             self._sync_browser_session_locked()
             should_disconnect = not active and (not self._lifecycle_enabled or not graceful)
+            should_suspend = (
+                not active and graceful and self._lifecycle_enabled and not should_disconnect
+            )
+            if should_disconnect and self._lifecycle_enabled and not active:
+                # A non-graceful close is intentional: stop the HTTP server as
+                # well as the tunnel instead of leaving a dead proxy behind.
+                shutdown_callback = self._commit_shutdown_locked()
             if not self._lifecycle_enabled:
                 # There is no monitor in API-only/embedded use.  Forget the
                 # closed record immediately; stale close requests are no-ops.
                 self.browser_sessions.pop(identifier, None)
                 self._sync_browser_session_locked()
         self._lifecycle_wakeup.set()
-        if should_disconnect:
-            self.disconnect()
-        if should_disconnect:
-            self.log("Browser page closed; active tunnel stopped.")
-        else:
-            self.log("Browser page closed; waiting for the last active page.")
+        if should_suspend:
+            self._suspend_system_proxy()
+        try:
+            if should_disconnect:
+                self.disconnect()
+        finally:
+            if shutdown_callback is not None:
+                self.log("Browser page closed; stopping the application server and tunnel.")
+                try:
+                    shutdown_callback()
+                except Exception as exc:
+                    self.log("Could not request application shutdown: %s" % exc)
+            elif should_disconnect:
+                self.log("Browser page closed; active tunnel stopped.")
+            elif should_suspend:
+                self.log("Browser page closed; waiting through the reload grace period.")
+            else:
+                self.log("Browser page closed; waiting for the last active page.")
         return True
 
     def start_lifecycle(self, callback: Callable[[], None]) -> None:
@@ -411,14 +506,18 @@ class WebState:
             if not has_closed:
                 self._sync_browser_session_locked()
                 return
-            self._shutdown_requested = True
-            self.browser_session_active = False
-            self.browser_session_id = ""
-            callback = self._shutdown_callback
+            callback = self._commit_shutdown_locked()
 
         try:
             self.disconnect()
         finally:
+            # disconnect() normally restores the token.  Also close the
+            # manager directly so a stale/failed token cannot leave Windows
+            # pointing at a bridge which is about to disappear.
+            try:
+                self.system_proxy.close()
+            except Exception as exc:
+                self.log("Could not restore system proxy during browser shutdown: %s" % exc)
             self.log("Last browser page closed; stopping the application server and tunnel.")
             if callback is not None:
                 try:
@@ -978,6 +1077,7 @@ class WebState:
                     raise
                 self.current = connection
                 self._system_proxy_token = proxy_token
+                self._system_proxy_suspended = False
                 self._connection_target = active_target
                 self._connection_browser = browser_name if should_open_browser else ""
                 if proxy_token is not None:
@@ -1061,6 +1161,7 @@ class WebState:
                 # Browser-only mode uses a loopback HTTP CONNECT bridge owned
                 # by ProxyConnection; it never changes the Windows/GNOME proxy.
                 proxy_url = connection.browser_proxy_url()
+        self._system_proxy_suspended = False
         if use_system_proxy:
             # Keep the original call shape for integrations which mock or wrap
             # launch_browser; browser-only mode opts into the new argument.
@@ -1088,7 +1189,21 @@ class WebState:
                     current.close()
             finally:
                 restored = self._restore_system_proxy(token)
+                try:
+                    # restore(token) is a no-op for a stale token.  close()
+                    # restores the manager's saved snapshot regardless and is
+                    # also a second chance after a transient backend failure.
+                    self.system_proxy.close()
+                except Exception as exc:
+                    restored = False
+                    self.log("Could not restore system proxy during disconnect: %s" % exc)
+                else:
+                    if self._system_proxy_token is not None:
+                        self._system_proxy_token = None
+                    restored = True
             self._system_proxy_error = None
+            if restored:
+                self._system_proxy_suspended = False
             self._connection_target = "system"
             self._connection_browser = ""
             self.log(
