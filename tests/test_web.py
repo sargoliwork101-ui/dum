@@ -18,7 +18,11 @@ from arena_proxy.web import WebApplication
 class WebApiTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.app = WebApplication(host="127.0.0.1", port=0, base_dir=Path(self.temp.name))
+        self.system_proxy = mock.Mock()
+        self.system_proxy.activate.return_value = 1
+        self.app = WebApplication(
+            host="127.0.0.1", port=0, base_dir=Path(self.temp.name), system_proxy=self.system_proxy
+        )
         self.thread = threading.Thread(target=self.app.serve_forever, daemon=True)
         self.thread.start()
         self.base = self.app.local_url
@@ -404,6 +408,7 @@ class WebApiTests(unittest.TestCase):
                 time.sleep(0.1)
             self.assertEqual(job["status"], "done")
             open_browser.assert_called_once_with()
+            self.system_proxy.activate.assert_called_once_with(connection.proxy_url)
 
     def test_browser_launch_and_disconnect_use_the_active_tunnel(self):
         status, result = self.json_request(
@@ -426,10 +431,12 @@ class WebApiTests(unittest.TestCase):
             status, result = self.json_request("/api/browser", "POST", {})
         self.assertEqual(status, 200)
         launch.assert_called_once()
+        self.system_proxy.activate.assert_called_once_with(connection.proxy_url)
         status, result = self.json_request("/api/disconnect", "POST", {})
         self.assertEqual(status, 200)
         self.assertIsNone(result["state"]["current"])
         connection.close.assert_called_once_with()
+        self.system_proxy.restore.assert_called_once_with(1)
 
     def test_discovery_endpoint_adds_validated_servers(self):
         server = parse_classic("http://example.com:8080")
@@ -540,14 +547,51 @@ class WebApiTests(unittest.TestCase):
         self.assertIsNone(self.app.state.current)
         connection.close.assert_called_once_with()
 
+    def test_disconnect_cancels_a_pending_connection(self):
+        status, result = self.json_request(
+            "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}
+        )
+        self.assertEqual(status, 200)
+        identifier = result["state"]["servers"][0]["id"]
+        started = threading.Event()
+        release = threading.Event()
+        connection = mock.Mock()
+        connection.is_alive = True
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+
+        def fake_connect(*_args):
+            started.set()
+            release.wait(3)
+            return connection
+
+        with mock.patch("arena_proxy.web.connect_server", side_effect=fake_connect):
+            status, result = self.json_request("/api/connect", "POST", {"id": identifier})
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            self.assertTrue(started.wait(2))
+            self.json_request("/api/disconnect", "POST", {})
+            release.set()
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.1)
+        self.assertEqual(job["status"], "error")
+        self.assertIsNone(self.app.state.current)
+        connection.close.assert_called_once_with()
+        self.system_proxy.activate.assert_not_called()
+
 
 class BrowserLifecycleTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
+        self.system_proxy = mock.Mock()
+        self.system_proxy.activate.return_value = 1
         self.app = WebApplication(
             host="127.0.0.1",
             port=0,
             base_dir=Path(self.temp.name),
+            system_proxy=self.system_proxy,
             browser_lifecycle=True,
             session_timeout=5,
             close_grace=0.08,

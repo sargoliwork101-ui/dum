@@ -36,6 +36,7 @@ from .engine import (
 )
 from .models import Server, Settings, TestResult
 from .store import ServerStore, app_data_dir
+from .system_proxy import SystemProxyManager
 from .traffic import TrafficMonitor, read_xray_metrics
 
 
@@ -92,6 +93,7 @@ class WebState:
         settings_path: Optional[Path] = None,
         session_timeout: float = BROWSER_SESSION_TIMEOUT,
         close_grace: float = BROWSER_CLOSE_GRACE,
+        system_proxy: Optional[SystemProxyManager] = None,
     ):
         # Keep test and portable installations isolated.  In the normal
         # launcher the saved lists stay next to My-Proxy.py, while settings,
@@ -107,6 +109,9 @@ class WebState:
         self.settings: Settings = self.store.settings
         self.lock = threading.RLock()
         self.current: Optional[ProxyConnection] = None
+        self.system_proxy = system_proxy if system_proxy is not None else SystemProxyManager()
+        self._system_proxy_token: Optional[int] = None
+        self._connection_generation = 0
         # API-only users keep the original behavior until a browser page opts
         # into a named session.  Each tab has its own record; closing one tab
         # must not be able to close a newer tab's session or tunnel.
@@ -158,6 +163,26 @@ class WebState:
             monitor.close()
             self._last_traffic = monitor.snapshot(active=False)
 
+    def _restore_system_proxy(self, token: Optional[int]) -> bool:
+        if token is None:
+            try:
+                # Also retry a partially failed first activation, which may
+                # have a saved snapshot but no token returned to the caller.
+                self.system_proxy.close()
+            except Exception as exc:
+                self.log("Could not restore system proxy settings: %s" % exc)
+                return False
+            return True
+        try:
+            self.system_proxy.restore(token)
+        except Exception as exc:
+            # Keep the token so a later disconnect can retry restoration.
+            self.log("Could not restore system proxy settings: %s" % exc)
+            return False
+        if self._system_proxy_token == token:
+            self._system_proxy_token = None
+        return True
+
     def _traffic_snapshot(self, connection: Optional[ProxyConnection]) -> Dict[str, Any]:
         monitor = self._traffic_monitor(connection)
         if monitor is None:
@@ -189,9 +214,13 @@ class WebState:
         """Do not leave a dead Xray/classic tunnel looking connected."""
         current = self.current
         if current is not None and not getattr(current, "is_alive", True):
+            token = self._system_proxy_token
             self._remember_traffic(current)
             self.current = None
-            current.close()
+            try:
+                current.close()
+            finally:
+                self._restore_system_proxy(token)
             self.log("The active tunnel stopped; connection state was cleared.")
 
     def _sync_browser_session_locked(self) -> None:
@@ -655,9 +684,14 @@ class WebState:
             if server is None:
                 raise ValueError("Server not found.")
             if self.current is not None and self.current.server.url == server.url:
-                self._remember_traffic(self.current)
-                self.current.close()
+                current = self.current
+                token = self._system_proxy_token
+                self._remember_traffic(current)
                 self.current = None
+                try:
+                    current.close()
+                finally:
+                    self._restore_system_proxy(token)
             self.store.remove(server.url)
             self.log("Removed %s." % server.name)
 
@@ -815,7 +849,8 @@ class WebState:
     def connect(self, identifier: str, open_browser: Optional[bool] = None, session_id: str = "") -> str:
         with self.lock:
             self._prune_current()
-            if not self.browser_session_active:
+            generation = self._connection_generation
+            if self._shutdown_requested or not self.browser_session_active:
                 raise EngineError("The browser page is closed; reload the page before connecting.")
             if session_id and not self.session_is_active(session_id):
                 raise EngineError("This browser session is no longer active.")
@@ -826,13 +861,33 @@ class WebState:
         def work(_job_id: str) -> str:
             connection = connect_server(server, self.settings, self.xray)
             with self.lock:
-                if not self.browser_session_active or (session_id and not self.session_is_active(session_id)):
+                if (
+                    generation != self._connection_generation
+                    or self._shutdown_requested
+                    or not self.browser_session_active
+                    or (session_id and not self.session_is_active(session_id))
+                ):
                     connection.close()
                     raise EngineError("The browser page was closed before the connection finished.")
-                if self.current is not None and self.current is not connection:
-                    self._remember_traffic(self.current)
-                    self.current.close()
+                try:
+                    proxy_token = self.system_proxy.activate(connection.proxy_url)
+                except Exception as exc:
+                    connection.close()
+                    if self.current is None:
+                        try:
+                            self.system_proxy.close()
+                        except Exception as cleanup_exc:
+                            self.log("Could not restore system proxy after a failed connection: %s" % cleanup_exc)
+                    if isinstance(exc, EngineError):
+                        raise
+                    raise EngineError("Could not configure system proxy: %s" % exc) from exc
+                previous = self.current
                 self.current = connection
+                self._system_proxy_token = proxy_token
+                self.log("System proxy enabled through the local HTTP bridge.")
+                if previous is not None and previous is not connection:
+                    self._remember_traffic(previous)
+                    previous.close()
                 self.log("Connected: %s at %s" % (server.name, connection.proxy_url))
             # Match the desktop program: an explicit browser request opens the
             # browser, and the saved auto-connect option does the same even
@@ -868,16 +923,43 @@ class WebState:
             raise EngineError("No supported browser was found. Install Chrome, Edge, Brave or Firefox.")
         chosen = next((browser for browser in browsers if browser.name == settings.browser), browsers[0])
         profile = app_data_dir() / ("browser-" + chosen.name.lower().replace(" ", "-"))
-        launch_browser(chosen, connection.proxy_url, settings.target_url, profile)
-        self.log("Opened %s with the active local tunnel." % chosen.name)
+        with self.lock:
+            self._prune_current()
+            if (
+                self._shutdown_requested
+                or self.current is not connection
+                or not getattr(connection, "is_alive", True)
+            ):
+                raise EngineError("The active connection changed; connect again before opening a browser.")
+            if self._system_proxy_token is None:
+                try:
+                    self._system_proxy_token = self.system_proxy.activate(connection.proxy_url)
+                except Exception as exc:
+                    if isinstance(exc, EngineError):
+                        raise
+                    raise EngineError("Could not configure system proxy: %s" % exc) from exc
+            launch_browser(chosen, connection.proxy_url, settings.target_url, profile)
+            self.log("Opened %s with the active system proxy." % chosen.name)
 
     def disconnect(self) -> None:
         with self.lock:
-            if self.current is not None:
-                self._remember_traffic(self.current)
-                self.current.close()
-                self.current = None
-            self.log("Tunnel stopped; system proxy settings were not changed.")
+            # Invalidate any connect worker which has not activated its tunnel
+            # yet.  It will close that connection instead of resurrecting it.
+            self._connection_generation += 1
+            current = self.current
+            token = self._system_proxy_token
+            self.current = None
+            try:
+                if current is not None:
+                    self._remember_traffic(current)
+                    current.close()
+            finally:
+                restored = self._restore_system_proxy(token)
+            self.log(
+                "Tunnel stopped; system proxy settings restored."
+                if restored
+                else "Tunnel stopped; system proxy restoration will be retried."
+            )
 
     def clear_logs(self) -> None:
         with self.lock:
@@ -897,8 +979,20 @@ class WebState:
             raise EngineError("The legacy version is a Windows BAT file: %s" % legacy)
 
     def close(self) -> None:
+        with self.lock:
+            self._shutdown_requested = True
+            self.browser_session_active = False
         self.stop_lifecycle()
-        self.disconnect()
+        try:
+            self.disconnect()
+        except Exception as exc:
+            self.log("Could not disconnect cleanly: %s" % exc)
+        try:
+            # This is a second restoration attempt after a transient backend
+            # failure; disconnect() deliberately keeps the token for retry.
+            self.system_proxy.close()
+        except Exception as exc:
+            self.log("Could not restore system proxy during shutdown: %s" % exc)
 
 
 class WebRequestHandler(BaseHTTPRequestHandler):
@@ -1075,11 +1169,13 @@ class WebApplication:
         browser_lifecycle: bool = False,
         session_timeout: float = BROWSER_SESSION_TIMEOUT,
         close_grace: float = BROWSER_CLOSE_GRACE,
+        system_proxy: Optional[SystemProxyManager] = None,
     ):
         self.state = WebState(
             base_dir=base_dir,
             session_timeout=session_timeout,
             close_grace=close_grace,
+            system_proxy=system_proxy,
         )
         self.httpd = ThreadingHTTPServer((host, port), WebRequestHandler)
         self.httpd.daemon_threads = True
@@ -1131,11 +1227,13 @@ class WebApplication:
                 self._server_closed = True
 
     def close(self) -> None:
-        self.state.close()
-        self.request_stop()
-        thread = self._stop_thread
-        if thread is not None and thread is not threading.current_thread():
-            thread.join(timeout=5)
+        try:
+            self.state.close()
+        finally:
+            self.request_stop()
+            thread = self._stop_thread
+            if thread is not None and thread is not threading.current_thread():
+                thread.join(timeout=5)
 
 
 def main(argv: Optional[List[str]] = None) -> int:

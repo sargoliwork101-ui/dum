@@ -1,4 +1,5 @@
 import base64
+import http.client
 import json
 import select
 import socket
@@ -11,7 +12,7 @@ from unittest import mock
 from pathlib import Path
 from urllib.parse import quote
 
-from arena_proxy.engine import ClassicTunnel, XrayManager, request_through_proxy, test_server
+from arena_proxy.engine import ClassicTunnel, HttpProxyBridge, XrayManager, request_through_proxy, test_server
 from arena_proxy.models import Server, Settings
 from arena_proxy.share_links import (
     ShareLinkError,
@@ -286,6 +287,24 @@ class TunnelTests(unittest.TestCase):
                         ":%d" % target.server_address[1]
                     )
                 )
+                with HttpProxyBridge(tunnel.port) as bridge:
+                    connected = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=5)
+                    connected.set_tunnel("127.0.0.1", target.server_address[1])
+                    connected.request("GET", "/generate_204")
+                    response = connected.getresponse()
+                    self.assertEqual(response.status, 204)
+                    response.read()
+                    connected.close()
+
+                    plain = http.client.HTTPConnection("127.0.0.1", bridge.port, timeout=5)
+                    plain.request(
+                        "GET",
+                        "http://127.0.0.1:%d/generate_204" % target.server_address[1],
+                    )
+                    response = plain.getresponse()
+                    self.assertEqual(response.status, 204)
+                    response.read()
+                    plain.close()
             self.assertEqual(status, 204)
         finally:
             proxy.shutdown()

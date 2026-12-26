@@ -40,6 +40,7 @@ from .engine import (
 )
 from .models import Server, Settings, TestResult
 from .store import ServerStore, app_data_dir
+from .system_proxy import SystemProxyManager
 
 
 BG = "#0B1020"
@@ -69,7 +70,7 @@ def _base_dir() -> Path:
 
 
 class ArenaProxyApp:
-    def __init__(self, root: "tk.Tk"):
+    def __init__(self, root: "tk.Tk", system_proxy: Optional[SystemProxyManager] = None):
         self.root = root
         self.root.title("Arena Proxy  |  Python %s" % __version__)
         self.root.geometry("1280x820")
@@ -79,6 +80,10 @@ class ArenaProxyApp:
         self.settings: Settings = self.store.settings
         self.events: queue.Queue = queue.Queue()
         self.current: Optional[ProxyConnection] = None
+        self.system_proxy = system_proxy if system_proxy is not None else SystemProxyManager()
+        self._system_proxy_token: Optional[int] = None
+        self._connection_generation = 0
+        self._closing = False
         self.current_url = ""
         self.selected_url = ""
         self._open_after_connect = False
@@ -199,7 +204,7 @@ class ArenaProxyApp:
         ttk.Button(sidebar, text="Open legacy version", style="Secondary.TButton", command=self.open_legacy).pack(fill="x", padx=14, pady=4)
         tk.Label(
             sidebar,
-            text="Loopback only\nNo system proxy changes",
+            text="Loopback tunnel\nSystem proxy managed",
             bg=PANEL,
             fg=MUTED,
             font=("Segoe UI", 9),
@@ -269,7 +274,7 @@ class ArenaProxyApp:
 
     # -------------------------------------------------------------- dashboard
     def _build_dashboard(self) -> None:
-        self._section(self.content, "Connection center", "One stable server for the browser. No system-wide proxy changes.")
+        self._section(self.content, "Connection center", "One stable server for the browser. System proxy is restored on disconnect.")
         hero = self._card(self.content, 24)
         tk.Label(hero, text="CURRENT CONNECTION", bg=PANEL, fg=ACCENT, font=("Segoe UI", 9, "bold")).pack(anchor="w")
         self.dashboard_labels["status"] = tk.Label(hero, text="Ready when you are", bg=PANEL, fg=TEXT, font=("Segoe UI", 25, "bold"))
@@ -718,11 +723,24 @@ class ArenaProxyApp:
             except Exception as exc:  # surfaced in the UI, never in a silent thread
                 self.events.put(("error", done, exc, traceback.format_exc()))
             else:
+                if self._closing and isinstance(result, ProxyConnection):
+                    result.close()
                 self.events.put(("done", done, result, None))
 
         threading.Thread(target=run, daemon=True).start()
 
     def _poll_events(self) -> None:
+        if self._closing:
+            # A worker may finish while Tk is being destroyed.  Do not run UI
+            # callbacks after close; close any late tunnel instead.
+            while True:
+                try:
+                    event = self.events.get_nowait()
+                except queue.Empty:
+                    break
+                if event[0] == "done" and isinstance(event[2], ProxyConnection):
+                    event[2].close()
+            return
         try:
             while True:
                 event = self.events.get_nowait()
@@ -816,9 +834,13 @@ class ArenaProxyApp:
 
     # --------------------------------------------------------------- connecting
     def connect_selected(self) -> None:
+        if self._closing:
+            return
         if self.busy:
             self._open_after_connect = False
             return
+        if self.current is not None and not getattr(self.current, "is_alive", True):
+            self.disconnect()
         server = self._selected_server()
         if server is None:
             self.show_page("servers")
@@ -836,13 +858,33 @@ class ArenaProxyApp:
                 return
         self._set_busy(True, "Connecting to %s…" % server.display_address)
         self.append_log("Starting %s (%s)." % (server.name, server.protocol_label))
-        self._run_worker(lambda: connect_server(server, self.settings, self.xray), self._connection_ready)
+        generation = self._connection_generation
+        self._run_worker(
+            lambda: connect_server(server, self.settings, self.xray),
+            lambda result: self._connection_ready(result, generation),
+        )
 
-    def _connection_ready(self, connection: ProxyConnection) -> None:
+    def _connection_ready(self, connection: ProxyConnection, generation: Optional[int] = None) -> None:
+        if self._closing or (generation is not None and generation != self._connection_generation):
+            connection.close()
+            return
         self._set_busy(False)
+        try:
+            proxy_token = self.system_proxy.activate(connection.proxy_url)
+        except Exception as exc:
+            connection.close()
+            if self.current is None:
+                try:
+                    self.system_proxy.close()
+                except Exception as cleanup_exc:
+                    self.append_log("Could not restore system proxy after a failed connection: %s" % cleanup_exc)
+            messagebox.showerror("Arena Proxy", "Could not configure system proxy: %s" % exc, parent=self.root)
+            return
         if self.current is not None and self.current is not connection:
             self.current.close()
         self.current = connection
+        self._system_proxy_token = proxy_token
+        self.append_log("System proxy enabled through the local HTTP bridge.")
         self.current_url = connection.server.url
         self.status_var.set("Connected")
         self.proxy_var.set(connection.proxy_url)
@@ -853,21 +895,61 @@ class ArenaProxyApp:
         if should_open:
             self.open_browser()
 
+    def _restore_system_proxy(self, token: Optional[int]) -> bool:
+        if token is None:
+            try:
+                self.system_proxy.close()
+            except Exception as exc:
+                self.append_log("Could not restore system proxy settings: %s" % exc)
+                return False
+            return True
+        try:
+            self.system_proxy.restore(token)
+        except Exception as exc:
+            self.append_log("Could not restore system proxy settings: %s" % exc)
+            return False
+        if self._system_proxy_token == token:
+            self._system_proxy_token = None
+        return True
+
     def disconnect(self) -> None:
-        if self.current is not None:
-            self.current.close()
-            self.current = None
-            self.current_url = ""
+        self._connection_generation += 1
+        self._open_after_connect = False
+        current = self.current
+        token = self._system_proxy_token
+        self.current = None
+        self.current_url = ""
+        try:
+            if current is not None:
+                current.close()
+        finally:
+            restored = self._restore_system_proxy(token)
         self.status_var.set("Disconnected")
         self.proxy_var.set("No active tunnel")
-        self.append_log("Tunnel stopped; system proxy settings were not changed.")
+        self.append_log(
+            "Tunnel stopped; system proxy settings restored."
+            if restored
+            else "Tunnel stopped; system proxy restoration will be retried."
+        )
         self._refresh_dashboard()
 
     def open_browser(self) -> None:
+        if self._closing:
+            return
         if self.current is None:
             self._open_after_connect = True
             self.connect_selected()
             return
+        if not getattr(self.current, "is_alive", True):
+            self.disconnect()
+            messagebox.showinfo("Arena Proxy", "The active tunnel stopped. Connect again.", parent=self.root)
+            return
+        if self._system_proxy_token is None:
+            try:
+                self._system_proxy_token = self.system_proxy.activate(self.current.proxy_url)
+            except Exception as exc:
+                messagebox.showerror("Arena Proxy", "Could not configure system proxy: %s" % exc, parent=self.root)
+                return
         browsers = find_browsers()
         if not browsers:
             messagebox.showerror("Arena Proxy", "No supported browser was found. Install Chrome, Edge, Brave or Firefox.", parent=self.root)
@@ -876,16 +958,24 @@ class ArenaProxyApp:
         profile = app_data_dir() / ("browser-" + chosen.name.lower().replace(" ", "-"))
         try:
             launch_browser(chosen, self.current.proxy_url, self.settings.target_url, profile)
-            self.append_log("Opened %s with the active local tunnel." % chosen.name)
+            self.append_log("Opened %s with the active system proxy." % chosen.name)
         except EngineError as exc:
             messagebox.showerror("Arena Proxy", str(exc), parent=self.root)
 
     def on_close(self) -> None:
         if self.busy and not messagebox.askyesno("Arena Proxy", "A background task is running. Close anyway?", parent=self.root):
             return
-        if self.current is not None:
-            self.current.close()
-        self.root.destroy()
+        self._closing = True
+        try:
+            self.disconnect()
+        except Exception as exc:
+            self.append_log("Could not disconnect cleanly: %s" % exc)
+        finally:
+            try:
+                self.system_proxy.close()
+            except Exception as exc:
+                self.append_log("Could not restore system proxy during shutdown: %s" % exc)
+            self.root.destroy()
 
 
 def settings_test_url(settings: Settings) -> str:

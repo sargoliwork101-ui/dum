@@ -25,8 +25,9 @@ The interface has three clear steps: choose a server, test it, and connect.
 All interface assets, including the Vazirmatn font, are served locally; the page
 itself does not need a CDN or internet connection. Public-list discovery,
 first-time Xray download, and external test/target pages may need internet
-access. Closing the last browser tab stops the active proxy tunnel
-(and a pending connection) and then shuts down the local application server;
+access. Closing the last browser tab stops the active proxy tunnel (and any
+pending connection), restores the previous system proxy settings, and then
+shuts down the local application server;
 there is no separate shutdown click. Closing one tab while another Arena Proxy
 tab remains open leaves the app running for that tab. A short reload grace
 period lets a replacement page take over without losing the tunnel.
@@ -77,8 +78,11 @@ the HTTP server alive after the last page closes.
 - Xray `26.11.9` configuration validation before launch and SHA-256 verified
   Windows downloads on first use. A manually installed Xray path can be set in
   Settings.
-- Chromium and Firefox browser launch through a separate profile; no system
-  proxy changes.
+- Active connections manage the per-user system proxy through a loopback HTTP
+  bridge. Chromium and Firefox open a clean system-proxy profile with extensions
+  disabled; disconnecting or closing the app restores the previous settings.
+  Connectivity tests do not change the system proxy. Windows and GNOME Linux
+  backends are supported; unsupported systems report an explicit error.
 - Compatible saved-list files: `Arena-Saved-Proxies.txt` and personal links in
   `Arena-My-Configs.txt` next to the program.
 
