@@ -24,13 +24,13 @@ from .net import EngineError, free_port
 from .runtime import RuntimeClosed, current_runtime
 
 
-XRAY_VERSION = "26.11.9"
+XRAY_VERSION = "26.12.22"
 XRAY_ASSETS: Dict[str, str] = {
-    "windows-64": "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d",
-    "windows-32": "a5b6d456688612b678d2d528626d192972c96e645ae4e1e7fbb2566421f60bce",
-    "windows-arm64-v8a": "9fdd48ff890e54ffdc37f92df9037c940fe4d4f914755b70cc644b97e9678a83",
-    "win7-64": "df87ef380c58d3e2286b4e49834f4b6a4819a8155ebf9124b4610b0d8148af7e",
-    "win7-32": "48a8b160a0f45d21bd56aa81d74c2420758fa72abac75b4b6faf45767c5ef48f",
+    "windows-64": "911102b2e68f91e38c44a54081657c25c586a1f4119a809b68e24c2e382a369d",
+    "windows-32": "032816b84bd5405bbab7035c40ad21f2e8668b83faf0d1a7adc35e5482c22adc",
+    "windows-arm64-v8a": "7617ed02a0cbe8c1257d042b3adc0ce480df148fbd60dce72259341e606811db",
+    "win7-64": "9a27beb0bed3513a8384b2cf9377a9260d957a64e4c9ea2212bef07839db2cc8",
+    "win7-32": "5c17b33cebec665acf2615c3a4084b2899a67b2e0aa25156ab746c5f709f47f7",
 }
 
 
