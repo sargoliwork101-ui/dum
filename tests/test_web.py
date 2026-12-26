@@ -54,14 +54,19 @@ class WebApiTests(unittest.TestCase):
         self.assertIn('id="data-folder-button"', body.decode("utf-8"))
         self.assertIn('id="job-progress"', body.decode("utf-8"))
         self.assertIn('role="progressbar"', body.decode("utf-8"))
+        self.assertIn('data-mode="simple"', body.decode("utf-8"))
+        self.assertIn('data-mode="advanced"', body.decode("utf-8"))
+        self.assertIn('data-ui-mode="simple"', body.decode("utf-8"))
         status, state = self.json_request("/api/state")
         self.assertEqual(status, 200)
         self.assertEqual(state["servers"], [])
         self.assertIsNone(state["current"])
+        self.assertEqual(state["settings"]["ui_mode"], "simple")
         status, script = self.request("/static/app.js")
         self.assertEqual(status, 200)
         self.assertIn("connectSelected", script.decode("utf-8"))
         self.assertIn("renderJobProgress", script.decode("utf-8"))
+        self.assertIn("changeUiMode", script.decode("utf-8"))
         status, css = self.request("/static/styles.css")
         self.assertEqual(status, 200)
         self.assertIn("Vazirmatn", css.decode("utf-8"))
@@ -92,6 +97,23 @@ class WebApiTests(unittest.TestCase):
         status, result = self.json_request("/api/servers/remove", "POST", {"id": server["id"]})
         self.assertEqual(status, 200)
         self.assertEqual(result["state"]["servers"], [])
+
+    def test_ui_mode_is_persisted_and_validated(self):
+        status, result = self.json_request("/api/settings", "POST", {"ui_mode": "advanced"})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["state"]["settings"]["ui_mode"], "advanced")
+        saved = json.loads(self.app.state.store.settings_path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["ui_mode"], "advanced")
+
+        status, result = self.json_request("/api/settings", "POST", {"ui_mode": "unknown"})
+        self.assertEqual(status, 400)
+        self.assertIn("error", result)
+        _status, state = self.json_request("/api/state")
+        self.assertEqual(state["settings"]["ui_mode"], "advanced")
+
+        status, result = self.json_request("/api/settings", "POST", {"ui_mode": "simple"})
+        self.assertEqual(status, 200)
+        self.assertEqual(result["state"]["settings"]["ui_mode"], "simple")
 
     def test_background_test_updates_job_and_server(self):
         status, result = self.json_request(

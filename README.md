@@ -43,6 +43,10 @@ the HTTP server alive after the last page closes.
 
 - Dark, responsive Persian (RTL) interface with large buttons, server
   search/filter, connection status, dashboard metrics, settings and an activity log.
+  The header switch offers **ساده** (connection, server selection, adding links and
+  individual tests) and **پیشرفته** (all tools, including automatic discovery,
+  URL import, advanced settings and activity logs). The choice is saved in
+  `settings.json` and defaults to simple mode.
 - Vazirmatn 33.0.3 Regular/Medium/SemiBold/Bold WOFF2 files are bundled in
   `arena_proxy/static/fonts` with their OFL license and authors notice.
 - In the web interface, automatic background discovery restores the fresh-list

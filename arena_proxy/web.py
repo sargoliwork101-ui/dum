@@ -569,6 +569,12 @@ class WebState:
 
     def update_settings(self, data: Dict[str, Any]) -> None:
         allowed = set(Settings().__dataclass_fields__)
+        if "ui_mode" in data:
+            mode = str(data.get("ui_mode") or "").strip().lower()
+            if mode not in {"simple", "advanced"}:
+                raise ValueError("UI mode must be 'simple' or 'advanced'.")
+            data = dict(data)
+            data["ui_mode"] = mode
         with self.lock:
             for key, value in data.items():
                 if key in allowed:

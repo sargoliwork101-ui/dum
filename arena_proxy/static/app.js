@@ -12,6 +12,7 @@
   let loading = false;
   let reloadRequested = false;
   let settingsDirty = false;
+  let modeSaving = false;
   let toastTimer = null;
   let firstSnapshot = true;
   const seenJobs = new Set();
@@ -167,7 +168,7 @@
     const status = ['working', 'failed', 'unchecked'].includes(server.status) ? server.status : 'unchecked';
     const classes = ['server-row', status, server.id === selectedId ? 'selected' : ''].join(' ');
     const ping = server.ping == null ? '—' : `${fa(server.ping)} ms`;
-    const remove = compact ? '' : `<button type="button" class="button danger" data-action="remove" data-id="${esc(server.id)}" title="حذف">حذف</button>`;
+    const remove = compact ? '' : `<button type="button" class="button danger advanced-only" data-action="remove" data-id="${esc(server.id)}" title="حذف">حذف</button>`;
     const active = state.current && state.current.id === server.id ? '<span class="badge working">متصل</span>' : '';
     return `<article class="${classes}" data-server-id="${esc(server.id)}">
       <div class="server-main"><span class="server-name">${esc(server.name)}</span><span class="server-address ltr">${esc(server.address)}</span></div>
@@ -206,6 +207,49 @@
   function setValue(id, value) {
     const element = $(id);
     if (element && element.value !== String(value ?? '')) element.value = value ?? '';
+  }
+
+  function selectedUiMode() {
+    return state.settings && state.settings.ui_mode === 'advanced' ? 'advanced' : 'simple';
+  }
+
+  function renderModeSwitch() {
+    const mode = selectedUiMode();
+    document.body.dataset.uiMode = mode;
+    document.querySelectorAll('[data-mode]').forEach((button) => {
+      const active = button.dataset.mode === mode;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', String(active));
+      button.disabled = modeSaving;
+    });
+  }
+
+  function applyUiMode() {
+    renderModeSwitch();
+    if (selectedUiMode() === 'simple') {
+      if (currentView === 'settings' || currentView === 'logs') switchView('home');
+      const importDialog = $('import-dialog');
+      if (importDialog && importDialog.open) importDialog.close();
+    }
+  }
+
+  async function changeUiMode(mode) {
+    if (modeSaving || !['simple', 'advanced'].includes(mode) || mode === selectedUiMode()) return;
+    modeSaving = true;
+    renderModeSwitch();
+    try {
+      const data = await api('/api/settings', {
+        method: 'POST', body: JSON.stringify({ ui_mode: mode }),
+      });
+      Object.assign(state, data.state);
+      render();
+      toast(mode === 'simple' ? 'حالت ساده فعال شد.' : 'حالت پیشرفته فعال شد.', 'success');
+    } catch (error) {
+      toast(error.message, 'error');
+    } finally {
+      modeSaving = false;
+      renderModeSwitch();
+    }
   }
 
   function renderSettings() {
@@ -269,6 +313,7 @@
   }
 
   function render() {
+    applyUiMode();
     const running = state.jobs.filter((job) => job.status === 'running');
     const discovering = running.some((job) => job.kind === 'discover');
     // Discovery is a background refresh; it must not lock the connection UI.
@@ -364,6 +409,7 @@
   }
 
   function switchView(view) {
+    if (selectedUiMode() === 'simple' && ['settings', 'logs'].includes(view)) view = 'home';
     currentView = view;
     document.querySelectorAll('.view').forEach((element) => { element.hidden = element.id !== `view-${view}`; });
     document.querySelectorAll('[data-view]').forEach((button) => {
@@ -429,11 +475,18 @@
     setTimeout(() => $('links-input').focus(), 50);
   }
   function openImportDialog() {
+    if (selectedUiMode() === 'simple') {
+      toast('ایمپورت از URL در حالت پیشرفته در دسترس است.', 'error');
+      return;
+    }
     if (!$('import-dialog').open) $('import-dialog').showModal();
     setTimeout(() => $('import-url').focus(), 50);
   }
 
   function bindEvents() {
+    document.querySelectorAll('[data-mode]').forEach((button) => {
+      button.addEventListener('click', () => changeUiMode(button.dataset.mode));
+    });
     document.addEventListener('click', async (event) => {
       const viewButton = event.target.closest('[data-view]');
       if (viewButton) { switchView(viewButton.dataset.view); return; }

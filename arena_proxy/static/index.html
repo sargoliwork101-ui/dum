@@ -7,7 +7,7 @@
   <title>آرنا پروکسی | اتصال ساده</title>
   <link rel="stylesheet" href="/static/styles.css">
 </head>
-<body>
+<body data-ui-mode="simple">
   <header class="topbar">
     <a class="brand" href="/" aria-label="آرنا پروکسی">
       <span class="brand-mark" aria-hidden="true">
@@ -15,11 +15,15 @@
       </span>
       <span class="brand-copy"><strong>آرنا پروکسی</strong><small>مدیریت ساده اتصال</small></span>
     </a>
+    <div class="mode-switch" role="group" aria-label="حالت نمایش رابط کاربری">
+      <button type="button" class="mode-button active" data-mode="simple" aria-pressed="true">ساده</button>
+      <button type="button" class="mode-button" data-mode="advanced" aria-pressed="false">پیشرفته</button>
+    </div>
     <nav class="topnav" aria-label="بخش‌های برنامه">
       <button type="button" class="nav-button active" data-view="home">اتصال</button>
       <button type="button" class="nav-button" data-view="servers">سرورها <span id="nav-count" class="nav-count">۰</span></button>
-      <button type="button" class="nav-button" data-view="settings">تنظیمات</button>
-      <button type="button" class="nav-button" data-view="logs">گزارش</button>
+      <button type="button" class="nav-button advanced-only" data-view="settings">تنظیمات</button>
+      <button type="button" class="nav-button advanced-only" data-view="logs">گزارش</button>
     </nav>
     <div id="header-status" class="status-pill" aria-live="polite"><span class="status-dot"></span><span id="header-status-text">در حال بارگذاری</span></div>
   </header>
@@ -65,10 +69,10 @@
             <div><h3 id="active-title">هنوز متصل نیستید</h3><p id="active-server">یک سرور انتخاب کنید تا شروع کنیم.</p></div>
           </div>
           <dl class="details">
-            <div><dt>آدرس محلی</dt><dd id="active-proxy" class="ltr">—</dd></div>
+            <div class="advanced-only"><dt>آدرس محلی</dt><dd id="active-proxy" class="ltr">—</dd></div>
             <div><dt>سرورهای سالم</dt><dd id="working-count">۰</dd></div>
             <div><dt>آخرین پینگ</dt><dd id="last-ping">—</dd></div>
-            <div><dt>موتور Xray</dt><dd id="engine-status">درخواست هنگام نیاز</dd></div>
+            <div class="advanced-only"><dt>موتور Xray</dt><dd id="engine-status">درخواست هنگام نیاز</dd></div>
           </dl>
           <div class="active-actions"><button type="button" id="open-browser-button" class="button secondary" disabled>باز کردن مرورگر</button><button type="button" id="disconnect-button" class="button danger" disabled>قطع اتصال</button></div>
         </aside>
@@ -76,8 +80,8 @@
 
       <div class="actions home-quick-actions" aria-label="اقدام‌های سریع">
         <button type="button" class="button primary" data-action="add">＋ افزودن لینک</button>
-        <button type="button" class="button secondary" data-action="import">ایمپورت از URL</button>
-        <button type="button" class="button secondary" data-action="discover">جستجوی خودکار سرورها</button>
+        <button type="button" class="button secondary advanced-only" data-action="import">ایمپورت از URL</button>
+        <button type="button" class="button secondary advanced-only" data-action="discover">جستجوی خودکار سرورها</button>
         <button type="button" class="button secondary" data-view="servers">مشاهدهٔ همهٔ سرورها</button>
       </div>
 
@@ -92,11 +96,11 @@
 
     <section id="view-servers" class="view" hidden>
       <div class="page-heading">
-        <div><span class="eyebrow">کتابخانه سرورها</span><h1>سرورهای شما</h1><p>لینک‌ها را اضافه کنید، یا جستجوی خودکار را اجرا کنید؛ فقط موارد سازگار اضافه می‌شوند. برای سنجش اتصال، «تست همه» را بزنید.</p></div>
-        <div class="actions"><button type="button" id="discover-button" class="button primary">جستجوی خودکار سرورها</button><button type="button" id="add-button" class="button secondary">＋ افزودن سرور</button><button type="button" id="import-button" class="button secondary">ایمپورت از URL</button></div>
+        <div><span class="eyebrow">کتابخانه سرورها</span><h1>سرورهای شما</h1><p>لینک‌ها را اضافه کنید و برای سنجش اتصال، هر سرور را تست کنید.</p></div>
+        <div class="actions"><button type="button" id="discover-button" class="button primary advanced-only">جستجوی خودکار سرورها</button><button type="button" id="add-button" class="button secondary">＋ افزودن سرور</button><button type="button" id="import-button" class="button secondary advanced-only">ایمپورت از URL</button></div>
       </div>
       <div class="card list-card">
-        <div class="toolbar">
+        <div class="toolbar advanced-only">
           <input id="search-input" class="input search-input" type="search" placeholder="جستجوی سرور یا آدرس…" aria-label="جستجوی سرور">
           <select id="status-filter" class="input" aria-label="فیلتر وضعیت"><option value="all">همه وضعیت‌ها</option><option value="working">سالم</option><option value="failed">ناموفق</option><option value="unchecked">تست نشده</option></select>
           <button type="button" id="test-all" class="button secondary">تست همه</button>
@@ -106,7 +110,7 @@
       </div>
     </section>
 
-    <section id="view-settings" class="view" hidden>
+    <section id="view-settings" class="view advanced-only" hidden>
       <div class="page-heading"><div><span class="eyebrow">شخصی‌سازی</span><h1>تنظیمات</h1><p>آدرس تست، مرورگر و رفتار جستجو را مشخص کنید.</p></div></div>
       <form id="settings-form" class="card form-card">
         <div class="form-grid">
@@ -129,7 +133,7 @@
       <div class="card notice-card"><strong>یادآوری امنیتی</strong><p>پروکسی‌های عمومی خصوصی نیستند. فقط برای سایت موردنظر استفاده کنید و اطلاعات بانکی یا رمزهای مهم را از طریق آن‌ها وارد نکنید.</p></div>
     </section>
 
-    <section id="view-logs" class="view" hidden>
+    <section id="view-logs" class="view advanced-only" hidden>
       <div class="page-heading"><div><span class="eyebrow">شفافیت کار برنامه</span><h1>گزارش فعالیت</h1><p>خطاهای پارس کردن لینک و وضعیت موتور اتصال اینجا ثبت می‌شود.</p></div><div class="actions"><button type="button" id="save-log" class="button secondary">ذخیرهٔ گزارش</button><button type="button" id="clear-log" class="button secondary">پاک کردن گزارش</button></div></div>
       <div class="card log-card"><pre id="log-output" dir="ltr"></pre></div>
     </section>

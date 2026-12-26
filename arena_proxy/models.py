@@ -93,12 +93,19 @@ class Settings:
     auto_discover: bool = True
     scan_v2ray: bool = True
     scan_classic: bool = True
+    # The web interface has two deliberately different levels of detail.
+    # Keep this at the end so positional construction of older Settings
+    # objects remains compatible.
+    ui_mode: str = "simple"
 
     def normalized(self) -> "Settings":
         self.target_url = str(self.target_url or "https://arena.ai/").strip() or "https://arena.ai/"
         self.test_url = str(self.test_url or "https://www.gstatic.com/generate_204").strip() or "https://www.gstatic.com/generate_204"
         self.browser = str(self.browser or "auto")
         self.xray_path = str(self.xray_path or "")
+        self.ui_mode = str(self.ui_mode or "simple").strip().lower()
+        if self.ui_mode not in {"simple", "advanced"}:
+            self.ui_mode = "simple"
         try:
             self.timeout = max(3, min(60, int(self.timeout)))
         except (TypeError, ValueError):
