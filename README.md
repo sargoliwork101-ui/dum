@@ -59,6 +59,11 @@ the HTTP server alive after the last page closes.
 - Background tests and Xray jobs with a global progress panel: discovery and
   test-all show real percentages/counts, while connect, import and single tests
   show an animated working state. Errors still produce a visible notification.
+- The **ترافیک** page shows live uplink/downlink byte counters and rates.
+  Classic tunnels record recent destination metadata per connection; Xray
+  exposes cumulative inbound counters through its loopback-only `/debug/vars`
+  metrics listener. Only destinations, timestamps, states and byte counts are
+  retained—packet payloads, HTTP bodies, cookies and credentials are not logged.
 - Save/download the activity log, open the saved-data folder, and validate an
   Xray executable path from Settings. The browser file picker is used for text
   lists; executable paths are entered manually because browsers cannot read an

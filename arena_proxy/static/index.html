@@ -22,6 +22,7 @@
     <nav class="topnav" aria-label="بخش‌های برنامه">
       <button type="button" class="nav-button active" data-view="home">اتصال</button>
       <button type="button" class="nav-button" data-view="servers">سرورها <span id="nav-count" class="nav-count">۰</span></button>
+      <button type="button" class="nav-button" data-view="traffic">ترافیک</button>
       <button type="button" class="nav-button advanced-only" data-view="settings">تنظیمات</button>
       <button type="button" class="nav-button advanced-only" data-view="logs">گزارش</button>
     </nav>
@@ -108,6 +109,25 @@
         </div>
         <div id="full-list" class="server-list"></div>
       </div>
+    </section>
+
+    <section id="view-traffic" class="view" hidden>
+      <div class="page-heading">
+        <div><span class="eyebrow">مانیتور محلی</span><h1>ترافیک پروکسی</h1><p>حجم داده و مقصد اتصال‌هایی که از تونل محلی عبور می‌کنند.</p></div>
+        <div class="actions"><button type="button" id="traffic-refresh" class="button secondary">به‌روزرسانی</button></div>
+      </div>
+      <div class="traffic-summary" aria-label="خلاصه ترافیک">
+        <div class="card traffic-metric"><span>دریافتی</span><strong id="traffic-downlink">۰ B</strong><small id="traffic-downlink-rate">۰ B/s</small></div>
+        <div class="card traffic-metric"><span>ارسالی</span><strong id="traffic-uplink">۰ B</strong><small id="traffic-uplink-rate">۰ B/s</small></div>
+        <div class="card traffic-metric"><span>جمع کل</span><strong id="traffic-total">۰ B</strong><small id="traffic-connections">۰ اتصال</small></div>
+        <div class="card traffic-metric"><span>اتصالات فعال</span><strong id="traffic-active">۰</strong><small id="traffic-context">اتصالی فعال نیست</small></div>
+      </div>
+      <div class="card traffic-card">
+        <div class="card-heading"><div><h2>اتصالات و مقصدها</h2><p>آخرین رویدادها؛ برای Xray آمار تجمعی inbound نمایش داده می‌شود.</p></div><span id="traffic-status" class="badge neutral">غیرفعال</span></div>
+        <div id="traffic-events" class="traffic-events"></div>
+      </div>
+      <p class="field-hint traffic-note">فقط مقصد، زمان، وضعیت و حجم داده ثبت می‌شود؛ محتوای بسته‌ها ذخیره نمی‌شود.</p>
+      <p id="traffic-note" class="field-hint traffic-note" hidden></p>
     </section>
 
     <section id="view-settings" class="view advanced-only" hidden>

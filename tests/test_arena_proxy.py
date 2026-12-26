@@ -187,6 +187,15 @@ class StoreTests(unittest.TestCase):
         self.assertEqual(config["inbounds"][0]["port"], 23456)
         self.assertEqual(config["outbounds"][0]["tag"], "out0")
         self.assertEqual(config["routing"]["rules"][0]["outboundTag"], "out0")
+        self.assertNotIn("metrics", config)
+
+    def test_xray_metrics_config_is_loopback_and_enabled(self):
+        server = parse_share_link("trojan://secret@example.com:443?security=tls&sni=example.com")
+        config = XrayManager.config_for(server, 23456, metrics_port=23457)
+        self.assertEqual(config["metrics"], {"listen": "127.0.0.1:23457"})
+        self.assertEqual(config["stats"], {})
+        self.assertTrue(config["policy"]["system"]["statsInboundUplink"])
+        self.assertTrue(config["policy"]["system"]["statsInboundDownlink"])
 
 
 class _TargetHandler(BaseHTTPRequestHandler):
@@ -250,6 +259,15 @@ class TunnelTests(unittest.TestCase):
                     tunnel.port,
                     "http://127.0.0.1:%d/generate_204" % target.server_address[1],
                     timeout=5,
+                )
+                traffic = tunnel.traffic.snapshot(active=True)
+                self.assertGreater(traffic["uplink"], 0)
+                self.assertGreater(traffic["downlink"], 0)
+                self.assertEqual(len(traffic["events"]), 1)
+                self.assertTrue(
+                    traffic["events"][0]["destination"].endswith(
+                        ":%d" % target.server_address[1]
+                    )
                 )
             self.assertEqual(status, 204)
         finally:

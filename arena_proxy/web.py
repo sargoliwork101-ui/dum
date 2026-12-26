@@ -36,6 +36,7 @@ from .engine import (
 )
 from .models import Server, Settings, TestResult
 from .store import ServerStore, app_data_dir
+from .traffic import TrafficMonitor, read_xray_metrics
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -127,6 +128,7 @@ class WebState:
         self._browser_cache_lock = threading.Lock()
         self._browser_names_cache: List[str] = []
         self._browser_names_cache_at = 0.0
+        self._last_traffic: Optional[Dict[str, Any]] = None
         xray_dir = self.base_dir / "xray" if base_dir is not None else app_data_dir() / "xray"
         self.xray = XrayManager(xray_dir, self.settings, self.log)
         self.log("Arena Proxy Python is ready.")
@@ -142,10 +144,52 @@ class WebState:
                 return server
         return None
 
+    @staticmethod
+    def _traffic_monitor(connection: Optional[ProxyConnection]) -> Optional[TrafficMonitor]:
+        if connection is None:
+            return None
+        monitor = getattr(connection, "traffic", None)
+        return monitor if isinstance(monitor, TrafficMonitor) else None
+
+    def _remember_traffic(self, connection: ProxyConnection) -> None:
+        """Keep the final counters when a tunnel is closed or replaced."""
+        monitor = self._traffic_monitor(connection)
+        if monitor is not None:
+            monitor.close()
+            self._last_traffic = monitor.snapshot(active=False)
+
+    def _traffic_snapshot(self, connection: Optional[ProxyConnection]) -> Dict[str, Any]:
+        monitor = self._traffic_monitor(connection)
+        if monitor is None:
+            with self.lock:
+                previous = self._last_traffic
+            if previous is None:
+                return TrafficMonitor.empty_snapshot()
+            result = dict(previous)
+            result.update({"active": False, "uplink_rate": 0, "downlink_rate": 0, "active_connections": 0})
+            return result
+
+        alive = bool(getattr(connection, "is_alive", False))
+        if not alive:
+            monitor.close()
+        metrics = None
+        xray = getattr(connection, "xray", None)
+        metrics_port = getattr(xray, "metrics_port", None) if xray is not None else None
+        if isinstance(metrics_port, int) and not isinstance(metrics_port, bool):
+            # This is a loopback-only read with a short timeout.  Keep it out
+            # of the state lock so a slow metrics endpoint cannot block jobs.
+            metrics = read_xray_metrics(metrics_port)
+        result = monitor.snapshot(active=alive, xray_metrics=metrics)
+        with self.lock:
+            if self.current is connection:
+                self._last_traffic = result
+        return result
+
     def _prune_current(self) -> None:
         """Do not leave a dead Xray/classic tunnel looking connected."""
         current = self.current
         if current is not None and not getattr(current, "is_alive", True):
+            self._remember_traffic(current)
             self.current = None
             current.close()
             self.log("The active tunnel stopped; connection state was cleared.")
@@ -434,18 +478,19 @@ class WebState:
         browser_names = self._browser_names()
         with self.lock:
             self._prune_current()
+            connection = self.current
             servers = [_server_dict(server) for server in self.store.all()]
             current = None
-            if self.current is not None:
+            if connection is not None:
                 current = {
-                    "id": self.current.server.id,
-                    "name": self.current.server.name,
-                    "proxy_url": self.current.proxy_url,
+                    "id": connection.server.id,
+                    "name": connection.server.name,
+                    "proxy_url": connection.proxy_url,
                 }
             jobs = [dict(job) for job in self.jobs.values()]
             working_pings = [server["ping"] for server in servers if server["ping"] is not None]
             engine_ready = bool(self.xray._exe and self.xray._exe.is_file())
-            return {
+            result: Dict[str, Any] = {
                 "servers": servers,
                 "current": current,
                 "settings": dict(self.settings.__dict__),
@@ -458,7 +503,12 @@ class WebState:
                     "working": len(working_pings),
                     "last_ping": min(working_pings) if working_pings else None,
                 },
+                "traffic": {},
             }
+        # Metrics and browser discovery are observational network/filesystem
+        # operations; neither should hold the state lock while waiting.
+        result["traffic"] = self._traffic_snapshot(connection)
+        return result
 
     def add_text(self, text: str, own: bool = False) -> Dict[str, Any]:
         with self.lock:
@@ -585,6 +635,7 @@ class WebState:
             if server is None:
                 raise ValueError("Server not found.")
             if self.current is not None and self.current.server.url == server.url:
+                self._remember_traffic(self.current)
                 self.current.close()
                 self.current = None
             self.store.remove(server.url)
@@ -696,6 +747,7 @@ class WebState:
                     connection.close()
                     raise EngineError("The browser page was closed before the connection finished.")
                 if self.current is not None and self.current is not connection:
+                    self._remember_traffic(self.current)
                     self.current.close()
                 self.current = connection
                 self.log("Connected: %s at %s" % (server.name, connection.proxy_url))
@@ -739,6 +791,7 @@ class WebState:
     def disconnect(self) -> None:
         with self.lock:
             if self.current is not None:
+                self._remember_traffic(self.current)
                 self.current.close()
                 self.current = None
             self.log("Tunnel stopped; system proxy settings were not changed.")

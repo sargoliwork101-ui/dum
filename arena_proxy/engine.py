@@ -28,6 +28,8 @@ from urllib.parse import unquote, urlsplit
 from urllib.request import Request, urlopen
 
 from .models import Server, Settings, TestResult
+from .traffic import TrafficMonitor
+
 XRAY_VERSION = "26.11.9"
 XRAY_ASSETS: Dict[str, str] = {
     "windows-64": "1262522266337b824f07beb8e1375786b437683b3890105469088f8e17e0a69d",
@@ -103,7 +105,11 @@ def _read_socks_reply(sock: socket.socket) -> None:
     _recv_exact(sock, 2)
 
 
-def _relay(client: socket.socket, upstream: socket.socket) -> None:
+def _relay(
+    client: socket.socket,
+    upstream: socket.socket,
+    on_bytes: Optional[Callable[[int, int], None]] = None,
+) -> None:
     client.settimeout(1)
     upstream.settimeout(1)
     while True:
@@ -119,12 +125,25 @@ def _relay(client: socket.socket, upstream: socket.socket) -> None:
             if not data:
                 return
             destination.sendall(data)
+            if on_bytes is not None:
+                # Count only bytes successfully written to the destination.
+                # Monitoring must never be allowed to break the relay.
+                try:
+                    if source is client:
+                        on_bytes(len(data), 0)
+                    else:
+                        on_bytes(0, len(data))
+                except Exception:
+                    pass
 
 
 class _ClassicHandler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
         client = self.request
         upstream: Optional[socket.socket] = None
+        monitor = getattr(self.server, "traffic_monitor", None)
+        event_id: Optional[str] = None
+        event_status = "error"
         try:
             client.settimeout(15)
             version, count = _recv_exact(client, 2)
@@ -140,15 +159,39 @@ class _ClassicHandler(socketserver.BaseRequestHandler):
                 return
             host = _read_socks_address(client, atyp)
             port = struct.unpack("!H", _recv_exact(client, 2))[0]
+            if monitor is not None:
+                authority = host if ":" not in host else "[" + host + "]"
+                try:
+                    event_id = monitor.begin("%s:%d" % (authority, port))
+                except Exception:
+                    event_id = None
             upstream = self.server.connect_upstream(host, port)  # type: ignore[attr-defined]
+            if event_id is not None:
+                try:
+                    monitor.connected(event_id)
+                except Exception:
+                    pass
             client.sendall(b"\x05\x00\x00\x01\x00\x00\x00\x00\x00\x00")
-            _relay(client, upstream)
+            if event_id is None:
+                _relay(client, upstream)
+            else:
+                _relay(
+                    client,
+                    upstream,
+                    lambda up, down: monitor.add_bytes(event_id, up, down),  # type: ignore[union-attr]
+                )
+            event_status = "done"
         except (EngineError, OSError, ValueError):
             try:
                 client.sendall(b"\x05\x05\x00\x01\x00\x00\x00\x00\x00\x00")
             except OSError:
                 pass
         finally:
+            if event_id is not None and monitor is not None:
+                try:
+                    monitor.finish(event_id, event_status)
+                except Exception:
+                    pass
             if upstream is not None:
                 try:
                     upstream.close()
@@ -164,8 +207,9 @@ class _ClassicServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, address: Tuple[str, int], server: Server):
+    def __init__(self, address: Tuple[str, int], server: Server, traffic: Optional[TrafficMonitor] = None):
         self.proxy_server = server
+        self.traffic_monitor = traffic or TrafficMonitor(server.name, "classic")
         super().__init__(address, _ClassicHandler)
 
     def connect_upstream(self, host: str, port: int) -> socket.socket:
@@ -230,14 +274,15 @@ class _ClassicServer(socketserver.ThreadingTCPServer):
 class ClassicTunnel:
     """A loopback SOCKS5 listener which forwards through one classic proxy."""
 
-    def __init__(self, server: Server):
+    def __init__(self, server: Server, traffic: Optional[TrafficMonitor] = None):
         self.server = server
+        self.traffic = traffic or TrafficMonitor(server.name, "classic")
         self._httpd: Optional[_ClassicServer] = None
         self._thread: Optional[threading.Thread] = None
         self.port = 0
 
     def __enter__(self) -> "ClassicTunnel":
-        self._httpd = _ClassicServer(("127.0.0.1", 0), self.server)
+        self._httpd = _ClassicServer(("127.0.0.1", 0), self.server, self.traffic)
         self.port = int(self._httpd.server_address[1])
         self._thread = threading.Thread(target=self._httpd.serve_forever, daemon=True)
         self._thread.start()
@@ -254,6 +299,7 @@ class ClassicTunnel:
         if self._thread is not None:
             self._thread.join(timeout=2)
             self._thread = None
+        self.traffic.close()
 
     @property
     def proxy_url(self) -> str:
@@ -267,6 +313,7 @@ class XrayProcess:
     config_path: Path
     log_path: Path
     _log_handle: object
+    metrics_port: Optional[int] = None
 
     def stop(self) -> None:
         try:
@@ -415,12 +462,16 @@ class XrayManager:
         return digest.hexdigest()
 
     @staticmethod
-    def config_for(server: Server, port: int) -> Dict[str, object]:
+    def config_for(
+        server: Server,
+        port: int,
+        metrics_port: Optional[int] = None,
+    ) -> Dict[str, object]:
         if not server.outbound:
             raise EngineError("This server has no Xray outbound")
         outbound = dict(server.outbound)
         outbound["tag"] = "out0"
-        return {
+        config: Dict[str, object] = {
             "log": {"loglevel": "warning", "access": "none"},
             "inbounds": [
                 {
@@ -437,12 +488,34 @@ class XrayManager:
                 "rules": [{"type": "field", "inboundTag": ["in0"], "outboundTag": "out0"}],
             },
         }
+        if metrics_port is not None:
+            # Xray's metrics listener is loopback-only.  Inbound counters
+            # describe what the local client sent and received, without
+            # changing the outbound path used by the proxy.
+            config["stats"] = {}
+            config["policy"] = {
+                "system": {
+                    "statsInboundUplink": True,
+                    "statsInboundDownlink": True,
+                }
+            }
+            config["metrics"] = {"listen": "127.0.0.1:%d" % int(metrics_port)}
+        return config
 
-    def _write_config(self, server: Server, port: int, name: str) -> Path:
+    def _write_config(
+        self,
+        server: Server,
+        port: int,
+        name: str,
+        metrics_port: Optional[int] = None,
+    ) -> Path:
         import json
 
         path = self.work_dir / name
-        path.write_text(json.dumps(self.config_for(server, port), ensure_ascii=False), encoding="utf-8")
+        path.write_text(
+            json.dumps(self.config_for(server, port, metrics_port), ensure_ascii=False),
+            encoding="utf-8",
+        )
         return path
 
     def validate(self, server: Server) -> None:
@@ -472,7 +545,15 @@ class XrayManager:
         exe = self.ensure()
         self.validate(server)
         port = free_port()
-        config = self._write_config(server, port, "session-%s.json" % uuid.uuid4().hex)
+        metrics_port = free_port()
+        while metrics_port == port:
+            metrics_port = free_port()
+        config = self._write_config(
+            server,
+            port,
+            "session-%s.json" % uuid.uuid4().hex,
+            metrics_port=metrics_port,
+        )
         log_path = self.work_dir / "xray-%s.log" % uuid.uuid4().hex
         log_handle = log_path.open("wb")
         kwargs: Dict[str, object] = {
@@ -501,7 +582,14 @@ class XrayManager:
                 raise EngineError("Xray stopped during startup: " + detail)
             try:
                 with socket.create_connection(("127.0.0.1", port), timeout=0.3):
-                    return XrayProcess(process, port, config, log_path, log_handle)
+                    return XrayProcess(
+                        process,
+                        port,
+                        config,
+                        log_path,
+                        log_handle,
+                        metrics_port=metrics_port,
+                    )
             except OSError:
                 time.sleep(0.15)
         process.terminate()
@@ -519,6 +607,7 @@ class ProxyConnection:
         self.port = port
         self.classic = classic
         self.xray = xray
+        self.traffic = classic.traffic if classic is not None else TrafficMonitor(server.name, "xray")
 
     @property
     def proxy_url(self) -> str:
@@ -533,10 +622,13 @@ class ProxyConnection:
         return False
 
     def close(self) -> None:
-        if self.classic is not None:
-            self.classic.close()
-        if self.xray is not None:
-            self.xray.stop()
+        try:
+            if self.classic is not None:
+                self.classic.close()
+            if self.xray is not None:
+                self.xray.stop()
+        finally:
+            self.traffic.close()
 
 
 def connect_server(server: Server, settings: Settings, xray: XrayManager) -> ProxyConnection:

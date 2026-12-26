@@ -9,8 +9,9 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from arena_proxy.discovery import DiscoveryResult
-from arena_proxy.models import TestResult
+from arena_proxy.models import Server, TestResult
 from arena_proxy.share_links import parse_classic
+from arena_proxy.traffic import TrafficMonitor
 from arena_proxy.web import WebApplication
 
 
@@ -57,16 +58,21 @@ class WebApiTests(unittest.TestCase):
         self.assertIn('data-mode="simple"', body.decode("utf-8"))
         self.assertIn('data-mode="advanced"', body.decode("utf-8"))
         self.assertIn('data-ui-mode="simple"', body.decode("utf-8"))
+        self.assertIn('id="view-traffic"', body.decode("utf-8"))
+        self.assertIn('id="traffic-events"', body.decode("utf-8"))
         status, state = self.json_request("/api/state")
         self.assertEqual(status, 200)
         self.assertEqual(state["servers"], [])
         self.assertIsNone(state["current"])
         self.assertEqual(state["settings"]["ui_mode"], "simple")
+        self.assertFalse(state["traffic"]["active"])
+        self.assertEqual(state["traffic"]["events"], [])
         status, script = self.request("/static/app.js")
         self.assertEqual(status, 200)
         self.assertIn("connectSelected", script.decode("utf-8"))
         self.assertIn("renderJobProgress", script.decode("utf-8"))
         self.assertIn("changeUiMode", script.decode("utf-8"))
+        self.assertIn("renderTraffic", script.decode("utf-8"))
         status, css = self.request("/static/styles.css")
         self.assertEqual(status, 200)
         self.assertIn("Vazirmatn", css.decode("utf-8"))
@@ -124,6 +130,54 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(first["browsers"], ["Google Chrome"])
         self.assertEqual(second["browsers"], ["Google Chrome"])
         find.assert_called_once_with()
+
+    def test_traffic_is_exposed_and_retained_after_disconnect(self):
+        server = Server("traffic-server", "Traffic test", "http", "example.com", 8080)
+        connection = mock.Mock()
+        connection.server = server
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+        connection.is_alive = True
+        connection.xray = None
+        connection.traffic = TrafficMonitor(server.name, "classic")
+        identifier = connection.traffic.begin("example.com:443")
+        connection.traffic.add_bytes(identifier, uplink=12, downlink=34)
+        self.app.state.current = connection
+
+        status, state = self.json_request("/api/state")
+        self.assertEqual(status, 200)
+        self.assertTrue(state["traffic"]["active"])
+        self.assertEqual(state["traffic"]["uplink"], 12)
+        self.assertEqual(state["traffic"]["downlink"], 34)
+        self.assertEqual(state["traffic"]["events"][0]["destination"], "example.com:443")
+
+        status, _result = self.json_request("/api/disconnect", "POST", {})
+        self.assertEqual(status, 200)
+        _status, state = self.json_request("/api/state")
+        self.assertFalse(state["traffic"]["active"])
+        self.assertEqual(state["traffic"]["uplink"], 12)
+        self.assertEqual(state["traffic"]["downlink"], 34)
+        self.assertEqual(state["traffic"]["active_connections"], 0)
+
+    def test_removing_active_server_keeps_final_traffic(self):
+        server = Server("remove-traffic-server", "Remove traffic test", "http", "example.com", 8080)
+        self.app.state.store.add_server(server)
+        connection = mock.Mock()
+        connection.server = server
+        connection.proxy_url = "socks5://127.0.0.1:12345"
+        connection.is_alive = True
+        connection.xray = None
+        connection.traffic = TrafficMonitor(server.name, "classic")
+        identifier = connection.traffic.begin("example.com:443")
+        connection.traffic.add_bytes(identifier, uplink=21, downlink=55)
+        self.app.state.current = connection
+
+        self.app.state.remove(server.id)
+        state = self.app.state.snapshot()
+        self.assertIsNone(state["current"])
+        self.assertFalse(state["traffic"]["active"])
+        self.assertEqual(state["traffic"]["uplink"], 21)
+        self.assertEqual(state["traffic"]["downlink"], 55)
+        connection.close.assert_called_once_with()
 
     def test_background_test_updates_job_and_server(self):
         status, result = self.json_request(

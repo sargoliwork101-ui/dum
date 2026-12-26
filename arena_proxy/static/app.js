@@ -3,7 +3,7 @@
 
   const $ = (id) => document.getElementById(id);
   const state = {
-    servers: [], current: null, settings: {}, browsers: [], logs: [], jobs: [],
+    servers: [], current: null, settings: {}, browsers: [], logs: [], jobs: [], traffic: null,
     counts: { total: 0, working: 0, last_ping: null },
     engine: { ready: false, status: 'on-demand' },
   };
@@ -325,6 +325,79 @@
     }
   }
 
+  const trafficStatusFa = (status) => ({
+    connecting: 'در حال اتصال', active: 'فعال', done: 'پایان', error: 'خطا', closed: 'بسته',
+  }[status] || 'ثبت');
+
+  function formatBytes(value) {
+    let number = Math.max(0, Number(value) || 0);
+    const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    let unit = 0;
+    while (number >= 1024 && unit < units.length - 1) {
+      number /= 1024;
+      unit += 1;
+    }
+    const digits = unit === 0 || number >= 10 ? 0 : 1;
+    return `${fa(number.toFixed(digits))} ${units[unit]}`;
+  }
+
+  function formatTrafficTime(value) {
+    if (!value) return '—';
+    const date = new Date(Number(value) * 1000);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+
+  function renderTraffic() {
+    const traffic = state.traffic || {};
+    const active = Boolean(traffic.active);
+    const uplink = Number(traffic.uplink) || 0;
+    const downlink = Number(traffic.downlink) || 0;
+    $('traffic-downlink').textContent = formatBytes(downlink);
+    $('traffic-uplink').textContent = formatBytes(uplink);
+    $('traffic-total').textContent = formatBytes(uplink + downlink);
+    $('traffic-downlink-rate').textContent = `${formatBytes(traffic.downlink_rate)}/s`;
+    $('traffic-uplink-rate').textContent = `${formatBytes(traffic.uplink_rate)}/s`;
+    $('traffic-connections').textContent = `${fa(Number(traffic.connections) || 0)} اتصال`;
+    $('traffic-active').textContent = fa(Number(traffic.active_connections) || 0);
+    const source = traffic.source === 'xray' ? 'Xray' : 'Classic';
+    $('traffic-context').textContent = traffic.server ? `${traffic.server} · ${source}` : 'اتصالی فعال نیست';
+    $('traffic-status').textContent = active ? 'زنده' : 'غیرفعال';
+    $('traffic-status').className = `badge ${active ? 'working' : 'neutral'}`;
+
+    const note = $('traffic-note');
+    if (traffic.source === 'xray' && !traffic.metrics_available) {
+      note.hidden = false;
+      note.textContent = traffic.metrics_seen
+        ? 'آمار لحظه‌ای Xray در دسترس نیست؛ آخرین مقادیر نمایش داده می‌شود.'
+        : 'آمار لحظه‌ای Xray هنوز در دسترس نیست؛ چند لحظه صبر کنید.';
+    } else {
+      note.hidden = true;
+    }
+
+    const events = Array.isArray(traffic.events) ? traffic.events : [];
+    if (!events.length) {
+      setHtml($('traffic-events'), emptyState(
+        'هنوز ترافیکی ثبت نشده است',
+        active ? 'اتصال را برقرار کنید و مرور کنید؛ رویدادها اینجا ظاهر می‌شوند.' : 'برای شروع، یک سرور را تست یا متصل کنید.',
+        false,
+      ));
+      return;
+    }
+    const rows = events.map((event) => {
+      const status = trafficStatusFa(event.status);
+      const badgeClass = event.status === 'active' ? 'working' : event.status === 'error' ? 'failed' : 'neutral';
+      const destination = event.id === 'xray-in0' ? 'Xray inbound (تجمعی)' : (event.destination || '—');
+      const up = event.uplink == null ? '—' : formatBytes(event.uplink);
+      const down = event.downlink == null ? '—' : formatBytes(event.downlink);
+      return `<article class="traffic-event">
+        <div class="traffic-event-heading"><strong class="ltr">${esc(destination)}</strong><span class="badge ${badgeClass}">${status}</span></div>
+        <div class="traffic-event-meta"><span>${formatTrafficTime(event.started_at)}</span><span>دریافت: ${down}</span><span>ارسال: ${up}</span></div>
+      </article>`;
+    }).join('');
+    setHtml($('traffic-events'), rows);
+  }
+
   function render() {
     applyUiMode();
     const running = state.jobs.filter((job) => job.status === 'running');
@@ -377,6 +450,7 @@
     renderJobProgress(running);
     renderServers();
     renderSettings();
+    renderTraffic();
     const logsText = state.logs.join('\n') || 'هنوز رویدادی ثبت نشده است.';
     if ($('log-output').textContent !== logsText) $('log-output').textContent = logsText;
     if (currentView === 'logs') $('log-output').scrollTop = $('log-output').scrollHeight;
@@ -430,6 +504,7 @@
       if (button.classList.contains('nav-button')) button.classList.toggle('active', button.dataset.view === view);
     });
     if (view === 'servers') renderServers();
+    if (view === 'traffic') renderTraffic();
     if (view === 'settings') renderSettings();
     if (view === 'logs') $('log-output').scrollTop = $('log-output').scrollHeight;
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -540,6 +615,9 @@
         render();
         toast('لیست سرورها و تنظیمات از دیسک به‌روز شد.', 'success');
       } catch (error) { toast(error.message, 'error'); }
+    });
+    $('traffic-refresh').addEventListener('click', async () => {
+      await loadState();
     });
     $('data-folder-button').addEventListener('click', async () => {
       try {
