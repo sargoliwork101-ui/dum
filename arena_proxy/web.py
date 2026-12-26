@@ -35,6 +35,7 @@ from .engine import (
     test_server,
 )
 from .models import Server, Settings, TestResult
+from .runtime import RuntimeRegistry, use_runtime
 from .store import ServerStore, app_data_dir
 from .system_proxy import SystemProxyManager, SystemProxyUnavailable
 from .traffic import TrafficMonitor, read_xray_metrics
@@ -131,6 +132,7 @@ class WebState:
         self._shutdown_requested = False
         self.logs = deque(maxlen=600)
         self.jobs: Dict[str, Dict[str, Any]] = {}
+        self._runtime = RuntimeRegistry(on_error=self.log)
         self._browser_cache_lock = threading.Lock()
         self._browser_names_cache: List[str] = []
         self._browser_names_cache_at = 0.0
@@ -278,6 +280,7 @@ class WebState:
             try:
                 current.close()
             finally:
+                self._runtime.unregister(current)
                 self._restore_system_proxy(token)
             self._system_proxy_error = None
             self.log("The active tunnel stopped; connection state was cleared.")
@@ -418,6 +421,7 @@ class WebState:
                 self.disconnect()
         finally:
             if shutdown_callback is not None:
+                self._close_runtime()
                 self.log("Browser page closed; stopping the application server and tunnel.")
                 try:
                     shutdown_callback()
@@ -518,6 +522,7 @@ class WebState:
                 self.system_proxy.close()
             except Exception as exc:
                 self.log("Could not restore system proxy during browser shutdown: %s" % exc)
+            self._close_runtime()
             self.log("Last browser page closed; stopping the application server and tunnel.")
             if callback is not None:
                 try:
@@ -595,7 +600,8 @@ class WebState:
 
         def run() -> None:
             try:
-                result = function(identifier)
+                with use_runtime(self._runtime):
+                    result = function(identifier)
             except Exception as exc:  # surfaced to the browser, not lost in a thread
                 self._set_job(identifier, "error", str(exc), str(exc))
                 self.log("Error (%s): %s" % (exc.__class__.__name__, exc))
@@ -798,6 +804,7 @@ class WebState:
                 try:
                     current.close()
                 finally:
+                    self._runtime.unregister(current)
                     self._restore_system_proxy(token)
                 self._system_proxy_error = None
             self.store.remove(server.url)
@@ -906,13 +913,14 @@ class WebState:
 
             def run_one(server: Server) -> TestResult:
                 update(server, "connecting")
-                with capture(self.log):
-                    return test_server(
-                        server,
-                        self.settings,
-                        self.xray,
-                        lambda stage: update(server, stage),
-                    )
+                with use_runtime(self._runtime):
+                    with capture(self.log):
+                        return test_server(
+                            server,
+                            self.settings,
+                            self.xray,
+                            lambda stage: update(server, stage),
+                        )
 
             initial_active = []
             if len(servers) == 1:
@@ -1084,7 +1092,10 @@ class WebState:
                     self.log("System proxy enabled through the local HTTP bridge.")
                 if previous is not None and previous is not connection:
                     self._remember_traffic(previous)
-                    previous.close()
+                    try:
+                        previous.close()
+                    finally:
+                        self._runtime.unregister(previous)
                 self.log(
                     "Connected: %s at %s; target=%s"
                     % (server.name, connection.proxy_url, active_target)
@@ -1186,7 +1197,10 @@ class WebState:
             try:
                 if current is not None:
                     self._remember_traffic(current)
-                    current.close()
+                    try:
+                        current.close()
+                    finally:
+                        self._runtime.unregister(current)
             finally:
                 restored = self._restore_system_proxy(token)
                 try:
@@ -1229,21 +1243,30 @@ class WebState:
         else:
             raise EngineError("The legacy version is a Windows BAT file: %s" % legacy)
 
+    def _close_runtime(self) -> None:
+        try:
+            self._runtime.close_all()
+        except Exception as exc:
+            self.log("Could not close runtime tunnels during shutdown: %s" % exc)
+
     def close(self) -> None:
         with self.lock:
             self._shutdown_requested = True
             self.browser_session_active = False
         self.stop_lifecycle()
         try:
-            self.disconnect()
-        except Exception as exc:
-            self.log("Could not disconnect cleanly: %s" % exc)
-        try:
-            # This is a second restoration attempt after a transient backend
-            # failure; disconnect() deliberately keeps the token for retry.
-            self.system_proxy.close()
-        except Exception as exc:
-            self.log("Could not restore system proxy during shutdown: %s" % exc)
+            try:
+                self.disconnect()
+            except Exception as exc:
+                self.log("Could not disconnect cleanly: %s" % exc)
+        finally:
+            self._close_runtime()
+            try:
+                # This is a second restoration attempt after a transient backend
+                # failure; disconnect() deliberately keeps the token for retry.
+                self.system_proxy.close()
+            except Exception as exc:
+                self.log("Could not restore system proxy during shutdown: %s" % exc)
 
 
 class WebApplication:
@@ -1271,6 +1294,8 @@ class WebApplication:
         self._serving = threading.Event()
         self._stop_request_lock = threading.Lock()
         self._server_close_lock = threading.Lock()
+        self._state_close_lock = threading.Lock()
+        self._state_closed = False
         self._stop_requested = False
         self._server_closed = False
         self._stop_thread: Optional[threading.Thread] = None
@@ -1301,6 +1326,13 @@ class WebApplication:
         # HTTPServer.shutdown() must not be called by the serve_forever thread.
         thread.start()
 
+    def _close_state(self) -> None:
+        with self._state_close_lock:
+            if self._state_closed:
+                return
+            self._state_closed = True
+        self.state.close()
+
     def _stop_http(self) -> None:
         with self._server_close_lock:
             if self._server_closed:
@@ -1309,12 +1341,19 @@ class WebApplication:
                 if self._serving.is_set():
                     self.httpd.shutdown()
             finally:
-                self.httpd.server_close()
-                self._server_closed = True
+                try:
+                    self.httpd.server_close()
+                finally:
+                    try:
+                        # Stopping the HTTP socket is also a full application
+                        # shutdown: close every active and starting tunnel.
+                        self._close_state()
+                    finally:
+                        self._server_closed = True
 
     def close(self) -> None:
         try:
-            self.state.close()
+            self._close_state()
         finally:
             self.request_stop()
             thread = self._stop_thread

@@ -41,7 +41,9 @@ leaves the app running for that tab. A replacement page or BFCache restore can
 resume the retained tunnel during the grace period. A non-graceful close stops
 the server immediately. `--no-browser-lifecycle` is the explicit exception for
 API-only/long-running previews: it keeps the HTTP server alive after the last
-page closes.
+page closes. A full application shutdown also closes active, testing, and
+still-starting tunnels and their local proxy bridges, then restores the previous
+Windows/GNOME proxy settings. Saved servers, settings, and logs are not deleted.
 
 Browser close notifications are only a fast path. Each page also sends a
 heartbeat, and the Python server expires silent sessions and performs the same

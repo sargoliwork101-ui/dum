@@ -21,6 +21,7 @@ from .diagnostics import write
 from .http_client import download_to_file
 from .models import Server, Settings
 from .net import EngineError, free_port
+from .runtime import RuntimeClosed, current_runtime
 
 
 XRAY_VERSION = "26.11.9"
@@ -282,9 +283,14 @@ class XrayManager:
                 pass
 
     def start(self, server: Server) -> XrayProcess:
+        runtime = current_runtime()
+        if runtime is not None:
+            runtime.raise_if_closed()
         write(self.log, "Xray start requested: %s" % server.display_address)
         exe = self.ensure()
         self.validate(server)
+        if runtime is not None:
+            runtime.raise_if_closed()
         port = free_port()
         metrics_port = free_port()
         while metrics_port == port:
@@ -295,7 +301,7 @@ class XrayManager:
             "session-%s.json" % uuid.uuid4().hex,
             metrics_port=metrics_port,
         )
-        log_path = self.work_dir / "xray-%s.log" % uuid.uuid4().hex
+        log_path = self.work_dir / ("xray-%s.log" % uuid.uuid4().hex)
         log_handle = log_path.open("wb")
         kwargs: Dict[str, object] = {
             "stdout": log_handle,
@@ -311,37 +317,59 @@ class XrayManager:
             log_handle.close()
             write(self.log, "Xray process launch failed: %s" % exc)
             raise EngineError("Could not start Xray: %s" % exc) from exc
-        write(self.log, "Xray process started: pid=%s; local_port=%d" % (process.pid, port))
-        deadline = time.monotonic() + 20
-        while time.monotonic() < deadline:
-            if process.poll() is not None:
-                log_handle.flush()
-                try:
-                    detail = log_path.read_text(encoding="utf-8", errors="replace")[-1200:]
-                except OSError:
-                    detail = ""
-                process.wait()
-                log_handle.close()
-                write(self.log, "Xray stopped during startup: %s" % (detail or "no output"))
-                raise EngineError("Xray stopped during startup: " + detail)
-            try:
-                with socket.create_connection(("127.0.0.1", port), timeout=0.3):
-                    write(self.log, "Xray local inbound is reachable: local_port=%d" % port)
-                    return XrayProcess(
-                        process,
-                        port,
-                        config,
-                        log_path,
-                        log_handle,
-                        metrics_port=metrics_port,
-                    )
-            except OSError:
-                time.sleep(0.15)
-        process.terminate()
+        xray_process = XrayProcess(
+            process,
+            port,
+            config,
+            log_path,
+            log_handle,
+            metrics_port=metrics_port,
+        )
+        # Register immediately after Popen, not only after the inbound socket
+        # is ready.  Otherwise closing the app during startup can lose the PID.
+        registration_complete = runtime is None
         try:
-            process.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            process.kill()
-        log_handle.close()
-        write(self.log, "Xray local inbound did not open within 20 seconds")
-        raise EngineError("Xray did not open its local port")
+            if runtime is not None:
+                runtime.register(xray_process)
+                registration_complete = True
+            write(self.log, "Xray process started: pid=%s; local_port=%d" % (process.pid, port))
+            deadline = time.monotonic() + 20
+            while time.monotonic() < deadline:
+                if runtime is not None:
+                    runtime.raise_if_closed()
+                if process.poll() is not None:
+                    try:
+                        if not log_handle.closed:
+                            log_handle.flush()
+                            detail = log_path.read_text(encoding="utf-8", errors="replace")[-1200:]
+                        else:
+                            detail = ""
+                    except (OSError, ValueError):
+                        detail = ""
+                    write(self.log, "Xray stopped during startup: %s" % (detail or "no output"))
+                    raise EngineError("Xray stopped during startup: " + detail)
+                try:
+                    with socket.create_connection(("127.0.0.1", port), timeout=0.3):
+                        if runtime is not None:
+                            runtime.raise_if_closed()
+                        write(self.log, "Xray local inbound is reachable: local_port=%d" % port)
+                        return xray_process
+                except OSError:
+                    if runtime is not None:
+                        runtime.raise_if_closed()
+                    time.sleep(0.15)
+            write(self.log, "Xray local inbound did not open within 20 seconds")
+            raise EngineError("Xray did not open its local port")
+        except RuntimeClosed:
+            if runtime is not None:
+                runtime.unregister(xray_process)
+            if registration_complete:
+                xray_process.stop()
+            # If registration itself failed, register() already stopped the
+            # process and closed its log handle.
+            raise
+        except Exception:
+            if runtime is not None:
+                runtime.unregister(xray_process)
+            xray_process.stop()
+            raise

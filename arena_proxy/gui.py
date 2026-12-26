@@ -41,6 +41,7 @@ from .engine import (
     test_server,
 )
 from .models import Server, Settings, TestResult
+from .runtime import RuntimeRegistry, use_runtime
 from .store import ServerStore, app_data_dir
 from .system_proxy import SystemProxyManager, SystemProxyUnavailable
 
@@ -96,6 +97,7 @@ class ArenaProxyApp:
         self.busy = False
         self.page = "dashboard"
         self.log_lines: List[str] = []
+        self._runtime = RuntimeRegistry(on_error=self.log)
         self.log_widget = None
         self.tree = None
         self.row_urls: Dict[str, str] = {}
@@ -750,7 +752,8 @@ class ArenaProxyApp:
     def _run_worker(self, function: Callable, done: Callable) -> None:
         def run() -> None:
             try:
-                result = function()
+                with use_runtime(getattr(self, "_runtime", None)):
+                    result = function()
             except Exception as exc:  # surfaced in the UI, never in a silent thread
                 self.events.put(("error", done, exc, traceback.format_exc()))
             else:
@@ -806,8 +809,9 @@ class ArenaProxyApp:
 
     # ------------------------------------------------------------------- tests
     def _test_server(self, server: Server):
-        with capture(self.log):
-            return test_server(server, self.settings, self.xray)
+        with use_runtime(getattr(self, "_runtime", None)):
+            with capture(self.log):
+                return test_server(server, self.settings, self.xray)
 
     def test_selected(self) -> None:
         if self.busy:
@@ -977,7 +981,12 @@ class ArenaProxyApp:
         else:
             self._system_proxy_error = None
         if previous is not None and previous is not connection:
-            previous.close()
+            try:
+                previous.close()
+            finally:
+                runtime = getattr(self, "_runtime", None)
+                if runtime is not None:
+                    runtime.unregister(previous)
         self.current = connection
         self._system_proxy_token = proxy_token
         self._current_target = target
@@ -1036,7 +1045,12 @@ class ArenaProxyApp:
         self.current_url = ""
         try:
             if current is not None:
-                current.close()
+                try:
+                    current.close()
+                finally:
+                    runtime = getattr(self, "_runtime", None)
+                    if runtime is not None:
+                        runtime.unregister(current)
         finally:
             restored = self._restore_system_proxy(token)
             try:
@@ -1153,6 +1167,12 @@ class ArenaProxyApp:
         except Exception as exc:
             self.append_log("Could not disconnect cleanly: %s" % exc)
         finally:
+            try:
+                runtime = getattr(self, "_runtime", None)
+                if runtime is not None:
+                    runtime.close_all()
+            except Exception as exc:
+                self.append_log("Could not close runtime tunnels during shutdown: %s" % exc)
             try:
                 self.system_proxy.close()
             except Exception as exc:

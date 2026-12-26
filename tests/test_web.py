@@ -861,6 +861,22 @@ class BrowserLifecycleTests(unittest.TestCase):
         connection.close.assert_called_once_with()
         self.assertIsNone(self.app.state.current)
 
+    def test_last_page_close_closes_background_tunnels_too(self):
+        self.json_request("/api/session/open", {"session_id": "last-page-with-test"})
+        active = mock.Mock()
+        active.is_alive = True
+        background = mock.Mock()
+        self.app.state.current = active
+        self.app.state._runtime.register(background)
+
+        self.json_request(
+            "/api/session/close", {"session_id": "last-page-with-test", "graceful": False}
+        )
+
+        self.assert_server_stopped()
+        active.close.assert_called_once_with()
+        background.close.assert_called_once_with()
+
     def test_missing_heartbeat_also_stops_server(self):
         # No close beacon is sent in this test: the server-side timeout must
         # provide the fallback when a browser crashes or the request is lost.

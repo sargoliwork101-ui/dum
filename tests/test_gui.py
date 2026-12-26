@@ -6,6 +6,7 @@ from unittest import mock
 from arena_proxy.browser import Browser
 from arena_proxy.gui import ArenaProxyApp
 from arena_proxy.models import Server, Settings
+from arena_proxy.runtime import RuntimeRegistry
 
 
 class GuiConnectionTests(unittest.TestCase):
@@ -81,6 +82,21 @@ class GuiConnectionTests(unittest.TestCase):
         self.assertIs(launch.call_args[0][0], browser)
         self.assertEqual(launch.call_args[0][1], "http://127.0.0.1:4321")
         self.assertTrue(launch.call_args[1]["browser_proxy"])
+
+    def test_close_stops_active_and_background_runtime_tunnels(self):
+        app = self.make_app()
+        app.root = mock.Mock()
+        app._runtime = RuntimeRegistry()
+        active = self.connection()
+        background = mock.Mock()
+        app.current = active
+        app._runtime.register(background)
+
+        app.on_close()
+
+        active.close.assert_called_once_with()
+        background.close.assert_called_once_with()
+        app.root.destroy.assert_called_once_with()
 
     def test_cancelling_browser_picker_does_not_open_or_change_proxy(self):
         app = self.make_app()

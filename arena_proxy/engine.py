@@ -18,6 +18,8 @@ from .classic import ClassicTunnel
 from .diagnostics import current_log, emit
 from .http_proxy import HttpProxyBridge, _proxy_authority, _socks_connect
 from .models import Server, Settings, TestResult
+from .runtime import RuntimeClosed, current_runtime
+
 from .net import (
     EngineError,
     _encode_address,
@@ -46,6 +48,7 @@ class ProxyConnection:
         self.xray = xray
         self.traffic = classic.traffic if classic is not None else TrafficMonitor(server.name, "xray")
         self._browser_bridge: Optional[HttpProxyBridge] = None
+        self._runtime = current_runtime()
 
     @property
     def proxy_url(self) -> str:
@@ -88,7 +91,11 @@ class ProxyConnection:
                 if self.xray is not None:
                     self.xray.stop()
             finally:
-                self.traffic.close()
+                try:
+                    self.traffic.close()
+                finally:
+                    if self._runtime is not None:
+                        self._runtime.unregister(self)
 
 
 def _server_description(server: Server) -> str:
@@ -102,24 +109,66 @@ def _server_description(server: Server) -> str:
 
 
 def connect_server(server: Server, settings: Settings, xray: XrayManager) -> ProxyConnection:
-    """Start a local tunnel and report where each connection stage failed."""
+    """Start a local tunnel and report where each connection stage failed.
 
+    When a front end has installed a runtime registry in this worker, both the
+    starting process/listener and the resulting connection are registered.  A
+    shutdown can therefore close a tunnel even before this function returns.
+    """
+
+    runtime = current_runtime()
     emit("Connect start: %s" % _server_description(server))
     try:
+        if runtime is not None:
+            runtime.raise_if_closed()
         if server.kind == "xray":
             process = xray.start(server)
-            emit("Xray tunnel ready: local_port=%d" % process.port)
-            return ProxyConnection(server, process.port, xray=process)
+            connection = None
+            try:
+                connection = ProxyConnection(server, process.port, xray=process)
+                if runtime is not None:
+                    runtime.register(connection)
+                    # ProxyConnection now owns the process; do not retain a
+                    # second registry entry after a normal connection closes.
+                    runtime.unregister(process)
+                emit("Xray tunnel ready: local_port=%d" % process.port)
+                return connection
+            except RuntimeClosed:
+                if runtime is not None:
+                    runtime.unregister(process)
+                # register() already closed a late connection/process.
+                raise
+            except Exception:
+                if runtime is not None:
+                    runtime.unregister(process)
+                if connection is not None:
+                    connection.close()
+                else:
+                    process.stop()
+                raise
         # ClassicTunnel captures the current worker's log sink so its handler
         # threads can report upstream errors as well.
         tunnel = ClassicTunnel(server, log=current_log())
         try:
             tunnel.__enter__()
+            if runtime is not None:
+                runtime.register(tunnel)
+            connection = ProxyConnection(server, tunnel.port, classic=tunnel)
+            if runtime is not None:
+                runtime.register(connection)
+                runtime.unregister(tunnel)
+            emit("Classic tunnel ready: local_port=%d" % tunnel.port)
+            return connection
+        except RuntimeClosed:
+            if runtime is not None:
+                runtime.unregister(tunnel)
+            # register() already closed a late tunnel/connection.
+            raise
         except Exception:
+            if runtime is not None:
+                runtime.unregister(tunnel)
             tunnel.close()
             raise
-        emit("Classic tunnel ready: local_port=%d" % tunnel.port)
-        return ProxyConnection(server, tunnel.port, classic=tunnel)
     except Exception as exc:
         emit("Connect error: %s: %s" % (exc.__class__.__name__, exc))
         raise
@@ -215,6 +264,7 @@ def test_server(
     """
 
     connection: Optional[ProxyConnection] = None
+    runtime = current_runtime()
     started = time.monotonic()
     urls = settings.test_url_candidates()
     timeout = max(1, int(settings.timeout))
@@ -243,11 +293,17 @@ def test_server(
             pass
 
     try:
+        if runtime is not None:
+            runtime.raise_if_closed()
         report("connecting")
         connection = connect_server(server, settings, xray)
+        if runtime is not None:
+            runtime.raise_if_closed()
         emit("Test tunnel ready: local_port=%d" % connection.port)
         deadline = time.monotonic() + max(15.0, min(30.0, float(timeout) * 2.0))
         for index, target_url in enumerate(urls):
+            if runtime is not None:
+                runtime.raise_if_closed()
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 emit("Test error: fallback deadline expired")
