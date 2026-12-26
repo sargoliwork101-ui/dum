@@ -46,6 +46,9 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 BROWSER_SESSION_TIMEOUT = 90.0
 BROWSER_CLOSE_GRACE = 5.0
 BROWSER_MONITOR_INTERVAL = 1.0
+# Browser discovery walks executable paths.  State is polled frequently, so
+# cache the names briefly instead of repeating filesystem checks on every poll.
+BROWSER_CACHE_SECONDS = 5.0
 
 
 def _program_dir() -> Path:
@@ -121,6 +124,9 @@ class WebState:
         self._shutdown_requested = False
         self.logs = deque(maxlen=600)
         self.jobs: Dict[str, Dict[str, Any]] = {}
+        self._browser_cache_lock = threading.Lock()
+        self._browser_names_cache: List[str] = []
+        self._browser_names_cache_at = 0.0
         xray_dir = self.base_dir / "xray" if base_dir is not None else app_data_dir() / "xray"
         self.xray = XrayManager(xray_dir, self.settings, self.log)
         self.log("Arena Proxy Python is ready.")
@@ -411,7 +417,21 @@ class WebState:
         threading.Thread(target=run, daemon=True).start()
         return identifier
 
+    def _browser_names(self) -> List[str]:
+        """Return browser names without blocking the state lock on a scan."""
+        now = time.monotonic()
+        with self._browser_cache_lock:
+            if self._browser_names_cache_at and now - self._browser_names_cache_at < BROWSER_CACHE_SECONDS:
+                return list(self._browser_names_cache)
+            names = sorted({browser.name for browser in find_browsers()})
+            self._browser_names_cache = names
+            self._browser_names_cache_at = time.monotonic()
+            return list(names)
+
     def snapshot(self) -> Dict[str, Any]:
+        # Fetch this before taking the state lock: executable-path checks can
+        # be slow and must not delay job updates or other API requests.
+        browser_names = self._browser_names()
         with self.lock:
             self._prune_current()
             servers = [_server_dict(server) for server in self.store.all()]
@@ -429,7 +449,7 @@ class WebState:
                 "servers": servers,
                 "current": current,
                 "settings": dict(self.settings.__dict__),
-                "browsers": sorted({browser.name for browser in find_browsers()}),
+                "browsers": browser_names,
                 "logs": list(self.logs)[-250:],
                 "jobs": jobs,
                 "engine": {"ready": engine_ready, "status": "ready" if engine_ready else "on-demand"},
@@ -444,12 +464,15 @@ class WebState:
         with self.lock:
             added, errors = self.store.add_text(text, own=_bool(own))
             self.log("Added %d link(s); %d invalid." % (len(added), len(errors)))
-            return {
+            result: Dict[str, Any] = {
                 "added": len(added),
                 "ids": [server.id for server in added],
                 "errors": errors,
-                "state": self.snapshot(),
             }
+        # snapshot() may perform a cached browser scan; do not hold the state
+        # lock while that scan is in progress.
+        result["state"] = self.snapshot()
+        return result
 
     def refresh(self) -> Dict[str, Any]:
         """Reload saved lists and settings after an external file change."""
@@ -459,7 +482,7 @@ class WebState:
             self.settings = self.store.settings
             self.xray.settings = self.settings
             self.log("Saved server list and settings reloaded.")
-            return self.snapshot()
+        return self.snapshot()
 
     def open_data_folder(self) -> str:
         """Open the folder containing the saved lists, without a shell."""

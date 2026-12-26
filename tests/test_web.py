@@ -115,6 +115,16 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(result["state"]["settings"]["ui_mode"], "simple")
 
+    def test_snapshot_caches_browser_discovery(self):
+        browser = mock.Mock()
+        browser.name = "Google Chrome"
+        with mock.patch("arena_proxy.web.find_browsers", return_value=[browser]) as find:
+            first = self.app.state.snapshot()
+            second = self.app.state.snapshot()
+        self.assertEqual(first["browsers"], ["Google Chrome"])
+        self.assertEqual(second["browsers"], ["Google Chrome"])
+        find.assert_called_once_with()
+
     def test_background_test_updates_job_and_server(self):
         status, result = self.json_request(
             "/api/servers/add", "POST", {"text": "http://127.0.0.1:1", "own": True}

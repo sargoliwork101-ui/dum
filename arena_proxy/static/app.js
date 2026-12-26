@@ -16,6 +16,9 @@
   let toastTimer = null;
   let firstSnapshot = true;
   const seenJobs = new Set();
+  // Polling often returns identical server markup.  Cache the last HTML we
+  // wrote so an unchanged poll does not rebuild rows and lose DOM state.
+  const htmlCache = new WeakMap();
 
   function makeSessionId() {
     if (window.crypto && typeof window.crypto.randomUUID === 'function') return window.crypto.randomUUID();
@@ -185,23 +188,33 @@
     return `<div class="empty-state"><strong>${esc(title)}</strong><p>${esc(copy)}</p>${showAdd ? '<button type="button" class="button primary" data-action="add">افزودن اولین سرور</button>' : ''}</div>`;
   }
 
+  function setHtml(element, html) {
+    if (htmlCache.get(element) !== html) {
+      element.innerHTML = html;
+      htmlCache.set(element, html);
+    }
+  }
+
   function renderServers() {
     const recent = $('recent-list');
     const full = $('full-list');
     if (!state.servers.length) {
-      recent.innerHTML = emptyState('هنوز سروری اضافه نشده', 'یک لینک اضافه کنید تا اولین اتصال را شروع کنیم.');
-      full.innerHTML = emptyState('لیست شما خالی است', 'لینک خودتان یا یک لیست آماده را ایمپورت کنید.');
+      setHtml(recent, emptyState('هنوز سروری اضافه نشده', 'یک لینک اضافه کنید تا اولین اتصال را شروع کنیم.'));
+      setHtml(full, emptyState('لیست شما خالی است', 'لینک خودتان یا یک لیست آماده را ایمپورت کنید.'));
       return;
     }
-    recent.innerHTML = state.servers.slice(0, 4).map((server) => serverCard(server, true)).join('');
-    const query = ($('search-input').value || '').trim().toLowerCase();
-    const filter = $('status-filter').value;
+    setHtml(recent, state.servers.slice(0, 4).map((server) => serverCard(server, true)).join(''));
+    // Simple mode has no visible filter controls; never leave its list
+    // unexpectedly filtered by a query used in advanced mode.
+    const simpleMode = selectedUiMode() === 'simple';
+    const query = simpleMode ? '' : ($('search-input').value || '').trim().toLowerCase();
+    const filter = simpleMode ? 'all' : $('status-filter').value;
     const filtered = state.servers.filter((server) => {
       const matchesQuery = !query || `${server.name} ${server.address} ${server.protocol}`.toLowerCase().includes(query);
       const matchesStatus = filter === 'all' || server.status === filter || (filter === 'unchecked' && !['working', 'failed'].includes(server.status));
       return matchesQuery && matchesStatus;
     });
-    full.innerHTML = filtered.length ? filtered.map((server) => serverCard(server)).join('') : emptyState('نتیجه‌ای پیدا نشد', 'عبارت جستجو یا فیلتر وضعیت را تغییر دهید.', false);
+    setHtml(full, filtered.length ? filtered.map((server) => serverCard(server)).join('') : emptyState('نتیجه‌ای پیدا نشد', 'عبارت جستجو یا فیلتر وضعیت را تغییر دهید.', false));
   }
 
   function setValue(id, value) {
@@ -267,7 +280,7 @@
     const browser = $('setting-browser');
     const choices = ['auto', ...state.browsers];
     if (settings.browser && !choices.includes(settings.browser)) choices.push(settings.browser);
-    browser.innerHTML = choices.map((name) => `<option value="${esc(name)}">${name === 'auto' ? 'تشخیص خودکار' : esc(name)}</option>`).join('');
+    setHtml(browser, choices.map((name) => `<option value="${esc(name)}">${name === 'auto' ? 'تشخیص خودکار' : esc(name)}</option>`).join(''));
     browser.value = settings.browser || 'auto';
   }
 
@@ -364,7 +377,8 @@
     renderJobProgress(running);
     renderServers();
     renderSettings();
-    $('log-output').textContent = state.logs.join('\n') || 'هنوز رویدادی ثبت نشده است.';
+    const logsText = state.logs.join('\n') || 'هنوز رویدادی ثبت نشده است.';
+    if ($('log-output').textContent !== logsText) $('log-output').textContent = logsText;
     if (currentView === 'logs') $('log-output').scrollTop = $('log-output').scrollHeight;
   }
 
