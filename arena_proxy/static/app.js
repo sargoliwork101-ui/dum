@@ -28,12 +28,21 @@
   }[char]));
   const fa = (value) => Number(value || 0).toLocaleString('fa-IR');
   const statusFa = (status) => ({ working: 'سالم', failed: 'ناموفق', unchecked: 'تست نشده' }[status] || 'تست نشده');
-  const runningJobText = (job) => ({
-    connect: 'در حال برقراری اتصال…',
-    test: 'در حال تست اتصال…',
-    import: 'در حال دریافت و بررسی لیست…',
-    discover: 'در حال جستجوی خودکار سرورها…',
-  }[job.kind] || job.message || 'در حال انجام عملیات…');
+  const runningJobText = (job) => {
+    const base = {
+      connect: 'در حال برقراری اتصال…',
+      test: 'در حال تست اتصال…',
+      import: 'در حال دریافت و بررسی لیست…',
+      discover: 'در حال جستجوی خودکار سرورها…',
+    }[job.kind] || job.message || 'در حال انجام عملیات…';
+    const total = Number(job.total);
+    const completed = Number(job.completed);
+    if (Number.isFinite(total) && total > 0 && Number.isFinite(completed)) {
+      if (job.kind === 'discover') return `جستجوی خودکار: ${fa(completed)} از ${fa(total)} لیست`;
+      if (job.kind === 'test') return `تست سرورها: ${fa(completed)} از ${fa(total)}`;
+    }
+    return base;
+  };
   const doneJobText = (job) => ({
     connect: 'اتصال با موفقیت برقرار شد.',
     test: 'تست اتصال انجام شد.',
@@ -218,6 +227,47 @@
     browser.value = settings.browser || 'auto';
   }
 
+  function renderJobProgress(running) {
+    const panel = $('job-progress');
+    const jobMessage = $('job-message');
+    if (!running.length) {
+      panel.hidden = true;
+      jobMessage.hidden = true;
+      return;
+    }
+
+    const job = running[running.length - 1];
+    const track = $('job-progress-track');
+    const fill = $('job-progress-fill');
+    const value = $('job-progress-value');
+    panel.hidden = false;
+    jobMessage.hidden = false;
+    jobMessage.textContent = runningJobText(job);
+
+    let rawPercent = job.progress;
+    // Also understand snapshots from before progress metadata was added.
+    if ((rawPercent === null || rawPercent === undefined) && Number(job.total) > 0 && job.completed != null) {
+      rawPercent = Number(job.completed) * 100 / Number(job.total);
+    }
+    const hasPercent = rawPercent !== null && rawPercent !== undefined && rawPercent !== '' && Number.isFinite(Number(rawPercent));
+    if (hasPercent) {
+      const percent = Math.round(Math.max(0, Math.min(100, Number(rawPercent))));
+      track.classList.remove('indeterminate');
+      track.setAttribute('aria-valuenow', String(percent));
+      track.setAttribute('aria-valuetext', `${fa(percent)} درصد`);
+      fill.style.width = `${percent}%`;
+      fill.style.transform = '';
+      value.textContent = `${fa(percent)}٪`;
+    } else {
+      track.classList.add('indeterminate');
+      track.removeAttribute('aria-valuenow');
+      track.setAttribute('aria-valuetext', 'در حال انجام عملیات');
+      fill.style.width = '';
+      fill.style.transform = '';
+      value.textContent = 'در حال انجام';
+    }
+  }
+
   function render() {
     const running = state.jobs.filter((job) => job.status === 'running');
     const discovering = running.some((job) => job.kind === 'discover');
@@ -266,13 +316,7 @@
       $('active-proxy').textContent = '—';
       document.querySelector('.signal').classList.remove('active');
     }
-    const jobMessage = $('job-message');
-    if (running.length) {
-      jobMessage.hidden = false;
-      jobMessage.textContent = runningJobText(running[running.length - 1]);
-    } else {
-      jobMessage.hidden = true;
-    }
+    renderJobProgress(running);
     renderServers();
     renderSettings();
     $('log-output').textContent = state.logs.join('\n') || 'هنوز رویدادی ثبت نشده است.';

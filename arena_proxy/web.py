@@ -351,18 +351,47 @@ class WebState:
     def _job(self, kind: str, message: str) -> str:
         identifier = uuid.uuid4().hex
         with self.lock:
-            self.jobs[identifier] = {"id": identifier, "kind": kind, "status": "running", "message": message}
+            self.jobs[identifier] = {
+                "id": identifier,
+                "kind": kind,
+                "status": "running",
+                "message": message,
+                # ``progress`` is null for work without a known unit of work;
+                # the browser renders those jobs as an animated bar instead.
+                "progress": None,
+                "completed": 0,
+                "total": None,
+            }
             # Keep the state response small if many tests were run in one session.
             if len(self.jobs) > 40:
                 for old in list(self.jobs)[:-40]:
                     del self.jobs[old]
         return identifier
 
-    def _set_job(self, identifier: str, status: str, message: str = "", error: str = "") -> None:
+    def _set_job(
+        self,
+        identifier: str,
+        status: str,
+        message: str = "",
+        error: str = "",
+        completed: Optional[int] = None,
+        total: Optional[int] = None,
+    ) -> None:
         with self.lock:
             job = self.jobs.get(identifier)
             if job is not None:
                 job.update({"status": status, "message": message, "error": error})
+                if completed is not None:
+                    job["completed"] = max(0, int(completed))
+                if total is not None:
+                    job["total"] = max(0, int(total))
+                if job.get("total") is not None:
+                    total_value = job["total"]
+                    completed_value = job.get("completed", 0)
+                    job["progress"] = (
+                        100 if total_value == 0
+                        else min(100, round(completed_value * 100 / total_value))
+                    )
 
     def _start(self, kind: str, message: str, function) -> str:
         identifier = self._job(kind, message)
@@ -487,7 +516,13 @@ class WebState:
 
         def work(job_id: str) -> str:
             def progress(completed: int, total: int) -> None:
-                self._set_job(job_id, "running", "Downloaded %d of %d lists…" % (completed, total))
+                self._set_job(
+                    job_id,
+                    "running",
+                    "Downloaded %d of %d lists…" % (completed, total),
+                    completed=completed,
+                    total=total,
+                )
 
             result = discover_servers(progress=progress)
             if not self.browser_session_active:
@@ -585,6 +620,13 @@ class WebState:
                 return result.message or ("Working" if result.ok else "Failed")
             from concurrent.futures import ThreadPoolExecutor, as_completed
 
+            self._set_job(
+                job_id,
+                "running",
+                "Testing 0 of %d servers…" % len(servers),
+                completed=0,
+                total=len(servers),
+            )
             completed = 0
             with ThreadPoolExecutor(max_workers=self.settings.workers) as pool:
                 futures = {pool.submit(test_server, server, self.settings, self.xray): server for server in servers}
@@ -596,7 +638,13 @@ class WebState:
                         result = TestResult(False, message=str(exc))
                     self._apply_result(server, result)
                     completed += 1
-                    self._set_job(job_id, "running", "Tested %d of %d" % (completed, len(servers)))
+                    self._set_job(
+                        job_id,
+                        "running",
+                        "Tested %d of %d" % (completed, len(servers)),
+                        completed=completed,
+                        total=len(servers),
+                    )
             return "%d server(s) tested." % len(servers)
 
         return self._start("test", "Testing %d server(s)…" % len(servers), work)

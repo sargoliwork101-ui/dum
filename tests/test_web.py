@@ -9,6 +9,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 from arena_proxy.discovery import DiscoveryResult
+from arena_proxy.models import TestResult
 from arena_proxy.share_links import parse_classic
 from arena_proxy.web import WebApplication
 
@@ -51,6 +52,8 @@ class WebApiTests(unittest.TestCase):
         self.assertIn('id="links-file"', body.decode("utf-8"))
         self.assertIn('id="save-log"', body.decode("utf-8"))
         self.assertIn('id="data-folder-button"', body.decode("utf-8"))
+        self.assertIn('id="job-progress"', body.decode("utf-8"))
+        self.assertIn('role="progressbar"', body.decode("utf-8"))
         status, state = self.json_request("/api/state")
         self.assertEqual(status, 200)
         self.assertEqual(state["servers"], [])
@@ -58,6 +61,7 @@ class WebApiTests(unittest.TestCase):
         status, script = self.request("/static/app.js")
         self.assertEqual(status, 200)
         self.assertIn("connectSelected", script.decode("utf-8"))
+        self.assertIn("renderJobProgress", script.decode("utf-8"))
         status, css = self.request("/static/styles.css")
         self.assertEqual(status, 200)
         self.assertIn("Vazirmatn", css.decode("utf-8"))
@@ -106,6 +110,50 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(job["status"], "done")
         _status, state = self.json_request("/api/state")
         self.assertEqual(state["servers"][0]["status"], "failed")
+
+    def test_test_all_job_reports_progress(self):
+        status, result = self.json_request(
+            "/api/servers/add",
+            "POST",
+            {"text": "http://127.0.0.1:1\nhttp://127.0.0.1:2", "own": True},
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(result["added"], 2)
+        self.app.state.settings.workers = 2
+        both_started = threading.Barrier(2)
+        release = threading.Event()
+
+        def fake_test(server, *_args):
+            both_started.wait(timeout=2)
+            if server.port == 1:
+                return TestResult(True, ping_ms=10)
+            release.wait(3)
+            return TestResult(False, message="finished")
+
+        with mock.patch("arena_proxy.web.test_server", side_effect=fake_test):
+            status, result = self.json_request("/api/servers/test", "POST", {"all": True})
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            try:
+                for _ in range(50):
+                    _status, job = self.json_request("/api/jobs/" + job_id)
+                    if job["status"] == "running" and job["completed"] == 1:
+                        break
+                    time.sleep(0.05)
+                self.assertEqual(job["status"], "running")
+                self.assertEqual(job["completed"], 1)
+                self.assertEqual(job["total"], 2)
+                self.assertEqual(job["progress"], 50)
+            finally:
+                release.set()
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.1)
+        self.assertEqual(job["status"], "done")
+        self.assertEqual(job["completed"], 2)
+        self.assertEqual(job["progress"], 100)
 
     def test_clear_logs_and_validation(self):
         status, _ = self.json_request("/api/logs/clear", "POST", {})
@@ -245,6 +293,37 @@ class WebApiTests(unittest.TestCase):
         _status, state = self.json_request("/api/state")
         self.assertEqual(len(state["servers"]), 1)
         self.assertEqual(state["servers"][0]["address"], "example.com:8080")
+
+    def test_discovery_job_reports_progress_metadata(self):
+        server = parse_classic("http://example.com:8080")
+        started = threading.Event()
+        release = threading.Event()
+
+        def fake_discover(progress):
+            progress(1, 2)
+            started.set()
+            release.wait(3)
+            return DiscoveryResult([server], [], 0, 2)
+
+        with mock.patch("arena_proxy.web.discover_servers", side_effect=fake_discover):
+            status, result = self.json_request("/api/servers/discover", "POST", {})
+            self.assertEqual(status, 200)
+            job_id = result["job"]
+            try:
+                self.assertTrue(started.wait(2))
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                self.assertEqual(job["status"], "running")
+                self.assertEqual(job["completed"], 1)
+                self.assertEqual(job["total"], 2)
+                self.assertEqual(job["progress"], 50)
+            finally:
+                release.set()
+            for _ in range(30):
+                _status, job = self.json_request("/api/jobs/" + job_id)
+                if job["status"] != "running":
+                    break
+                time.sleep(0.1)
+        self.assertEqual(job["status"], "done")
 
     def test_browser_session_close_ignores_a_stale_page(self):
         status, opened = self.json_request("/api/session/open", "POST", {"session_id": "page-one"})

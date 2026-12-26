@@ -52,7 +52,9 @@ the HTTP server alive after the last page closes.
   skipped; discovery does not prove that a server works, so use **تست همه**.
 - Add links by pasting them or choosing a local text/base64 file; import a list
   from an HTTP(S) URL. Refresh reloads saved lists and settings from disk.
-- Background tests and Xray jobs with visible progress and error notifications.
+- Background tests and Xray jobs with a global progress panel: discovery and
+  test-all show real percentages/counts, while connect, import and single tests
+  show an animated working state. Errors still produce a visible notification.
 - Save/download the activity log, open the saved-data folder, and validate an
   Xray executable path from Settings. The browser file picker is used for text
   lists; executable paths are entered manually because browsers cannot read an

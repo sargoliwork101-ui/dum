@@ -25,6 +25,15 @@
   </header>
 
   <main class="container">
+    <div id="job-progress" class="job-progress" role="status" aria-live="polite" hidden>
+      <div class="job-progress-meta">
+        <span id="job-message" class="job-message"></span>
+        <strong id="job-progress-value" class="job-progress-value"></strong>
+      </div>
+      <div id="job-progress-track" class="progress-track" role="progressbar" aria-label="پیشرفت عملیات" aria-valuemin="0" aria-valuemax="100">
+        <span id="job-progress-fill" class="progress-fill"></span>
+      </div>
+    </div>
     <section id="view-home" class="view">
       <div class="hero-grid">
         <article class="card hero-card">
@@ -43,7 +52,6 @@
             <strong id="selected-name">هنوز سروری انتخاب نشده</strong>
             <small id="selected-address" class="ltr">—</small>
           </div>
-          <p id="job-message" class="job-message" hidden></p>
           <div class="actions">
             <button type="button" id="connect-main" class="button primary large">اتصال</button>
             <button type="button" id="test-main" class="button secondary large">تست اتصال</button>

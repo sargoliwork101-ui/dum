@@ -193,6 +193,11 @@ def discover_servers(
     errors: List[str] = []
     skipped = 0
     downloaded = 0
+    if progress is not None:
+        try:
+            progress(0, len(source_list))
+        except Exception:
+            pass
     with ThreadPoolExecutor(max_workers=max(1, min(12, max_workers))) as pool:
         futures = {pool.submit(_download, source, timeout): source for source in source_list}
         for completed, future in enumerate(as_completed(futures), 1):
